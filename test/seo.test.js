@@ -101,13 +101,13 @@ test('sitemap.xml은 게시·검증·정보가 충분한 행사만 정규 URL로
     const xml = await response.text();
     assert.equal(XMLValidator.validate(xml), true);
     const urls = [new XMLParser().parse(xml).urlset.url].flat().map(item => item.loc);
-    assert.deepEqual(urls, [`${SITE}/`, `${SITE}/events`, `${SITE}/events/${ID}`], '종료된 행사와 정보 부족 행사는 사이트맵에서 제외');
+    assert.deepEqual(urls, [`${SITE}/`, `${SITE}/explore`, `${SITE}/events`, `${SITE}/events/${ID}`], '종료된 행사와 정보 부족 행사는 사이트맵에서 제외');
     assert.ok(!xml.includes(THIN_ID) && !xml.includes('admin') && urls.every(url => !url.includes('?')));
-    for (const url of urls.slice(1)) assert.equal((await fetch(url.replace(SITE, origin))).status, 200, url);
+    for (const url of urls.slice(2)) assert.equal((await fetch(url.replace(SITE, origin))).status, 200, url);
   });
   await withServer(fakeService([]), async origin => {
     const urls = [new XMLParser().parse(await (await fetch(`${origin}/sitemap.xml`)).text()).urlset.url].flat().map(item => item.loc);
-    assert.deepEqual(urls, [`${SITE}/`], '데이터가 없으면 가짜 행사 URL을 만들지 않는다');
+    assert.deepEqual(urls, [`${SITE}/`, `${SITE}/explore`], '데이터가 없으면 가짜 행사 URL을 만들지 않는다');
   });
   await withServer(fakeService([], { fail: true }), async origin => {
     const response = await fetch(`${origin}/sitemap.xml`);
@@ -220,7 +220,7 @@ test('구조화 데이터와 색인 판단은 검증된 값만 사용하고 리�
   assert.equal(siteUrl('javascript:alert(1)'), SITE);
   assert.equal(siteUrl('https://example.com/path'), SITE);
   assert.equal(siteUrl('https://www.example.com'), 'https://www.example.com');
-  assert.deepEqual(sitemapEntries([past], SITE, '2026-11-11').map(entry => entry.loc), [`${SITE}/`]);
+  assert.deepEqual(sitemapEntries([past], SITE, '2026-11-11').map(entry => entry.loc), [`${SITE}/`, `${SITE}/explore`]);
   assert.deepEqual(indexability(past, '2026-11-11').missing, ['expired'], '종료 30일이 지나면 색인하지 않는다');
   assert.equal(indexability({ ...past, endDate: '2026.10.20' }, '2026-11-11').indexable, true, '종료 직후 30일은 유지');
   assert.equal(richResultCheck(run).eventMarkup, false);

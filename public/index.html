@@ -30,86 +30,71 @@
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebSite", "name": "덕질달력", "url": "https://duck-calender.vercel.app/", "inLanguage": "ko-KR", "description": "서울·경기·인천의 공연과 전시 일정을 찾아보고 나만의 문화생활 달력에 담아보세요. 좋아하는 문화생활을, 내 달력에 담다."}</script>
   <link rel="stylesheet" href="/css/style.css">
   <link rel="stylesheet" href="/css/refinements.css">
+  <link rel="stylesheet" href="/css/layout.css">
 </head>
 <body>
   <div class="site-shell">
-    <header class="site-header">
+    <header class="site-header app-header">
       <a class="brand" href="/" aria-label="덕질달력 홈">
         <span class="brand-mark" aria-hidden="true">▣</span>
         <span><strong>덕질달력</strong><small>공연·전시 문화생활 캘린더</small></span>
       </a>
-      <form class="site-search" id="searchForm" role="search">
-        <span aria-hidden="true">⌕</span>
-        <input id="searchInput" type="search" placeholder="공연·전시 이름이나 장소를 검색해보세요" aria-label="행사 검색">
-        <button type="submit">검색</button>
-      </form>
-      <nav class="header-actions" aria-label="내 메뉴">
-        <button id="calendarButton" class="icon-action" type="button" aria-label="내 달력으로 이동" title="내 달력">▦</button>
+      <nav class="main-nav" aria-label="주요 메뉴"><a href="/" aria-current="page">홈</a><a href="/explore">공연·전시 찾기</a><a href="/#calendar" id="calendarNav">내 달력</a></nav>
+      <div class="header-actions">
         <button id="favoritesButton" class="icon-action" type="button" aria-label="찜한 행사 보기" title="찜한 행사">♡<span id="favoriteCount" class="favorite-count" hidden></span></button>
         <button id="authButton" class="profile-action" type="button">로그인</button>
-      </nav>
+      </div>
     </header>
 
-    <main>
-      <section class="hero" aria-labelledby="heroTitle">
+    <main id="homePage" data-page="home">
+      <section class="hero hero-compact" aria-labelledby="heroTitle">
         <div class="hero-content">
           <span class="eyebrow">CULTURE DIARY</span>
           <h1 id="heroTitle">좋아하는 문화생활을,<br><em>내 달력에 담다.</em></h1>
-          <p>공연과 전시를 발견하고, 마음에 드는 일정을 내 달력에 모아보세요.</p>
-          <button id="exploreButton" class="primary-button" type="button">공연·전시 둘러보기 <span aria-hidden="true">→</span></button>
+          <p>서울·경기·인천의 축제·마켓·공연·전시를 발견하고, 갈 날짜를 내 달력에 모아보세요.</p>
+          <a class="primary-button" href="/explore">공연·전시 찾기 <span aria-hidden="true">→</span></a>
         </div>
       </section>
 
-      <section class="categories" aria-label="준비 중인 행사 카테고리" id="categoryBar">
-        <div class="category-tile"><span class="category-icon" aria-hidden="true">✺</span><span><strong>축제</strong><small>준비 중</small></span></div>
-        <div class="category-tile"><span class="category-icon" aria-hidden="true">▤</span><span><strong>플리마켓</strong><small>준비 중</small></span></div>
-        <div class="category-tile"><span class="category-icon" aria-hidden="true">♫</span><span><strong>길거리 공연</strong><small>준비 중</small></span></div>
-        <div class="category-tile"><span class="category-icon" aria-hidden="true">◈</span><span><strong>실내 공연</strong><small>준비 중</small></span></div>
+      <section class="categories" aria-labelledby="categoryHeading" id="categoryBar">
+        <h2 id="categoryHeading" class="visually-hidden">행사 카테고리</h2>
+        <button type="button" class="category-tile" data-category="festival"><span class="category-icon" aria-hidden="true">✺</span><span><strong>축제</strong><small data-category-count>불러오는 중</small></span></button>
+        <button type="button" class="category-tile" data-category="flea_market"><span class="category-icon" aria-hidden="true">▤</span><span><strong>플리마켓</strong><small data-category-count>불러오는 중</small></span></button>
+        <button type="button" class="category-tile" data-category="street_performance"><span class="category-icon" aria-hidden="true">♫</span><span><strong>길거리 공연</strong><small data-category-count>불러오는 중</small></span></button>
+        <button type="button" class="category-tile" data-category="indoor_performance"><span class="category-icon" aria-hidden="true">◈</span><span><strong>실내 공연</strong><small data-category-count>불러오는 중</small></span></button>
       </section>
 
       <div class="service-line" aria-live="polite"><span id="serviceStatus"></span><button id="retryShows" type="button" hidden>다시 시도</button></div>
 
-      <div class="home-content">
-        <div class="event-column">
-          <section class="recommendations" id="recommendations" aria-labelledby="recommendTitle" hidden>
-            <div class="section-heading"><div><span class="eyebrow">THIS MONTH</span><h2 id="recommendTitle">이번 달 일정 미리 보기</h2></div></div>
-            <div id="trendingShows" class="recommendation-grid"></div>
-          </section>
+      <section class="monthly-section panel" aria-labelledby="monthlyTitle">
+        <div class="section-heading"><div><span class="eyebrow">THIS MONTH</span><h2 id="monthlyTitle">이번 달 공연</h2></div><a id="monthlyMore" class="text-button" href="/explore?type=performance">전체 보기 →</a></div>
+        <p class="calendar-note">이번 달에 공연 기간이 걸쳐 있고 오늘 이후 관람할 수 있는 공연입니다. 날짜는 공연 기간 기준이며 실제 회차는 상세 정보에서 확인하세요.</p>
+        <div id="monthlyShows" class="event-grid monthly-grid"></div>
+      </section>
 
-          <section class="event-section" id="eventListSection" aria-labelledby="eventListTitle">
-            <div class="section-heading"><div><span class="eyebrow">DISCOVER</span><h2 id="eventListTitle">공연·전시 찾기</h2></div><button id="clearFilters" class="text-button" type="button" hidden>필터 지우기 ×</button></div>
-            <div id="legacyFilters" class="filter-row" aria-label="행사 유형"><button type="button" data-source="all" class="active">전체</button><button type="button" data-source="performance">공연</button><button type="button" data-source="exhibition">전시</button></div>
-            <div class="region-filters" aria-label="기간·지역·장르 필터">
-              <label>기간<select id="periodFilter"><option value="weekend">이번 주말</option><option value="week">이번 주</option><option value="month" selected>이번 달</option><option value="next-month">다음 달</option><option value="custom">직접 선택</option></select></label>
-              <label id="periodFromLabel" hidden>시작일<input id="periodFrom" type="date"></label>
-              <label id="periodToLabel" hidden>종료일<input id="periodTo" type="date"></label>
-              <label>지역<select id="regionFilter"><option value="all">전체</option><option value="seoul">서울</option><option value="gyeonggi">경기</option><option value="incheon">인천</option></select></label>
-              <label id="cityFilterLabel" hidden>시·군<select id="cityFilter"><option value="">전체</option></select></label>
-              <label id="districtFilterLabel" hidden>구·군<select id="districtFilter"><option value="">전체</option></select></label>
-              <label id="genreFilterLabel">공연 장르<select id="genreFilter"><option value="">전체</option><option value="연극">연극</option><option value="뮤지컬">뮤지컬</option><option value="서양음악(클래식)">클래식</option><option value="한국음악(국악)">국악</option><option value="대중음악">대중음악</option><option value="무용(서양/한국무용)">무용</option><option value="대중무용">대중무용</option><option value="서커스/마술">서커스·마술</option><option value="복합">복합</option></select></label>
-            </div>
-            <p id="resultSummary" class="result-summary" aria-live="polite"></p>
-            <div id="perfScrollTrack" class="event-grid"></div>
-            <div class="more-wrap"><button id="loadMore" class="outline-button" type="button" hidden>행사 더 보기</button></div>
-          </section>
+      <section class="calendar-panel calendar-wide panel" id="calendar" aria-labelledby="calendarTitle">
+        <div class="section-heading"><div><span class="eyebrow">MY CALENDAR</span><h2 id="calendarTitle">내 달력</h2></div>
+          <div class="month-control"><button id="prevMonth" type="button" aria-label="이전 달">‹</button><strong id="monthDisplay"></strong><button id="nextMonth" type="button" aria-label="다음 달">›</button><button id="todayButton" class="text-button" type="button">오늘</button></div></div>
+        <div class="calendar-layout">
+          <div id="calendarGrid" class="calendar-grid calendar-large" aria-label="월별 내 달력"></div>
+          <aside class="day-panel" aria-labelledby="dayPanelTitle">
+            <h3 id="dayPanelTitle">날짜를 선택하세요</h3>
+            <div id="dayPanelList"></div>
+            <button id="dayPanelSearch" class="outline-button" type="button" hidden>이날의 공연·전시 찾기</button>
+            <div class="saved-section"><h3>다가오는 내 일정</h3><div id="savedSchedule"></div></div>
+          </aside>
         </div>
-
-        <section class="calendar-panel" id="calendarSection" aria-labelledby="calendarTitle">
-          <div class="section-heading"><h2 id="calendarTitle">내 달력</h2><button id="openFullCalendar" class="text-button" type="button">전체 달력 보기</button></div>
-          <div class="month-control"><button id="prevMonth" type="button" aria-label="이전 달">‹</button><strong id="monthDisplay"></strong><button id="nextMonth" type="button" aria-label="다음 달">›</button></div>
-          <div id="calendarGrid" class="calendar-grid" aria-label="월별 미니 달력"></div>
-          <div class="saved-section"><h3>다가오는 내 일정</h3><div id="savedSchedule"></div></div>
-        </section>
-      </div>
+      </section>
     </main>
-    <footer class="site-footer"><strong>덕질달력</strong><span>공연 정보는 공연예술통합전산망(KOPIS), 전시 정보는 문화포털에서 제공받습니다. 내 일정과 찜은 이 브라우저에 저장됩니다.</span><nav aria-label="사이트 링크"><a href="/events">공개 행사 일정 모아보기</a></nav></footer>
+    <footer class="site-footer"><strong>덕질달력</strong><span>공연 정보는 공연예술통합전산망(KOPIS), 전시 정보는 문화포털, 축제·행사 정보는 한국관광공사 TourAPI에서 제공받습니다. 내 일정과 찜은 이 브라우저에 저장됩니다.</span><nav aria-label="사이트 링크"><a href="/explore">공연·전시 찾기</a> · <a href="/events">공개 행사 일정 모아보기</a></nav></footer>
   </div>
 
+  <!-- shared-modals:start -->
+  <div id="categoryModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="categoryModalTitle"><div class="modal category-modal"><div class="modal-head"><h2 id="categoryModalTitle">카테고리</h2><button type="button" data-close="categoryModal" aria-label="닫기">×</button></div><div class="modal-body"><p id="categoryModalNote" class="calendar-note"></p><div id="categoryModalList" class="event-grid modal-grid"></div><div class="more-wrap"><button id="categoryModalMore" class="outline-button" type="button" hidden>더 보기</button></div></div></div></div>
   <div id="dateModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modalDateTitle"><div class="modal"><div class="modal-head"><h2 id="modalDateTitle"></h2><button type="button" data-close="dateModal" aria-label="닫기">×</button></div><div id="modalShowList" class="modal-body"></div></div></div>
   <div id="showDetailModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="showDetailTitle"><div class="modal"><div class="modal-head"><h2 id="showDetailTitle">상세 정보</h2><button type="button" data-close="showDetailModal" aria-label="닫기">×</button></div><div id="showDetailContent" class="modal-body"></div></div></div>
   <div id="favoritesModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="favoritesTitle"><div class="modal"><div class="modal-head"><h2 id="favoritesTitle">찜한 행사</h2><button type="button" data-close="favoritesModal" aria-label="닫기">×</button></div><div id="favoritesList" class="modal-body"></div></div></div>
   <div id="saveEventModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="saveEventTitle"><div class="modal save-event-modal"><div class="modal-head"><h2 id="saveEventTitle">내 달력에 담기</h2><button type="button" data-close="saveEventModal" aria-label="닫기">×</button></div><div class="modal-body"><p id="saveEventInfo"></p><p class="calendar-note">행사 기간 안에서 방문할 날짜를 골라주세요. 회차와 운영일은 상세 정보에서 확인하세요.</p><form id="saveEventForm" class="auth-form"><label>저장할 날짜<input id="saveEventDate" type="date" required></label><button class="primary-button" type="submit">이 날짜에 담기</button></form><p id="saveEventMessage" class="auth-message" aria-live="polite"></p></div></div></div>
-  <div id="calendarModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="fullCalendarTitle"><div class="modal full-calendar-modal"><div class="modal-head"><h2 id="fullCalendarTitle">내 달력</h2><button type="button" data-close="calendarModal" aria-label="닫기">×</button></div><div class="modal-body"><div class="month-control"><button id="prevMonthFull" type="button" aria-label="이전 달">‹</button><strong id="fullMonthDisplay"></strong><button id="nextMonthFull" type="button" aria-label="다음 달">›</button></div><div id="fullCalendarGrid" class="calendar-grid" aria-label="전체 월별 달력"></div><p class="calendar-note">점이 있는 날짜에는 내 일정이 있습니다. 날짜를 누르면 그날의 공연·전시를 찾을 수 있습니다.</p></div></div></div>
 
   <div id="authModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="authTitle">
     <div class="modal auth-modal"><div class="modal-head"><h2 id="authTitle">로그인</h2><button type="button" data-close="authModal" aria-label="닫기">×</button></div><div class="modal-body">
@@ -124,6 +109,8 @@
       <div id="authRecovery" hidden><form id="recoveryForm" class="auth-form"><label>새 비밀번호<input id="newPassword" type="password" autocomplete="new-password" minlength="6" required></label><button class="primary-button" type="submit">비밀번호 변경</button></form></div>
     </div></div>
   </div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <!-- shared-modals:end -->
   <script src="/js/app.js" defer></script>
   <script src="/js/auth.bundle.js" defer></script>
 </body>

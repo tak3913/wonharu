@@ -18,15 +18,28 @@
 
 .category-tile {
   min-height: 88px;
+  width: 100%;
   padding: 17px 19px;
-  border: 0;
+  border: 2px solid transparent;
   background: #fff;
   box-shadow: none;
-  cursor: default;
+  cursor: pointer;
+  font: inherit;
 }
 
 .category-tile:hover {
   transform: none;
+  border-color: #d9c8f3;
+}
+
+.category-tile.active {
+  border-color: var(--primary);
+  background: #f4edff;
+}
+
+.category-tile.empty small {
+  color: #a99cbd;
+  font-weight: 500;
 }
 
 .category-tile small {

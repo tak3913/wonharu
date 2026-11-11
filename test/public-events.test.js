@@ -28,7 +28,7 @@ test('공개 행사는 검증된 장소와 published 상태만 매핑하고 출�
 test('월·날짜·지역·장르·검색·페이지 조합을 검증한다', () => {
   assert.deepEqual(parseEventFilters({ month: '2026-11', region: 'gyeonggi', cityCode: '4111000000',
     districtCode: '4111700000', genre: '연극', q: '수원 공연', page: '2', pageSize: '12' }), {
-    month: '2026-11', date: null, from: null, to: null, region: 'gyeonggi', cityCode: '4111000000', districtCode: '4111700000',
+    month: '2026-11', date: null, from: null, to: null, category: null, upcoming: false, region: 'gyeonggi', cityCode: '4111000000', districtCode: '4111700000',
     genre: '연극', keyword: '수원 공연', page: 2, pageSize: 12, sort: 'start_asc',
   });
   assert.equal(parseEventFilters({ date: '2026-11-10' }).date, '2026-11-10');
@@ -92,4 +92,14 @@ test('기간 필터는 최대 31일 범위를 검증하고 기간과 겹치는 �
   await createPublicEventsService({ publicClient: fakeClient([], calls) }).list(filters);
   assert.ok(calls.some(call => call[0] === 'lte' && call[1] === 'start_date' && call[2] === '2026-11-15'));
   assert.ok(calls.some(call => call[0] === 'gte' && call[1] === 'end_date' && call[2] === '2026-11-14'));
+});
+
+test('카테고리 필터는 공개 카테고리만 허용하고 DB 조회에 반영한다', async () => {
+  assert.equal(parseEventFilters({ category: 'flea_market' }).category, 'flea_market');
+  assert.equal(parseEventFilters({}).category, null);
+  assert.throws(() => parseEventFilters({ category: 'unclassified' }), /카테고리/);
+  assert.throws(() => parseEventFilters({ category: 'x),publication_status.eq.draft' }), /카테고리/);
+  const calls = [];
+  await createPublicEventsService({ publicClient: fakeClient([], calls) }).list(parseEventFilters({ category: 'festival' }));
+  assert.ok(calls.some(call => call[0] === 'eq' && call[1] === 'category' && call[2] === 'festival'));
 });

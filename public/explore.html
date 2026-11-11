@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#F7F3FF">
+  <title>공연·전시 찾기 | 서울·경기·인천 축제·플리마켓·공연 일정 - 덕질달력</title>
+  <meta name="description" content="서울·경기·인천의 공연, 전시, 축제, 플리마켓, 길거리 공연을 기간·지역·장르별로 찾아보고 내 달력에 담아보세요.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <link rel="canonical" href="https://duck-calender.vercel.app/explore">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta property="og:site_name" content="덕질달력">
+  <meta property="og:locale" content="ko_KR">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="공연·전시 찾기 - 덕질달력">
+  <meta property="og:description" content="서울·경기·인천의 공연, 전시, 축제, 플리마켓, 길거리 공연을 기간·지역·장르별로 찾아보세요.">
+  <meta property="og:url" content="https://duck-calender.vercel.app/explore">
+  <meta property="og:image" content="https://duck-calender.vercel.app/assets/og-image.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="공연·전시 찾기 - 덕질달력">
+  <meta name="twitter:description" content="서울·경기·인천의 공연, 전시, 축제, 플리마켓, 길거리 공연을 기간·지역·장르별로 찾아보세요.">
+  <meta name="twitter:image" content="https://duck-calender.vercel.app/assets/og-image.jpg">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/refinements.css">
+  <link rel="stylesheet" href="/css/layout.css">
+</head>
+<body>
+  <div class="site-shell">
+    <header class="site-header app-header">
+      <a class="brand" href="/" aria-label="덕질달력 홈">
+        <span class="brand-mark" aria-hidden="true">▣</span>
+        <span><strong>덕질달력</strong><small>공연·전시 문화생활 캘린더</small></span>
+      </a>
+      <nav class="main-nav" aria-label="주요 메뉴"><a href="/">홈</a><a href="/explore" aria-current="page">공연·전시 찾기</a><a href="/#calendar" id="calendarNav">내 달력</a></nav>
+      <div class="header-actions">
+        <button id="favoritesButton" class="icon-action" type="button" aria-label="찜한 행사 보기" title="찜한 행사">♡<span id="favoriteCount" class="favorite-count" hidden></span></button>
+        <button id="authButton" class="profile-action" type="button">로그인</button>
+      </div>
+    </header>
+
+    <main id="explorePage" data-page="explore">
+      <section class="explore-head" aria-labelledby="exploreTitle">
+        <span class="eyebrow">DISCOVER</span>
+        <h1 id="exploreTitle">공연·전시 찾기</h1>
+        <p>서울·경기·인천의 공연, 전시, 축제, 플리마켓, 길거리 공연을 기간·지역별로 찾아보세요. 관리자가 장소를 확인해 게시한 행사는 <a href="/events">공개 행사 목록</a>에서도 볼 수 있습니다.</p>
+        <form class="site-search explore-search" id="searchForm" role="search">
+          <span aria-hidden="true">⌕</span>
+          <input id="searchInput" type="search" placeholder="공연·전시 이름이나 장소를 검색해보세요" aria-label="행사 검색">
+          <button type="submit">검색</button>
+        </form>
+      </section>
+
+      <div class="service-line" aria-live="polite"><span id="serviceStatus"></span><button id="retryShows" type="button" hidden>다시 시도</button></div>
+
+      <section class="event-section panel" id="eventListSection" aria-labelledby="eventListTitle">
+        <div class="section-heading"><h2 id="eventListTitle">전체 행사</h2><button id="clearFilters" class="text-button" type="button" hidden>필터 지우기 ×</button></div>
+        <div id="typeTabs" class="filter-row type-tabs" role="tablist" aria-label="행사 유형">
+          <button type="button" data-type="all" class="active">전체</button><button type="button" data-type="performance">공연</button><button type="button" data-type="festival">축제</button><button type="button" data-type="flea_market">플리마켓</button><button type="button" data-type="street_performance">길거리 공연</button><button type="button" data-type="indoor_performance">실내 공연</button><button type="button" data-type="exhibition">전시</button>
+        </div>
+        <div class="region-filters" aria-label="기간·지역·장르·정렬 필터">
+          <label>기간<select id="periodFilter"><option value="weekend">이번 주말</option><option value="week">이번 주</option><option value="month" selected>이번 달</option><option value="next-month">다음 달</option><option value="custom">직접 선택</option></select></label>
+          <label id="periodFromLabel" hidden>시작일<input id="periodFrom" type="date"></label>
+          <label id="periodToLabel" hidden>종료일<input id="periodTo" type="date"></label>
+          <label>지역<select id="regionFilter"><option value="all">전체</option><option value="seoul">서울</option><option value="gyeonggi">경기</option><option value="incheon">인천</option></select></label>
+          <label id="cityFilterLabel" hidden>시·군<select id="cityFilter"><option value="">전체</option></select></label>
+          <label id="districtFilterLabel" hidden>구·군<select id="districtFilter"><option value="">전체</option></select></label>
+          <label id="genreFilterLabel">공연 장르<select id="genreFilter"><option value="">전체</option><option value="연극">연극</option><option value="뮤지컬">뮤지컬</option><option value="서양음악(클래식)">클래식</option><option value="한국음악(국악)">국악</option><option value="대중음악">대중음악</option><option value="무용(서양/한국무용)">무용</option><option value="대중무용">대중무용</option><option value="서커스/마술">서커스·마술</option><option value="복합">복합</option></select></label>
+          <label>정렬<select id="sortFilter"><option value="start">시작일순</option><option value="end">마감 임박순</option><option value="title">이름순</option></select></label>
+        </div>
+        <p id="resultSummary" class="result-summary" aria-live="polite"></p>
+        <div id="perfScrollTrack" class="event-grid"></div>
+        <div class="more-wrap"><button id="loadMore" class="outline-button" type="button" hidden>행사 더 보기</button></div>
+      </section>
+    </main>
+    <footer class="site-footer"><strong>덕질달력</strong><span>공연 정보는 공연예술통합전산망(KOPIS), 전시 정보는 문화포털, 축제·행사 정보는 한국관광공사 TourAPI에서 제공받습니다. 내 일정과 찜은 이 브라우저에 저장됩니다.</span><nav aria-label="사이트 링크"><a href="/explore">공연·전시 찾기</a> · <a href="/events">공개 행사 일정 모아보기</a></nav></footer>
+  </div>
+
+  <!-- shared-modals:start -->
+  <div id="categoryModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="categoryModalTitle"><div class="modal category-modal"><div class="modal-head"><h2 id="categoryModalTitle">카테고리</h2><button type="button" data-close="categoryModal" aria-label="닫기">×</button></div><div class="modal-body"><p id="categoryModalNote" class="calendar-note"></p><div id="categoryModalList" class="event-grid modal-grid"></div><div class="more-wrap"><button id="categoryModalMore" class="outline-button" type="button" hidden>더 보기</button></div></div></div></div>
+  <div id="dateModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modalDateTitle"><div class="modal"><div class="modal-head"><h2 id="modalDateTitle"></h2><button type="button" data-close="dateModal" aria-label="닫기">×</button></div><div id="modalShowList" class="modal-body"></div></div></div>
+  <div id="showDetailModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="showDetailTitle"><div class="modal"><div class="modal-head"><h2 id="showDetailTitle">상세 정보</h2><button type="button" data-close="showDetailModal" aria-label="닫기">×</button></div><div id="showDetailContent" class="modal-body"></div></div></div>
+  <div id="favoritesModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="favoritesTitle"><div class="modal"><div class="modal-head"><h2 id="favoritesTitle">찜한 행사</h2><button type="button" data-close="favoritesModal" aria-label="닫기">×</button></div><div id="favoritesList" class="modal-body"></div></div></div>
+  <div id="saveEventModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="saveEventTitle"><div class="modal save-event-modal"><div class="modal-head"><h2 id="saveEventTitle">내 달력에 담기</h2><button type="button" data-close="saveEventModal" aria-label="닫기">×</button></div><div class="modal-body"><p id="saveEventInfo"></p><p class="calendar-note">행사 기간 안에서 방문할 날짜를 골라주세요. 회차와 운영일은 상세 정보에서 확인하세요.</p><form id="saveEventForm" class="auth-form"><label>저장할 날짜<input id="saveEventDate" type="date" required></label><button class="primary-button" type="submit">이 날짜에 담기</button></form><p id="saveEventMessage" class="auth-message" aria-live="polite"></p></div></div></div>
+
+  <div id="authModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+    <div class="modal auth-modal"><div class="modal-head"><h2 id="authTitle">로그인</h2><button type="button" data-close="authModal" aria-label="닫기">×</button></div><div class="modal-body">
+      <p id="authMessage" class="auth-message" aria-live="polite"></p>
+      <div id="authSignedOut">
+        <div id="authTabs" class="auth-tabs"><button type="button" data-auth-mode="login" class="active">로그인</button><button type="button" data-auth-mode="signup">회원가입</button></div>
+        <form id="authForm" class="auth-form"><label>이메일<input id="authEmail" type="email" autocomplete="email" required></label><label>비밀번호<input id="authPassword" type="password" autocomplete="current-password" required minlength="6"></label><button id="authSubmit" class="primary-button" type="submit">로그인</button></form>
+        <button id="resetPassword" class="link-button" type="button">비밀번호 재설정</button>
+        <div class="social-auth"><button type="button" data-provider="google">Google로 계속하기</button><button type="button" data-provider="kakao">Kakao로 계속하기</button><button type="button" data-provider="naver">Naver로 계속하기</button></div>
+      </div>
+      <div id="authSignedIn" hidden><p id="authUserLabel"></p><a id="adminPageLink" class="outline-button" href="/admin.html" hidden>관리자 페이지</a><button id="signOut" class="outline-button" type="button">로그아웃</button></div>
+      <div id="authRecovery" hidden><form id="recoveryForm" class="auth-form"><label>새 비밀번호<input id="newPassword" type="password" autocomplete="new-password" minlength="6" required></label><button class="primary-button" type="submit">비밀번호 변경</button></form></div>
+    </div></div>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <!-- shared-modals:end -->
+  <script src="/js/app.js" defer></script>
+  <script src="/js/auth.bundle.js" defer></script>
+</body>
+</html>

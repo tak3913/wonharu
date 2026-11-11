@@ -1,0 +1,106 @@
+/* Phase 6 레이아웃: 홈(카테고리·이번 달 공연·확대 달력)과 /explore. 기존 보라색 토큰을 그대로 쓴다. */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* 헤더: 로고 | 메뉴 | 찜·로그인 */
+.site-header.app-header { grid-template-columns: auto 1fr auto; gap: 24px; }
+.main-nav { display: flex; gap: 6px; justify-content: center; }
+.main-nav a { padding: 11px 16px; border-radius: 14px; color: #4b3a6b; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.main-nav a:hover { background: #efe9fa; }
+.main-nav a[aria-current="page"] { background: var(--primary); color: #fff; }
+.app-header .header-actions { gap: 8px; }
+
+/* 간결한 배너 */
+.hero.hero-compact { min-height: 230px; }
+.hero-compact .hero-content { padding: 26px 5%; }
+.hero-compact h1 { font-size: clamp(28px, 3vw, 42px); margin: 10px 0; }
+.hero-compact p { margin-bottom: 18px; }
+.hero-compact .primary-button { display: inline-flex; gap: 6px; text-decoration: none; }
+
+/* 카테고리 */
+.categories { position: relative; }
+.category-tile { width: 100%; font: inherit; cursor: pointer; border: 2px solid transparent; }
+.category-tile:hover { border-color: #d9c8f3; }
+.category-tile.empty small { color: #a99cbd; font-weight: 500; }
+
+/* 섹션 공통 */
+.monthly-section, .calendar-wide { margin: 0 0 26px; padding: 24px 26px; background: #fff; border-radius: 26px; box-shadow: var(--shadow); }
+.monthly-section .section-heading, .calendar-wide .section-heading { flex-wrap: wrap; }
+.monthly-section .section-heading a { text-decoration: none; }
+.monthly-section > .calendar-note { margin: 8px 0 16px; font-size: 13px; }
+.monthly-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* 카드 하단 동작: 왼쪽 ‘달력에 담기’, 오른쪽 찜(기존 위치) */
+.card-actions { position: absolute; left: 13px; bottom: 11px; right: 54px; display: flex; }
+.card-save { border: 1px solid #ded3f4; border-radius: 10px; background: #fff; color: var(--primary-dark); padding: 6px 10px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.card-save:hover { background: #f1eafd; }
+.event-card .event-body { padding-bottom: 50px; }
+
+/* 확대 달력 */
+.calendar-wide .month-control { gap: 8px; }
+.calendar-layout { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(260px, 1fr); gap: 22px; margin-top: 16px; align-items: start; }
+.calendar-large { gap: 6px; }
+.calendar-large .day-cell { aspect-ratio: auto; min-height: 96px; padding: 8px; align-items: stretch; justify-content: flex-start; text-align: left; border-radius: 14px; overflow: hidden; }
+.calendar-large .day-cell.other-month { background: #fbf9fe; border-color: #f2eef8; }
+.calendar-large .day-cell .num { font-size: 14px; }
+.calendar-large .day-cell.today .num { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #efe6ff; color: var(--primary-dark); }
+.calendar-large .day-cell.selected { background: #f4edff; color: var(--text); border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+.day-events { display: grid; gap: 3px; margin-top: 6px; min-width: 0; }
+.day-chip { display: block; min-width: 0; padding: 2px 6px; border-radius: 6px; background: #ede4fb; color: #4b2f8f; font-size: 11px; font-weight: 600; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.day-more { font-size: 11px; color: var(--muted); font-weight: 700; }
+.day-panel { display: grid; gap: 12px; padding: 18px; border-radius: 20px; background: #faf7ff; }
+.day-panel h3 { margin: 0; font-size: 17px; }
+.day-panel .saved-section { margin-top: 6px; }
+.day-panel .show-option-card { background: #fff; flex-direction: column; align-items: stretch; }
+.day-panel .date-option-actions { align-self: flex-end; }
+
+/* 카테고리 모달 */
+.modal.category-modal { width: min(1040px, 100%); }
+.modal-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.modal-grid .event-card { box-shadow: none; border: 1px solid #efe8f8; }
+
+/* 탐색 페이지 */
+.explore-head { padding: 26px 28px; margin-bottom: 18px; border-radius: 26px; background: linear-gradient(135deg, #f1e8ff, #fff); box-shadow: var(--shadow); }
+.explore-head h1 { margin: 8px 0; font-size: clamp(28px, 3vw, 40px); letter-spacing: -.05em; }
+.explore-head p { margin: 0 0 16px; color: #54446f; line-height: 1.6; }
+.explore-head p a { color: var(--primary-dark); }
+.explore-search { max-width: 720px; }
+#explorePage .event-section { padding: 24px 26px; background: #fff; border-radius: 26px; box-shadow: var(--shadow); margin-bottom: 26px; }
+.type-tabs { overflow-x: auto; flex-wrap: nowrap; padding-bottom: 4px; }
+.type-tabs button { flex: none; }
+.type-tabs button.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+
+/* 알림 */
+.toast { position: fixed; left: 50%; bottom: 24px; z-index: 40; transform: translateX(-50%); max-width: calc(100% - 32px); padding: 12px 18px; border-radius: 14px; background: #2f1f55; color: #fff; font-size: 14px; box-shadow: 0 10px 30px rgba(20, 10, 40, .25); }
+.toast.error { background: #9b3550; }
+.detail-modal-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; clear: both; margin-top: 16px; }
+.detail-modal-actions .detail-save, .detail-modal-actions .detail-favorite, .detail-modal-actions .detail-page-link { margin: 0; }
+
+@media (max-width: 1100px) {
+  .monthly-grid, .modal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .calendar-layout { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 720px) {
+  .site-header.app-header { grid-template-columns: 1fr auto; gap: 10px; }
+  .main-nav { grid-row: 2; grid-column: 1 / -1; justify-content: flex-start; overflow-x: auto; }
+  .main-nav a { padding: 8px 12px; font-size: 14px; }
+  .hero.hero-compact { min-height: 200px; }
+  .hero-compact .hero-content { padding: 22px 20px; }
+  .monthly-section, .calendar-wide, #explorePage .event-section, .explore-head { padding: 18px; border-radius: 20px; }
+  .monthly-grid, .modal-grid { grid-template-columns: 1fr; }
+  .card-actions { left: 122px; bottom: 9px; right: 48px; }
+  .calendar-large { gap: 3px; }
+  .calendar-large .day-cell { min-height: 58px; padding: 4px; border-radius: 9px; }
+  .calendar-large .day-cell .num { font-size: 12px; }
+  .day-chip { padding: 1px 3px; font-size: 9px; }
+  .calendar-large .day-cell.today .num { width: 20px; height: 20px; }
+}
+
+/* 카드 이미지 높이: 넓은 화면에서 지나치게 길어지지 않게 */
+@media (min-width: 721px) {
+  .event-grid .event-image { aspect-ratio: 16 / 9; }
+  #explorePage .event-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (min-width: 721px) and (max-width: 1100px) {
+  #explorePage .event-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

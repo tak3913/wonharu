@@ -35,6 +35,13 @@ export async function verifySeo(origin, { fetcher = fetch, maxDetails = 20 } = {
   await check('OG 이미지·favicon HTTP 200', async () => {
     for (const path of ['/assets/og-image.jpg', '/favicon.ico', '/favicon.svg']) expect((await get(path)).status === 200, `${path} 실패`);
   });
+  await check('공연·전시 찾기 /explore HTTP 200·canonical', async () => {
+    const response = await get('/explore');
+    expect(response.status === 200, `HTTP ${response.status}`);
+    const html = await response.text();
+    expect(CANONICAL(html)?.endsWith('/explore'), 'canonical 불일치');
+    expect(/<title>공연·전시 찾기/.test(html), 'title 없음');
+  });
   await check('robots.txt HTTP 200·사이트맵 안내', async () => {
     const response = await get('/robots.txt');
     expect(response.status === 200, `HTTP ${response.status}`);
