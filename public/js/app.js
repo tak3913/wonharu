@@ -558,6 +558,12 @@ async function loadEvents(reset = true) {
 function renderExplore() {
   const track = $('perfScrollTrack'); if (!track) return;
   for (const tab of document.querySelectorAll('[data-type]')) { const active = tab.dataset.type === state.type; tab.classList.toggle('active', active); tab.setAttribute('aria-selected', String(active)); }
+  // 모바일에서 가로로 넘치는 탭 줄이 선택된 탭을 보여주도록 스크롤한다(페이지 세로 위치는 그대로).
+  const tabs = $('typeTabs'); const activeTab = tabs?.querySelector('.active');
+  if (tabs && activeTab) {
+    const box = tabs.getBoundingClientRect(); const tab = activeTab.getBoundingClientRect();
+    if (tab.left < box.left || tab.right > box.right) tabs.scrollLeft += tab.left - box.left - 16;
+  }
   $('genreFilterLabel').hidden = !['all', 'performance'].includes(state.type);
   $('eventListTitle').textContent = TYPE_NAMES[state.type];
   const shows = exploreEvents();
