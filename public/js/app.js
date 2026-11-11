@@ -117,8 +117,8 @@ const listEvents = () => {
 async function getJson(path) {
   let response;
   try { response = await fetch(path); }
-  catch { throw new Error('서버에 연결하지 못했습니다. 서버 실행 상태를 확인한 뒤 페이지를 새로고침해주세요.'); }
-  const data = await response.json().catch(() => { throw new Error('서버 응답을 읽지 못했습니다. 접속 주소를 확인해주세요.'); });
+  catch { throw new Error('인터넷 연결을 확인한 뒤 페이지를 새로고침해주세요.'); }
+  const data = await response.json().catch(() => { throw new Error('정보를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.'); });
   if (!response.ok) throw new Error(data.error || '문화정보를 불러오지 못했습니다.');
   return data;
 }
@@ -161,7 +161,7 @@ async function loadEvents(reset = true) {
     results.forEach((result, index) => {
       const type = targets[index];
       if (result.status === 'rejected') {
-        if (type !== 'database') errors.push(`${type === 'performance' ? '공연' : '전시'}: ${result.reason.message}`);
+        if (type !== 'database') errors.push(type === 'performance' ? '공연' : '전시');
         state.hasMore[type] = false;
         return;
       }
@@ -170,7 +170,7 @@ async function loadEvents(reset = true) {
       state.events[type].push(...(type === 'performance' ? data.shows : type === 'exhibition' ? data.exhibitions : data.events));
       state.hasMore[type] = data.hasMore;
     });
-    showStatus(errors.length ? `${errors.join(' · ')} 다시 시도해주세요.` : '', Boolean(errors.length));
+    showStatus(errors.length ? `${errors.join('·')} 정보를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.` : '', Boolean(errors.length));
   } finally {
     if (requestId === state.requestId) {
       state.loading = false; render();
@@ -291,7 +291,7 @@ function makeCard(show) {
 function renderCards() {
   const track = $('perfScrollTrack'); track.replaceChildren();
   const shows = listEvents();
-  let summary = `${state.year}년 ${state.month}월 · ${state.region === 'all' ? '수도권' : $('regionFilter').selectedOptions[0].textContent} ${shows.length}건`;
+  let summary = `${state.year}년 ${state.month}월 · ${state.region === 'all' ? '전체 지역' : $('regionFilter').selectedOptions[0].textContent} ${shows.length}건`;
   if (state.query) summary += ` · “${state.query}” 검색 결과`;
   $('resultSummary').textContent = summary;
   if (!shows.length) {
@@ -312,7 +312,7 @@ function renderSidebar() {
 function renderFavorites() {
   const container = $('favoritesList'); container.replaceChildren();
   const items = Object.values(favorites);
-  if (!items.length) { const empty = document.createElement('p'); empty.className = 'empty-note'; empty.textContent = '찜한 행사가 없습니다. 공연·전시 카드에서 찜하기를 눌러보세요.'; container.append(empty); return; }
+  if (!items.length) { const empty = document.createElement('p'); empty.className = 'empty-note'; empty.textContent = '찜한 행사가 없습니다. 공연·전시 카드의 ♡를 눌러보세요.'; container.append(empty); return; }
   for (const show of items) container.append(dateOption(show, 'favorite'));
 }
 
@@ -380,7 +380,7 @@ async function loadDateEvents(reset = false) {
   results.forEach((result, index) => {
     const type = targets[index];
     if (result.status === 'rejected') {
-      if (type !== 'database') errors.push(`${type === 'performance' ? '공연' : '전시'}: ${result.reason.message}`);
+      if (type !== 'database') errors.push(type === 'performance' ? '공연' : '전시');
       lookup.hasMore[type] = false;
       return;
     }
@@ -388,7 +388,7 @@ async function loadDateEvents(reset = false) {
     lookup.events[type].push(...(type === 'performance' ? result.value.shows : type === 'exhibition' ? result.value.exhibitions : result.value.events));
     lookup.hasMore[type] = result.value.hasMore;
   });
-  lookup.error = errors.join(' · ');
+  lookup.error = errors.length ? `${errors.join('·')} 정보를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.` : '';
   lookup.loading = false;
   renderDateModal();
 }
@@ -421,7 +421,7 @@ function renderDateModal() {
   if (!selected.length) { const p = document.createElement('p'); p.className = 'empty-note'; p.textContent = '아직 추가한 일정이 없습니다.'; list.append(p); }
   for (const show of selected) list.append(dateOption(show, 'remove'));
   const searchHeading = document.createElement('h4'); searchHeading.className = 'date-section-title'; searchHeading.textContent = '이날의 공연·전시 찾기'; list.append(searchHeading);
-  const caveat = document.createElement('p'); caveat.className = 'calendar-note'; caveat.textContent = '제공처의 행사 기간에 포함된 항목입니다. 실제 운영일은 상세정보에서 확인하세요.'; list.append(caveat);
+  const caveat = document.createElement('p'); caveat.className = 'calendar-note'; caveat.textContent = '행사 기간에 이 날짜가 포함된 공연·전시입니다. 실제 운영일과 회차는 상세 정보에서 확인하세요.'; list.append(caveat);
   const lookup = state.dateLookup;
   const dayEvents = new Map();
   for (const show of [...lookup.events.performance, ...lookup.events.exhibition, ...lookup.events.database]) {
@@ -453,13 +453,13 @@ function renderDateModal() {
 function dateOption(show, action) {
   const row = document.createElement('div'); row.className = 'show-option-card';
   const info = document.createElement('div'); info.className = 'show-option-info';
-  info.innerHTML = `<h5><span class="media-badge">${escapeHtml(show.genre || '공연')}</span> ${escapeHtml(show.title)}</h5><p>${escapeHtml(show.venue)} · ${escapeHtml(show.status || '상세에서 기간 확인')}</p>`;
+  info.innerHTML = `<h5><span class="media-badge">${escapeHtml(show.genre || '공연')}</span> ${escapeHtml(show.title)}</h5><p>${escapeHtml([show.venue, show.startDate && show.endDate ? `${show.startDate} ~ ${show.endDate}` : '', show.status].filter(Boolean).join(' · '))}</p>`;
   const actions = document.createElement('div'); actions.className = 'date-option-actions';
   const detail = document.createElement('button'); detail.type = 'button'; detail.textContent = '정보 보기';
   detail.addEventListener('click', () => openDetail(show.id));
   actions.append(detail);
   if (action === 'add') {
-    const add = document.createElement('button'); add.type = 'button'; add.textContent = '내 달력에 추가';
+    const add = document.createElement('button'); add.type = 'button'; add.textContent = '내 달력에 담기';
     add.addEventListener('click', () => openDatePicker(show)); actions.append(add);
   }
   if (action !== 'add') {
@@ -472,8 +472,8 @@ function dateOption(show, action) {
 }
 
 async function openDetail(id, action = '') {
-  $('showDetailTitle').textContent = '문화정보';
-  $('showDetailContent').innerHTML = '<p class="empty-note">상세정보를 불러오는 중입니다.</p>';
+  $('showDetailTitle').textContent = '상세 정보';
+  $('showDetailContent').innerHTML = '<p class="empty-note">상세 정보를 불러오는 중입니다.</p>';
   $('showDetailModal').classList.add('active');
   try {
     const exhibition = id.startsWith('culture:');
@@ -487,11 +487,11 @@ async function openDetail(id, action = '') {
       ['분류', show.genre], [show.kind === 'exhibition' ? '전시 기간' : '공연 기간', `${show.startDate} ~ ${show.endDate}`],
       ['장소', show.venue], ['지역', show.area], ['상태', show.status],
       ['공연 시간', show.schedule], ['출연', show.cast], ['관람 시간', show.runtime],
-      ['관람 연령', show.age], ['가격', show.price], ['주소', show.address], ['문의', show.phone],
+      ['관람 연령', show.age], ['가격', show.price], ['주소', show.address], ['문의', show.phone], ['출처', show.sourceName],
     ];
-    $('showDetailContent').innerHTML = `${show.posterUrl ? `<img class="detail-poster" src="${escapeHtml(show.posterUrl)}" alt="${escapeHtml(show.title)} 포스터">` : ''}${fields.filter(([, value]) => value).map(([label, value]) => `<p><strong>${label}</strong> ${escapeHtml(value)}</p>`).join('')}${show.synopsis ? `<p class="detail-synopsis">${escapeHtml(show.synopsis)}</p>` : ''}<div class="ticket-links">${(show.ticketLinks || []).map(link => `<a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer">↗ ${escapeHtml(link.name || '상세 정보')}</a>`).join('')}</div><p class="calendar-note">${exhibition ? '전시 휴관일과 관람시간은 전시관에서 최종 확인하세요.' : '표시된 날짜는 공연 기간입니다. 실제 회차·가격·예매 가능 여부는 제공처에서 다시 확인하세요.'}</p>`;
+    $('showDetailContent').innerHTML = `${show.posterUrl ? `<img class="detail-poster" src="${escapeHtml(show.posterUrl)}" alt="${escapeHtml(show.title)} 포스터">` : ''}${fields.filter(([, value]) => value).map(([label, value]) => `<p><strong>${label}</strong> ${escapeHtml(value)}</p>`).join('')}${show.synopsis ? `<p class="detail-synopsis">${escapeHtml(show.synopsis)}</p>` : ''}<div class="ticket-links">${(show.ticketLinks || []).map(link => `<a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer">↗ ${escapeHtml(link.name || '상세 정보')}</a>`).join('')}</div><p class="calendar-note">${exhibition ? '휴관일과 관람 시간은 전시관에서 최종 확인하세요.' : '표시된 날짜는 공연 기간입니다. 실제 회차·가격·예매 가능 여부는 예매처에서 다시 확인하세요.'}</p>`;
     if (/^\d{4}\.\d{2}\.\d{2}$/.test(show.startDate || '') && /^\d{4}\.\d{2}\.\d{2}$/.test(show.endDate || '')) {
-      const save = document.createElement('button'); save.type = 'button'; save.className = 'primary-button detail-save'; save.textContent = '날짜 선택해 내 달력에 저장';
+      const save = document.createElement('button'); save.type = 'button'; save.className = 'primary-button detail-save'; save.textContent = '날짜 골라 내 달력에 담기';
       save.addEventListener('click', () => openDatePicker(show));
       $('showDetailContent').append(save);
     }
@@ -516,6 +516,15 @@ async function openDetail(id, action = '') {
   }
 }
 
+// 전시 데이터(문화포털)에는 세부 장르가 없어 전시만 볼 때는 공연 장르 필터를 숨기고 해제한다.
+function syncGenreFilter() {
+  const exhibitionOnly = state.sourceFilter === 'exhibition';
+  $('genreFilterLabel').hidden = exhibitionOnly;
+  if (!exhibitionOnly || !state.genre) return false;
+  state.genre = ''; $('genreFilter').value = '';
+  return true;
+}
+
 function shiftMonth(delta) {
   state.month += delta;
   if (state.month < 1) { state.month = 12; state.year--; }
@@ -528,7 +537,8 @@ $('legacyFilters').addEventListener('click', event => {
   const button = event.target.closest('[data-source]'); if (!button) return;
   state.sourceFilter = button.dataset.source;
   for (const filter of $('legacyFilters').querySelectorAll('button')) filter.classList.toggle('active', filter === button);
-  state.visibleCount = 8; render();
+  state.visibleCount = 8;
+  if (syncGenreFilter()) loadEvents(); else render();
 });
 $('searchForm').addEventListener('submit', event => {
   event.preventDefault();
@@ -543,6 +553,7 @@ $('clearFilters').addEventListener('click', () => {
   $('regionFilter').value = 'all'; updateRegionSelectors();
   $('genreFilter').value = '';
   for (const filter of $('legacyFilters').querySelectorAll('button')) filter.classList.toggle('active', filter.dataset.source === 'all');
+  syncGenreFilter();
   loadEvents();
 });
 $('regionFilter').addEventListener('change', event => {
@@ -573,7 +584,7 @@ $('saveEventForm').addEventListener('submit', event => {
   event.preventDefault();
   if (!pendingShow) return;
   const key = $('saveEventDate').value;
-  if (!key || !occursOn(pendingShow, key)) { $('saveEventMessage').textContent = '제공처의 행사 기간 안에서 날짜를 선택해주세요.'; return; }
+  if (!key || !occursOn(pendingShow, key)) { $('saveEventMessage').textContent = '행사 기간 안의 날짜를 선택해주세요.'; return; }
   if (savedFor(key).some(item => canonicalKey(item) === canonicalKey(pendingShow))) { $('saveEventMessage').textContent = '이미 이 날짜에 저장한 행사입니다.'; return; }
   $('dateModal').classList.remove('active');
   state.selectedDate = key;
@@ -606,6 +617,7 @@ function restoreOAuthView() {
     if (/^\d{4}-\d{2}-\d{2}$/.test(saved.selectedDate)) state.selectedDate = saved.selectedDate;
     $('searchInput').value = state.query; $('regionFilter').value = state.region; $('genreFilter').value = state.genre;
     for (const button of $('legacyFilters').querySelectorAll('button')) button.classList.toggle('active', button.dataset.source === state.sourceFilter);
+    syncGenreFilter();
     if (saved.modal === 'dateModal' && state.selectedDate) { $(saved.modal).classList.add('active'); loadDateEvents(true); }
     else if (['calendarModal', 'favoritesModal'].includes(saved.modal)) { $(saved.modal).classList.add('active'); renderFavorites(); }
   } catch { /* Calendar remains usable when browser storage is unavailable. */ }

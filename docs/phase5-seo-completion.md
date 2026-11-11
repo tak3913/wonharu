@@ -287,3 +287,19 @@ npm test            # node --test
 | 검색엔진 등록·소유권 인증 | 범위 제외 | 명령서 지시 |
 
 운영 DB 변경, 행사 게시, KOPIS 수집, 스케줄러 활성화, 관리자 권한 변경, 데이터 삭제, Git 작업은 하지 않았다. Google Client Secret과 Supabase secret/service_role 키는 코드·문서·응답에 넣지 않았다.
+
+## 부록. 운영 배포 후 확인 (2026-11-11, Node 26 설정·의존성 보안 패치 반영 배포)
+
+Claude 데스크톱 내장 브라우저에서 운영 주소에 같은 출처 GET 요청을 보내 확인했다.
+
+- 홈: HTTP 200. 새 title, canonical(`https://duck-calender.vercel.app/`), og:image, WebSite JSON-LD 출력. WebP 히어로 이미지 200.
+- `/robots.txt` 200, 내용이 명세와 일치한다. `/sitemap.xml` 200, 게시 행사가 0건이라 홈 1개 URL만 있다.
+- `/favicon.ico`, `/assets/og-image.jpg`, `/css/detail.css`: 각각 200.
+- `/events`: 200. 색인 가능한 행사가 없어 `X-Robots-Tag: noindex`가 붙는다.
+- 존재하지 않는 `/events/<uuid>`: 404, noindex. `/shows/:id`, `/exhibitions/:id`: 404(보류 정책).
+- 공개 API(shows·exhibitions·events·auth/config): 200, 모든 응답에 `X-Robots-Tag: noindex`.
+- 잘못된 월: 400. 없는 API: 404. `.env`·`server.js`·`package.json`·SQL·수집 CLI: 404.
+- `/admin.html`, `/auth-callback.html`: 200, noindex 메타 포함. 인증 번들 3개: 200.
+- 모바일 375px 홈: 카드 11개 표시, 가로 넘침 없음, 오류 메시지 없음.
+- 빌드 로그의 `npm warn Unknown env config "cache-dir"`는 npm 설정 이름에 대한 경고로, 배포 결과에는 영향이 없다.
+- 미확인: 운영 Google 로그인. 게시 행사 상세 페이지 200 검사는 게시 행사가 0건이라 할 수 없었다.

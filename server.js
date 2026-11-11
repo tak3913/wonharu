@@ -12,16 +12,18 @@ import { renderStatusPage, siteUrl } from './lib/seo.js';
 const app = express();
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 app.disable('x-powered-by');
+app.use((_req, res, next) => { res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY' }); next(); });
 // JSON APIs stay fetchable for rendering but are never indexed.
 app.use('/api', (_req, res, next) => { res.set('X-Robots-Tag', 'noindex'); next(); });
 app.get('/api/auth/config', (_req, res) => {
   res.set('Cache-Control', 'no-store');
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_ANON_KEY;
-  if (!url || !key) return res.status(503).json({ error: 'Supabase 설정이 필요합니다.' });
+  const unavailable = reason => { console.error(`[auth/config] ${reason}`); return res.status(503).json({ error: '로그인 서비스를 준비하지 못했습니다. 잠시 후 다시 시도해주세요.' }); };
+  if (!url || !key) return unavailable('SUPABASE_URL 또는 SUPABASE_ANON_KEY 환경변수가 없습니다.');
   try {
     if (key.startsWith('sb_secret_') || JSON.parse(Buffer.from(key.split('.')[1], 'base64url').toString()).role === 'service_role') {
-      return res.status(503).json({ error: '공개용 Supabase 키를 설정해주세요.' });
+      return unavailable('SUPABASE_ANON_KEY에 secret/service_role 키가 들어 있습니다. 공개용 anon/publishable 키로 바꿔주세요.');
     }
   } catch { /* publishable keys are not JWTs */ }
   // Supabase anon/publishable key is public. Service-role and external API keys stay on the server.

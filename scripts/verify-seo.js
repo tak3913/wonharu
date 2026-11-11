@@ -40,7 +40,8 @@ export async function verifySeo(origin, { fetcher = fetch, maxDetails = 20 } = {
     expect(response.status === 200, `HTTP ${response.status}`);
     const text = await response.text();
     expect(/^Sitemap: https:\/\/\S+\/sitemap\.xml$/m.test(text), 'Sitemap 줄 없음');
-    expect(/Disallow: \/admin\.html/.test(text), '관리자 제외 없음');
+    expect(/Disallow: \/api\/auth\//.test(text), '인증 API 제외 없음');
+    expect(!/Disallow: \/admin\.html/.test(text), 'admin.html을 차단하면 noindex를 읽을 수 없음');
   });
   let urls = [];
   await check('sitemap.xml HTTP 200·XML', async () => {
@@ -63,8 +64,10 @@ export async function verifySeo(origin, { fetcher = fetch, maxDetails = 20 } = {
       expect(CANONICAL(html) === url, `canonical 불일치: ${CANONICAL(html)}`);
       expect(!/noindex/.test(META(html, 'name', 'robots') || ''), 'noindex 페이지가 사이트맵에 있음');
       if (path !== '/events') {
-        const event = LD(html).find(block => /Event|Festival/.test(block['@type']));
-        expect(event?.name && event?.startDate && event?.location?.name, 'Event JSON-LD 필수값 없음');
+        const blocks = LD(html);
+        expect(blocks.some(block => block['@type'] === 'BreadcrumbList'), 'BreadcrumbList 없음');
+        const event = blocks.find(block => /Event|Festival/.test(block['@type']));
+        if (event) expect(event.name && event.startDate && event.location?.name, 'Event JSON-LD 필수값 없음');
       }
     });
   }

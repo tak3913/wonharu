@@ -32,13 +32,39 @@
       </section>
       <section id="adminWorkspace" hidden>
         <div class="admin-intro"><div><span class="eyebrow">REVIEW & PUBLISH</span><h1>공연 검토</h1><p>출처와 장소를 확인한 뒤 공연을 공개하세요.</p></div><button id="adminRefresh" class="admin-secondary" type="button">새로고침</button></div>
-        <nav class="admin-tabs" aria-label="관리자 메뉴"><button data-admin-tab="events" class="active" type="button">공연</button><button data-admin-tab="review" type="button">검토 대기</button><button data-admin-tab="runs" type="button">수집 이력</button><button data-admin-tab="actions" type="button">승인 기록</button></nav>
+        <nav class="admin-tabs" aria-label="관리자 메뉴"><button data-admin-tab="events" class="active" type="button">공연</button><button data-admin-tab="review" type="button">검토 대기</button><button data-admin-tab="runs" type="button">수집 이력</button><button data-admin-tab="actions" type="button">승인 기록</button><button data-admin-tab="create" type="button">직접 등록</button></nav>
         <div id="adminEventsView" class="admin-layout">
           <section class="admin-panel admin-list" aria-labelledby="adminListTitle"><div class="admin-panel-head"><h2 id="adminListTitle">수집 공연</h2><select id="adminStatus" aria-label="게시 상태"><option value="all">전체</option><option value="draft">초안</option><option value="published">게시 중</option><option value="archived">보관</option></select></div><p id="adminListSummary" class="admin-muted"></p><div id="adminEventList" class="admin-event-list"></div><div class="admin-pager"><button id="adminPrev" type="button">이전</button><span id="adminPageLabel"></span><button id="adminNext" type="button">다음</button></div></section>
           <section id="adminDetail" class="admin-panel admin-detail" aria-labelledby="adminDetailTitle"><h2 id="adminDetailTitle">공연을 선택해주세요</h2><p class="admin-muted">목록에서 공연을 선택하면 정보·출처·장소를 검토할 수 있습니다.</p></section>
         </div>
         <section id="adminRunsView" class="admin-panel" hidden><h2>수집 이력 및 오류</h2><div id="adminRuns"></div></section>
         <section id="adminActionsView" class="admin-panel" hidden><h2>게시·검토 기록</h2><div id="adminActions"></div></section>
+        <section id="adminCreateView" class="admin-panel" hidden aria-labelledby="adminCreateTitle">
+          <h2 id="adminCreateTitle">행사 직접 등록</h2>
+          <p class="admin-muted">등록한 행사는 <strong>초안</strong>으로 저장됩니다. 저장 후 장소의 지역·위치를 검증하고 게시 승인해야 사용자에게 보입니다. 확인되지 않은 회차·가격·주최 정보는 비워두세요.</p>
+          <form id="adminCreateForm" class="admin-form admin-edit-form">
+            <label>행사명 *<input name="title" required maxlength="200"></label>
+            <label>카테고리 *<select name="category" required><option value="">선택</option><option value="festival">축제</option><option value="flea_market">플리마켓</option><option value="street_performance">길거리 공연</option><option value="indoor_performance">실내 공연</option><option value="performance">공연(실내·야외 미확인)</option></select></label>
+            <label>시작일 *<input name="start_date" type="date" required></label>
+            <label>종료일 *<input name="end_date" type="date" required></label>
+            <label>운영 상태<select name="operation_status"><option value="unknown">미확인</option><option value="scheduled">예정</option><option value="changed">변경</option><option value="cancelled">취소</option><option value="completed">완료</option></select></label>
+            <label>공연·행사 형태<select name="performance_form"><option value="unknown">미확인</option><option value="indoor">실내</option><option value="outdoor">야외</option><option value="street">거리</option></select></label>
+            <label class="wide">설명<textarea name="description" rows="4" placeholder="공식 안내에서 확인한 내용만 적어주세요."></textarea></label>
+            <label>장르<input name="genre"></label><label>가격<input name="price"></label>
+            <label>관람 연령<input name="age"></label><label>소요 시간<input name="runtime"></label>
+            <label class="wide">운영 시간 안내<input name="schedule_text" placeholder="예: 토·일 11:00~17:00 (공식 공지 기준)"></label>
+            <label class="wide">포스터 이미지 주소<input name="poster_url" type="url" placeholder="https://"></label>
+            <label class="wide">공식 정보 링크<input name="official_url" type="url" placeholder="주최 측 공지·예매 페이지 https://"></label>
+            <label class="wide">출처(기관·사이트명)<input name="source_name" maxlength="100" placeholder="예: 수원시청 문화예술과 공지"></label>
+            <fieldset class="wide admin-venue-picker"><legend>장소 *</legend>
+              <div class="admin-venue-search"><input id="adminVenueKeyword" placeholder="기존 장소 이름 검색" maxlength="50"><button id="adminVenueSearch" class="admin-secondary" type="button">검색</button></div>
+              <div id="adminVenueResults" class="admin-venue-results"></div>
+              <p class="admin-muted">기존 장소가 없으면 아래에 새 장소를 입력하세요. 새 장소는 ‘미검증’으로 저장됩니다.</p>
+              <div class="admin-form admin-edit-form"><label>새 장소명<input name="venue_name"></label><label class="wide">새 장소 주소<input name="venue_address" placeholder="서울·경기·인천 도로명 주소"></label><label>위도<input name="venue_latitude" type="number" step="any"></label><label>경도<input name="venue_longitude" type="number" step="any"></label></div>
+            </fieldset>
+            <button class="primary-button" type="submit">초안으로 등록</button>
+          </form>
+        </section>
       </section>
       <p id="adminMessage" class="admin-message" role="status" aria-live="polite"></p>
     </main>

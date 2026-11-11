@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { readFile, stat } from 'node:fs/promises';
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { createPublicEventsService, mapPublicEvent } from '../lib/public-events.js';
-import { eventJsonLd, indexability, richResultCheck, robotsTxt, siteUrl, sitemapEntries } from '../lib/seo.js';
+import { eventJsonLd, eventMarkupAllowed, indexability, richResultCheck, robotsTxt, siteUrl, sitemapEntries } from '../lib/seo.js';
 
 const SITE = 'https://duck-calender.vercel.app';
 const ID = '11111111-1111-1111-1111-111111111111';
@@ -16,11 +16,13 @@ const venue = { id: '22222222-2222-2222-2222-222222222222', name: '광교 공연
   location_status: 'verified', region_status: 'verified' };
 const row = { id: ID, title: '광교 가을 연극 <script>alert(1)</script>', category: 'performance',
   description: '관리자가 확인한 공식 공연 소개입니다. 가족이 함께 볼 수 있는 연극입니다.', publication_status: 'published',
-  operation_status: 'scheduled', poster_url: 'https://example.org/poster.jpg', start_date: '2099-11-10', end_date: '2099-11-12',
+  operation_status: 'scheduled', poster_url: 'https://example.org/poster.jpg', start_date: '2099-11-10', end_date: '2099-11-10',
   details: { genre: '연극' }, updated_at: '2026-11-10T03:00:00Z', venues: venue };
 const event = mapPublicEvent(row);
 const thin = mapPublicEvent({ ...row, id: THIN_ID, title: '설명 없는 행사', description: '' });
 const past = mapPublicEvent({ ...row, id: PAST_ID, title: '지난 공연', start_date: '2020-01-01', end_date: '2020-01-02' });
+const RUN_ID = '55555555-5555-5555-5555-555555555555';
+const run = mapPublicEvent({ ...row, id: RUN_ID, title: '장기 공연', start_date: '2099-11-01', end_date: '2099-12-31' });
 
 function fakeService(events, { fail = false } = {}) {
   return {
@@ -84,8 +86,9 @@ test('robots.txt는 공개 페이지를 허용하고 내부 화면을 제외하�
     assert.match(response.headers.get('content-type'), /text\/plain/);
     const body = await response.text();
     assert.equal(body, robotsTxt(SITE));
-    for (const line of ['Allow: /', 'Disallow: /admin.html', 'Disallow: /auth-callback.html', 'Disallow: /api/auth/', `Sitemap: ${SITE}/sitemap.xml`]) assert.ok(body.includes(line), line);
-    assert.ok(!body.includes('Disallow: /events'));
+    for (const line of ['Allow: /', 'Disallow: /api/auth/', 'Disallow: /?detail=', `Sitemap: ${SITE}/sitemap.xml`]) assert.ok(body.includes(line), line);
+    // 관리자·콜백은 차단하지 않아야 크롤러가 noindex 메타를 읽는다.
+    assert.ok(!body.includes('Disallow: /events') && !body.includes('admin') && !body.includes('auth-callback'));
   });
 });
 
@@ -98,7 +101,7 @@ test('sitemap.xml은 게시·검증·정보가 충분한 행사만 정규 URL로
     const xml = await response.text();
     assert.equal(XMLValidator.validate(xml), true);
     const urls = [new XMLParser().parse(xml).urlset.url].flat().map(item => item.loc);
-    assert.deepEqual(urls, [`${SITE}/`, `${SITE}/events`, `${SITE}/events/${ID}`, `${SITE}/events/${PAST_ID}`]);
+    assert.deepEqual(urls, [`${SITE}/`, `${SITE}/events`, `${SITE}/events/${ID}`], '종료된 행사와 정보 부족 행사는 사이트맵에서 제외');
     assert.ok(!xml.includes(THIN_ID) && !xml.includes('admin') && urls.every(url => !url.includes('?')));
     for (const url of urls.slice(1)) assert.equal((await fetch(url.replace(SITE, origin))).status, 200, url);
   });
@@ -121,7 +124,7 @@ test('공연 상세 페이지는 JavaScript 없이 제목·날짜·장소·설�
     const html = await response.text();
     assert.ok(!html.includes('<script>alert(1)</script>'), '사용자 데이터는 HTML 이스케이프한다');
     assert.ok(html.includes('광교 가을 연극 &lt;script&gt;'));
-    for (const text of ['2099.11.10 ~ 2099.11.12', '광교 공연장', '경기도 수원시 영통구 광교로 1', '관리자가 확인한 공식 공연 소개', '연극', '일정 확인 방법', '내 달력에 담기', '찜하기']) assert.ok(html.includes(text), text);
+    for (const text of ['2099.11.10 ~ 2099.11.10', '광교 공연장', '경기도 수원시 영통구 광교로 1', '관리자가 확인한 공식 공연 소개', '연극', '일정 확인 방법', '내 달력에 담기', '찜하기']) assert.ok(html.includes(text), text);
     assert.match(html, new RegExp(`<link rel="canonical" href="${SITE}/events/${ID}">`));
     assert.equal(meta(html, 'property', 'og:url'), `${SITE}/events/${ID}`);
     assert.equal(meta(html, 'property', 'og:image'), 'https://example.org/poster.jpg');
@@ -130,7 +133,7 @@ test('공연 상세 페이지는 JavaScript 없이 제목·날짜·장소·설�
     const [ld, crumbs] = ldBlocks(html);
     assert.equal(ld['@type'], 'TheaterEvent');
     assert.equal(ld.startDate, '2099-11-10');
-    assert.equal(ld.endDate, '2099-11-12');
+    assert.equal(ld.endDate, '2099-11-10');
     assert.equal(ld.location.name, '광교 공연장');
     assert.equal(ld.location.address.streetAddress, '경기도 수원시 영통구 광교로 1');
     assert.equal(ld.eventStatus, 'https://schema.org/EventScheduled');
@@ -217,7 +220,11 @@ test('구조화 데이터와 색인 판단은 검증된 값만 사용하고 리�
   assert.equal(siteUrl('javascript:alert(1)'), SITE);
   assert.equal(siteUrl('https://example.com/path'), SITE);
   assert.equal(siteUrl('https://www.example.com'), 'https://www.example.com');
-  assert.deepEqual(sitemapEntries([past], SITE, '2026-11-11').map(entry => entry.loc), [`${SITE}/`, `${SITE}/events/${PAST_ID}`]);
+  assert.deepEqual(sitemapEntries([past], SITE, '2026-11-11').map(entry => entry.loc), [`${SITE}/`]);
+  assert.deepEqual(indexability(past, '2026-11-11').missing, ['expired'], '종료 30일이 지나면 색인하지 않는다');
+  assert.equal(indexability({ ...past, endDate: '2026.10.20' }, '2026-11-11').indexable, true, '종료 직후 30일은 유지');
+  assert.equal(richResultCheck(run).eventMarkup, false);
+  assert.equal(eventMarkupAllowed({ ...run, category: 'festival', startDate: '2099.05.01', endDate: '2099.05.03' }), true);
 });
 
 test('JSON-LD는 스크립트 종료 문자열을 이스케이프한다', async () => {
@@ -237,4 +244,18 @@ test('배포 SEO 검증 스크립트는 로컬 Express에서 모든 항목을 �
     assert.ok(results.some(row => row.name === `사이트맵 URL /events/${ID}`));
   });
   await assert.rejects(verifySeo('https://user:pw@example.test/'), /인증정보/);
+});
+
+test('여러 날 이어지는 공연은 회차 정보 없이 Event 구조화 데이터를 넣지 않고 공식 링크·출처는 표시한다', async () => {
+  const linked = mapPublicEvent({ ...row, id: RUN_ID, title: '장기 공연', start_date: '2099-11-01', end_date: '2099-12-31',
+    details: { genre: '연극', official_url: 'https://example.org/official', source_name: '광교문화재단 공지' } });
+  await withServer(fakeService([linked]), async origin => {
+    const html = await (await fetch(`${origin}/events/${RUN_ID}`)).text();
+    const blocks = ldBlocks(html);
+    assert.deepEqual(blocks.map(block => block['@type']), ['BreadcrumbList']);
+    assert.match(meta(html, 'name', 'robots'), /^index/, 'Event 마크업이 없어도 페이지 색인은 유지');
+    assert.ok(html.includes('href="https://example.org/official"'));
+    assert.ok(html.includes('출처: 광교문화재단 공지'));
+  });
+  assert.deepEqual(mapPublicEvent({ ...row, details: { official_url: 'javascript:alert(1)' } }).ticketLinks, []);
 });

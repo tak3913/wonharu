@@ -40,3 +40,11 @@
 .admin-empty{color:var(--muted);padding:24px 8px;text-align:center}
 @media(max-width:800px){.admin-layout{grid-template-columns:1fr}.admin-event-list{max-height:340px}.admin-header{align-items:flex-start}.admin-header-actions{flex-wrap:wrap;justify-content:end}.admin-compare{grid-template-columns:1fr}}
 @media(max-width:520px){.admin-shell{width:calc(100% - 24px)}.admin-header{gap:10px}.admin-header .brand small{display:none}.admin-header .brand strong{font-size:19px}.admin-header .brand-mark{width:42px;height:42px;font-size:25px}.admin-header-actions{gap:6px}.admin-header-actions span{display:none}.admin-header-actions a,.admin-header-actions button{font-size:11px;padding:8px}.admin-panel{padding:17px;border-radius:18px}.admin-edit-form{grid-template-columns:1fr}.admin-form label.wide{grid-column:auto}.admin-intro h1{font-size:29px}}
+
+.admin-form .admin-venue-picker{grid-column:1/-1;border:1px solid var(--line);border-radius:16px;padding:14px;display:grid;gap:10px;min-width:0}
+.admin-venue-picker legend{font-weight:700;padding:0 6px}
+.admin-venue-search{display:flex;gap:8px}.admin-form .admin-venue-search input{flex:1;width:auto}.admin-venue-search button{flex:none}
+.admin-venue-results{display:grid;gap:6px}
+.admin-form .admin-venue-results label{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:9px;font-weight:400;font-size:13px;text-align:left}
+.admin-form .admin-venue-results input{width:auto;flex:none;margin:2px 0 0;padding:0}
+#adminCreateForm > button[type=submit]{grid-column:1/-1;align-self:start}

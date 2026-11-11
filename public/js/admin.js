@@ -1,5 +1,5 @@
 import { createAuthClient, startOAuth } from './auth-client.js';
-import { createAdminEventsService } from '../../lib/admin-events.js';
+import { EVENT_CATEGORIES, createAdminEventsService } from '../../lib/admin-events.js';
 
 const $ = id => document.getElementById(id);
 const state = { client: null, service: null, tab: 'events', status: 'all', page: 1, event: null, audit: false };
@@ -64,7 +64,7 @@ async function openEvent(id) {
 function renderDetail() {
   const event = state.event;
   const root = $('adminDetail'); root.replaceChildren();
-  root.append(text('h2', event.title), text('p', `${event.publication_status} · ${event.category} · ${event.operation_status}`, 'admin-muted'));
+  root.append(text('h2', event.title), text('p', `${({ draft: '초안', published: '게시 중', archived: '보관' })[event.publication_status] || event.publication_status} · ${EVENT_CATEGORIES[event.category] || event.category} · ${event.operation_status}`, 'admin-muted'));
   const sourceSection = section('원본 정보');
   if (!event.event_sources?.length) sourceSection.append(text('p', '등록된 출처가 없습니다.', 'admin-muted'));
   for (const source of event.event_sources || []) {
@@ -93,11 +93,12 @@ function renderDetail() {
 
   const edit = section('공연 정보 수정');
   const form = document.createElement('form'); form.className = 'admin-form admin-edit-form';
-  form.innerHTML = '<label>공연명<input name="title" required maxlength="200"></label><label>공연 상태<select name="operation_status"><option value="unknown">미확인</option><option value="scheduled">예정</option><option value="changed">변경</option><option value="cancelled">취소</option><option value="completed">완료</option></select></label><label>시작일<input name="start_date" type="date"></label><label>종료일<input name="end_date" type="date"></label><label class="wide">설명<textarea name="description" rows="4"></textarea></label><label>장르<input name="genre"></label><label>공연 형태<select name="performance_form"><option value="unknown">미확인</option><option value="indoor">실내</option><option value="outdoor">야외</option><option value="street">거리</option></select></label><label>출연진<input name="cast"></label><label>가격<input name="price"></label><label>관람 연령<input name="age"></label><label>소요 시간<input name="runtime"></label><label class="wide">공연 시간 안내<input name="schedule_text"></label><button class="primary-button" type="submit">공연 정보 저장</button>';
+  const categoryOptions = Object.entries(EVENT_CATEGORIES).map(([value, label]) => `<option value="${value}">${label}</option>`).join('');
+  form.innerHTML = '<label>행사명<input name="title" required maxlength="200"></label><label>카테고리<select name="category" required>' + categoryOptions + '</select></label><label>운영 상태<select name="operation_status"><option value="unknown">미확인</option><option value="scheduled">예정</option><option value="changed">변경</option><option value="cancelled">취소</option><option value="completed">완료</option></select></label><label>시작일<input name="start_date" type="date"></label><label>종료일<input name="end_date" type="date"></label><label class="wide">설명<textarea name="description" rows="4"></textarea></label><label>장르<input name="genre"></label><label>공연 형태<select name="performance_form"><option value="unknown">미확인</option><option value="indoor">실내</option><option value="outdoor">야외</option><option value="street">거리</option></select></label><label>출연진<input name="cast"></label><label>가격<input name="price"></label><label>관람 연령<input name="age"></label><label>소요 시간<input name="runtime"></label><label class="wide">공연 시간 안내<input name="schedule_text"></label><label class="wide">포스터 이미지 주소<input name="poster_url" type="url"></label><label class="wide">공식 정보 링크<input name="official_url" type="url"></label><label class="wide">출처(기관·사이트명)<input name="source_name" maxlength="100"></label><button class="primary-button" type="submit">행사 정보 저장</button>';
   fill(form, { ...event, ...event.details });
   form.addEventListener('submit', async e => { e.preventDefault(); const values = formData(form); await act(async () => {
     await state.service.saveEvent(event.id, { ...values, details: values }); await openEvent(event.id);
-  }, '공연 정보를 저장했습니다.'); });
+  }, '행사 정보를 저장했습니다.'); });
   edit.append(form); root.append(edit);
 
   const venue = event.venues;
@@ -107,7 +108,7 @@ function renderDetail() {
     place.append(text('p', `현재 지역: ${venue.sido_name || '미확인'} ${venue.sigungu_name || ''} · 지역 ${venue.region_status} · 위치 ${venue.location_status}`, 'admin-muted'));
     const map = text('a', '지도에서 주소 확인 ↗'); map.href = `https://map.naver.com/p/search/${encodeURIComponent(venue.address)}`; map.target = '_blank'; map.rel = 'noopener noreferrer'; map.className = 'admin-map-link'; place.append(map);
     const vform = document.createElement('form'); vform.className = 'admin-form admin-edit-form';
-    vform.innerHTML = '<label>공연장명<input name="name" required></label><label class="wide">주소<input name="address" required></label><label>위도<input name="latitude" type="number" step="any"></label><label>경도<input name="longitude" type="number" step="any"></label><label class="wide admin-check"><input name="confirmRegion" type="checkbox"> 주소를 공식 수도권 코드와 대조해 지역 확인</label><label class="wide admin-check"><input name="locationChecked" type="checkbox"> 지도에서 주소와 좌표를 직접 확인했습니다</label><label class="wide admin-check"><input name="confirmLocation" type="checkbox"> 위치를 검증 완료로 표시</label><button class="primary-button" type="submit">공연장 정보 저장</button>';
+    vform.innerHTML = '<label>공연장명<input name="name" required></label><label class="wide">주소<input name="address" required></label><label>위도<input name="latitude" type="number" step="any"></label><label>경도<input name="longitude" type="number" step="any"></label><label class="wide admin-check"><input name="confirmRegion" type="checkbox"> 주소를 공식 서울·경기·인천 지역 코드와 대조해 지역 확인</label><label class="wide admin-check"><input name="locationChecked" type="checkbox"> 지도에서 주소와 좌표를 직접 확인했습니다</label><label class="wide admin-check"><input name="confirmLocation" type="checkbox"> 위치를 검증 완료로 표시</label><button class="primary-button" type="submit">공연장 정보 저장</button>';
     fill(vform, venue);
     vform.addEventListener('submit', async e => { e.preventDefault(); const values = formData(vform); await act(async () => {
       await state.service.saveVenue(venue.id, venue, { ...values, confirmRegion: Boolean(values.confirmRegion), confirmLocation: Boolean(values.confirmLocation), locationChecked: Boolean(values.locationChecked) });
@@ -152,10 +153,12 @@ async function loadActions() {
 async function loadView() {
   $('adminEventsView').hidden = !['events', 'review'].includes(state.tab);
   $('adminRunsView').hidden = state.tab !== 'runs'; $('adminActionsView').hidden = state.tab !== 'actions';
+  $('adminCreateView').hidden = state.tab !== 'create';
   for (const button of document.querySelectorAll('[data-admin-tab]')) button.classList.toggle('active', button.dataset.adminTab === state.tab);
   try {
     if (state.tab === 'runs') await loadRuns();
     else if (state.tab === 'actions') await loadActions();
+    else if (state.tab === 'create') return;
     else await loadEvents();
   } catch (error) { message(error.message, true); }
 }
@@ -186,7 +189,7 @@ $('adminLoginForm').addEventListener('submit', async event => {
   }, '로그인 상태를 확인했습니다.');
 });
 $('adminGoogleLogin').addEventListener('click', async () => {
-  if (!state.client) return message('Supabase 설정을 확인해주세요.', true);
+  if (!state.client) return message('로그인 기능을 불러오지 못했습니다. 잠시 후 페이지를 새로고침해주세요.', true);
   const button = $('adminGoogleLogin'); button.disabled = true;
   try { message('Google 로그인 페이지로 이동 중입니다.'); await startOAuth(state.client, 'google'); }
   catch (error) { button.disabled = false; message(error.message, true); }
@@ -200,6 +203,31 @@ $('adminSignOut').addEventListener('click', async () => {
   }, '로그아웃되었습니다.');
 });
 $('adminRefresh').addEventListener('click', () => loadView());
+$('adminVenueSearch').addEventListener('click', () => act(async () => {
+  const venues = await state.service.findVenues($('adminVenueKeyword').value);
+  const root = $('adminVenueResults'); root.replaceChildren();
+  if (!venues.length) { root.append(text('p', '일치하는 장소가 없습니다. 새 장소를 입력하세요.', 'admin-muted')); return; }
+  const none = document.createElement('label'); none.innerHTML = '<input type="radio" name="venue_id" value="" checked> 새 장소 입력'; root.append(none);
+  for (const venue of venues) {
+    const option = document.createElement('label'); const radio = document.createElement('input');
+    radio.type = 'radio'; radio.name = 'venue_id'; radio.value = venue.id;
+    option.append(radio, text('span', `${venue.name} · ${venue.address} · 지역 ${venue.region_status} · 위치 ${venue.location_status}`));
+    root.append(option);
+  }
+}, '장소 검색 결과를 표시했습니다.'));
+$('adminCreateForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const values = formData($('adminCreateForm'));
+  await act(async () => {
+    const created = await state.service.createEvent({
+      ...values, details: values, venue_id: values.venue_id || null,
+      venue: { name: values.venue_name, address: values.venue_address, latitude: values.venue_latitude, longitude: values.venue_longitude },
+    });
+    $('adminCreateForm').reset(); $('adminVenueResults').replaceChildren();
+    state.tab = 'events'; state.status = 'draft'; $('adminStatus').value = 'draft'; state.page = 1;
+    await loadView(); await openEvent(created.id);
+  }, '초안으로 등록했습니다. 장소의 지역·위치를 검증한 뒤 게시 승인하세요.');
+});
 for (const button of document.querySelectorAll('[data-admin-tab]')) button.addEventListener('click', () => { state.tab = button.dataset.adminTab; state.page = 1; loadView(); });
 $('adminStatus').addEventListener('change', event => { state.status = event.target.value; state.page = 1; loadView(); });
 $('adminPrev').addEventListener('click', () => { if (state.page > 1) { state.page--; loadView(); } });

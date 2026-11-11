@@ -75,3 +75,9 @@ test('공개 조회는 DB 조건을 강제하고 공개한 ID에 대해서만 �
   const detail = await service.detail(row.id);
   assert.equal(detail.id, `db:${row.id}`);
 });
+
+test('KOPIS 장르명의 괄호와 슬래시는 허용하고 PostgREST 구문 문자는 거절한다', () => {
+  assert.equal(parseEventFilters({ genre: '무용(서양/한국무용)' }).genre, '무용(서양/한국무용)');
+  assert.equal(parseEventFilters({ genre: '서양음악(클래식)' }).genre, '서양음악(클래식)');
+  assert.throws(() => parseEventFilters({ genre: '연극,publication_status.eq.draft' }), /장르/);
+});

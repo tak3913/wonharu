@@ -21,7 +21,10 @@ function readableError(error) {
   if (code === 'user_already_exists' || code === 'email_exists') return '이미 가입된 이메일입니다. 로그인해주세요.';
   if (code === 'weak_password') return '더 안전한 비밀번호를 입력해주세요.';
   if (code === 'over_email_send_rate_limit' || code === 'over_request_rate_limit') return '요청이 너무 많습니다. 잠시 후 다시 시도해주세요.';
-  return error?.message || '요청을 처리하지 못했습니다. 잠시 후 다시 시도해주세요.';
+  // 영어 원문 오류는 사용자에게 보이지 않고 콘솔에만 남긴다. 한국어 안내 오류는 그대로 보여준다.
+  if (/[가-힣]/.test(error?.message || '')) return error.message;
+  if (error) console.warn('[auth]', error);
+  return '요청을 처리하지 못했습니다. 잠시 후 다시 시도해주세요.';
 }
 
 function setMode(next) {
@@ -83,7 +86,7 @@ async function init() {
 
 $('authButton').addEventListener('click', () => {
   modal.classList.add('active');
-  if (!client) showMessage('Supabase 설정이나 서버 연결을 확인해주세요.');
+  if (!client) showMessage('로그인 기능을 불러오지 못했습니다. 잠시 후 페이지를 새로고침해주세요.');
 });
 
 for (const button of document.querySelectorAll('[data-auth-mode]')) {
@@ -92,7 +95,7 @@ for (const button of document.querySelectorAll('[data-auth-mode]')) {
 
 $('authForm').addEventListener('submit', async event => {
   event.preventDefault();
-  if (!client) return showMessage('Supabase 설정을 확인해주세요.');
+  if (!client) return showMessage('로그인 기능을 불러오지 못했습니다. 잠시 후 페이지를 새로고침해주세요.');
   const email = $('authEmail').value.trim();
   const password = $('authPassword').value;
   const button = $('authSubmit');
@@ -114,7 +117,7 @@ $('authForm').addEventListener('submit', async event => {
 });
 
 $('resetPassword').addEventListener('click', async () => {
-  if (!client) return showMessage('Supabase 설정을 확인해주세요.');
+  if (!client) return showMessage('로그인 기능을 불러오지 못했습니다. 잠시 후 페이지를 새로고침해주세요.');
   const email = $('authEmail').value.trim();
   if (!$('authEmail').checkValidity()) return showMessage('이메일을 먼저 입력해주세요.');
   const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: location.origin + '/' });
@@ -123,7 +126,7 @@ $('resetPassword').addEventListener('click', async () => {
 
 for (const button of document.querySelectorAll('[data-provider]')) {
   button.addEventListener('click', async () => {
-    if (!client) return showMessage('Supabase 설정을 확인해주세요.');
+    if (!client) return showMessage('로그인 기능을 불러오지 못했습니다. 잠시 후 페이지를 새로고침해주세요.');
     const provider = button.dataset.provider === 'naver' ? naverProvider : button.dataset.provider;
     button.disabled = true;
     showMessage('로그인 페이지로 이동 중입니다.');
@@ -134,7 +137,7 @@ for (const button of document.querySelectorAll('[data-provider]')) {
 
 $('recoveryForm').addEventListener('submit', async event => {
   event.preventDefault();
-  if (!client) return showMessage('Supabase 설정을 확인해주세요.');
+  if (!client) return showMessage('로그인 기능을 불러오지 못했습니다. 잠시 후 페이지를 새로고침해주세요.');
   const { error } = await client.auth.updateUser({ password: $('newPassword').value });
   if (error) return showMessage(readableError(error));
   recovering = false;

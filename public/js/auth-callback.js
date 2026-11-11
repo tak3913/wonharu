@@ -16,7 +16,8 @@ async function init() {
     location.replace(returnPath);
   } catch (error) {
     history.replaceState({}, '', location.pathname);
-    document.getElementById('callbackMessage').textContent = error.message;
+    if (!/[가-힣]/.test(error?.message || '')) console.warn('[auth-callback]', error);
+    document.getElementById('callbackMessage').textContent = /[가-힣]/.test(error?.message || '') ? error.message : '로그인을 완료하지 못했습니다. 다시 시도해주세요.';
     back.hidden = false;
   }
 }

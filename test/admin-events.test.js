@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
-import { createAdminEventsService, validateEventEdit, validateVenueEdit } from '../lib/admin-events.js';
+import { createAdminEventsService, validateEventEdit, validateNewEvent, validateVenueEdit } from '../lib/admin-events.js';
 
 test('공연장 검증은 공식 지역 코드와 확인된 좌표를 요구한다', () => {
   const current = { address: '서울특별시 종로구 성균관로 15', latitude: 37.6, longitude: 127, region_status: 'verified' };
@@ -97,5 +97,118 @@ test('감사 SQL은 임시 DB에서 게시·취소·원본 검토를 기록하�
     assert.equal((await db.query('select public.is_seoul_event_admin() as admin')).rows[0].admin, false);
     assert.equal((await db.query('select id from public.events')).rows.length, 0);
 
+  } finally { await db.close(); }
+});
+
+const newEventInput = {
+  title: ' 광교 호수공원 플리마켓 ', category: 'flea_market', start_date: '2026-11-21', end_date: '2026-11-22',
+  description: '수원시 공지에서 확인한 주말 플리마켓입니다.', poster_url: '', operation_status: '',
+  details: { performance_form: 'outdoor', official_url: 'https://example.org/notice', source_name: '수원시 공지', schedule_text: '11:00~17:00' },
+  venue: { name: '광교호수공원', address: '경기도 수원시 영통구 광교호수로 57', latitude: '', longitude: '' },
+};
+
+test('직접 등록은 항상 초안·미검증 장소로 만들고 카테고리·기간·출처·링크를 검증한다', () => {
+  const { event, venue, venueId } = validateNewEvent(newEventInput);
+  assert.equal(event.publication_status, 'draft');
+  assert.equal(event.category, 'flea_market');
+  assert.equal(event.title, '광교 호수공원 플리마켓');
+  assert.equal(event.operation_status, 'unknown');
+  assert.equal(event.poster_url, null);
+  assert.equal(event.details.official_url, 'https://example.org/notice');
+  assert.deepEqual(venue, { name: '광교호수공원', address: '경기도 수원시 영통구 광교호수로 57', latitude: null, longitude: null,
+    region_status: 'unverified', location_status: 'unverified', address_source: '관리자 직접 입력' });
+  assert.equal(venueId, null);
+  assert.equal(validateNewEvent({ ...newEventInput, venue: undefined, venue_id: '22222222-2222-4222-8222-222222222222' }).venue, null);
+  assert.throws(() => validateNewEvent({ ...newEventInput, category: '' }), /카테고리/);
+  assert.throws(() => validateNewEvent({ ...newEventInput, category: 'exhibition' }), /카테고리/);
+  assert.throws(() => validateNewEvent({ ...newEventInput, end_date: '' }), /시작일과 종료일/);
+  assert.throws(() => validateNewEvent({ ...newEventInput, end_date: '2026-11-20' }), /기간/);
+  assert.throws(() => validateNewEvent({ ...newEventInput, details: { performance_form: 'unknown' } }), /출처/);
+  assert.throws(() => validateNewEvent({ ...newEventInput, details: { ...newEventInput.details, official_url: 'javascript:alert(1)' } }), /http/);
+  assert.throws(() => validateNewEvent({ ...newEventInput, poster_url: 'ftp://example.org/a.jpg' }), /http/);
+  assert.throws(() => validateNewEvent({ ...newEventInput, venue: { name: '', address: '' } }), /주소/);
+  assert.throws(() => validateNewEvent({ ...newEventInput, venue_id: 'not-uuid' }), /장소/);
+  assert.equal(Object.hasOwn(validateEventEdit({ title: '공연', operation_status: 'unknown' }), 'category'), false, '카테고리를 보내지 않은 수정은 기존 값을 유지');
+});
+
+function recordingClient({ admin = true, duplicate = false, failEvent = false } = {}) {
+  const calls = [];
+  const builder = table => {
+    const chain = { table, op: 'select' };
+    const result = () => {
+      if (chain.op === 'insert' && table === 'venues') return { data: { id: 'venue-new' }, error: null };
+      if (chain.op === 'insert' && table === 'events') return failEvent ? { data: null, error: { message: 'check violation' } } : { data: { id: 'event-new', ...chain.payload }, error: null };
+      if (chain.op === 'delete') return { data: null, error: null };
+      if (table === 'events') return { data: duplicate ? [{ id: 'old' }] : [], error: null };
+      return { data: [], error: null };
+    };
+    for (const name of ['select', 'eq', 'limit', 'ilike', 'order']) chain[name] = (...args) => { calls.push([table, name, ...args]); return chain; };
+    chain.insert = payload => { calls.push([table, 'insert', payload]); chain.op = 'insert'; chain.payload = payload; return chain; };
+    chain.delete = () => { calls.push([table, 'delete']); chain.op = 'delete'; return chain; };
+    chain.single = async () => result();
+    chain.then = (resolve, reject) => Promise.resolve(result()).then(resolve, reject);
+    return chain;
+  };
+  return { calls, auth: { getUser: async () => ({ data: { user: { id: 'admin' } }, error: null }) },
+    rpc: async () => ({ data: admin, error: null }), from: builder };
+}
+
+test('직접 등록 서비스는 중복을 막고 새 장소 후 초안 행사를 저장하며 실패 시 방금 만든 장소만 정리한다', async () => {
+  const client = recordingClient();
+  const created = await createAdminEventsService(client).createEvent(newEventInput);
+  assert.equal(created.id, 'event-new');
+  const inserts = client.calls.filter(call => call[1] === 'insert');
+  assert.deepEqual(inserts.map(call => call[0]), ['venues', 'events']);
+  assert.equal(inserts[1][2].publication_status, 'draft');
+  assert.equal(inserts[1][2].venue_id, 'venue-new');
+  assert.ok(client.calls.some(call => call[0] === 'events' && call[1] === 'eq' && call[2] === 'title' && call[3] === '광교 호수공원 플리마켓'));
+
+  await assert.rejects(createAdminEventsService(recordingClient({ duplicate: true })).createEvent(newEventInput), /이미 있습니다/);
+  const failing = recordingClient({ failEvent: true });
+  await assert.rejects(createAdminEventsService(failing).createEvent(newEventInput), /행사를 등록하지 못했습니다/);
+  assert.ok(failing.calls.some(call => call[0] === 'venues' && call[1] === 'delete'));
+  const existing = recordingClient({ failEvent: true });
+  await assert.rejects(createAdminEventsService(existing).createEvent({ ...newEventInput, venue: undefined, venue_id: '22222222-2222-4222-8222-222222222222' }));
+  assert.ok(!existing.calls.some(call => call[1] === 'delete'), '기존 장소는 지우지 않는다');
+  const blocked = recordingClient({ admin: false });
+  await assert.rejects(createAdminEventsService(blocked).createEvent(newEventInput), /관리자 권한/);
+  assert.equal(blocked.calls.length, 0);
+  const search = recordingClient();
+  await createAdminEventsService(search).findVenues('100%_공원');
+  assert.ok(search.calls.some(call => call[1] === 'ilike' && call[3] === '%100\\%\\_공원%'));
+});
+
+test('직접 등록 데이터는 임시 DB 제약·RLS를 통과하고 관리자만 저장하며 익명에게는 숨겨진다', async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`create schema auth; create table auth.users (id uuid primary key, email text);
+      create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+      create function auth.role() returns text language sql stable as $$ select current_user::text $$;
+      create role anon; create role authenticated; create role service_role bypassrls;
+      grant usage on schema auth to anon, authenticated, service_role;`);
+    for (const name of ['20261109_seoul_events.sql', '20261110_metropolitan_events.sql', '20261110_performance_category_draft.sql']) {
+      await db.exec(await readFile(new URL(`../supabase/migrations/${name}`, import.meta.url), 'utf8'));
+    }
+    await db.exec(`insert into auth.users(id,email) values ('11111111-1111-4111-8111-111111111111','admin@example.test');
+      insert into public.event_admins(user_id) values ('11111111-1111-4111-8111-111111111111');
+      grant usage on schema public to anon, authenticated;`);
+    const { event, venue } = validateNewEvent(newEventInput);
+    const performance = validateNewEvent({ ...newEventInput, title: '거리 공연', category: 'performance', details: { source_name: '공지' } }).event;
+    const insert = async () => {
+      const v = await db.query(`insert into public.venues select * from jsonb_populate_record(null::public.venues, $1::jsonb || jsonb_build_object('id', gen_random_uuid(), 'created_at', now(), 'updated_at', now())) returning id`, [JSON.stringify(venue)]);
+      for (const item of [event, performance]) {
+        await db.query(`insert into public.events select * from jsonb_populate_record(null::public.events, $1::jsonb || jsonb_build_object('id', gen_random_uuid(), 'created_at', now(), 'updated_at', now(), 'venue_id', $2::uuid))`, [JSON.stringify(item), v.rows[0].id]);
+      }
+    };
+    await db.exec(`set role authenticated; select set_config('request.jwt.claim.sub','22222222-2222-4222-8222-222222222222',false);`);
+    await assert.rejects(insert(), /row-level security/, '비관리자는 등록 불가');
+    await db.exec(`select set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);`);
+    await insert();
+    const rows = await db.query(`select title, category, publication_status, details->>'performance_form' as form from public.events order by title`);
+    assert.deepEqual(rows.rows, [{ title: '거리 공연', category: 'performance', publication_status: 'draft', form: 'unknown' },
+      { title: '광교 호수공원 플리마켓', category: 'flea_market', publication_status: 'draft', form: 'outdoor' }]);
+    await db.exec(`reset role; set role anon; select set_config('request.jwt.claim.sub','',false);`);
+    assert.equal((await db.query('select id from public.events')).rows.length, 0, '초안은 익명에게 보이지 않는다');
+    assert.equal((await db.query('select id from public.venues')).rows.length, 0);
   } finally { await db.close(); }
 });
