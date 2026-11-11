@@ -66,6 +66,10 @@ function renderDetail() {
   const root = $('adminDetail'); root.replaceChildren();
   root.append(text('h2', event.title), text('p', `${({ draft: '초안', published: '게시 중', archived: '보관' })[event.publication_status] || event.publication_status} · ${EVENT_CATEGORIES[event.category] || event.category} · ${event.operation_status}`, 'admin-muted'));
   const sourceSection = section('원본 정보');
+  const hints = [event.details?.suggested_category && `추천 카테고리: ${EVENT_CATEGORIES[event.details.suggested_category] || event.details.suggested_category}`,
+    event.details?.genre && `장르: ${event.details.genre}`, event.details?.source_name && `출처: ${event.details.source_name}`,
+    event.details?.image_copyright && `이미지 저작권 구분: ${event.details.image_copyright}`].filter(Boolean);
+  if (hints.length) sourceSection.append(text('p', hints.join(' · '), 'admin-muted'));
   if (!event.event_sources?.length) sourceSection.append(text('p', '등록된 출처가 없습니다.', 'admin-muted'));
   for (const source of event.event_sources || []) {
     const row = document.createElement('div'); row.className = 'admin-source';
@@ -122,7 +126,8 @@ function renderDetail() {
   publication.append(text('p', state.audit ? '게시·취소 작업은 승인 기록에 자동 저장됩니다.' : '승인 기록 SQL 적용 전에는 게시·취소할 수 없습니다.', 'admin-muted'));
   const publish = text('button', event.publication_status === 'published' ? '게시 취소' : '게시 승인');
   publish.type = 'button'; publish.className = event.publication_status === 'published' ? 'admin-secondary' : 'primary-button';
-  publish.disabled = !state.audit || !venue || event.publication_status !== 'published' && (venue.location_status !== 'verified' || venue.region_status !== 'verified');
+  publish.disabled = !state.audit || !venue || event.publication_status !== 'published' && (event.category === 'unclassified' || venue.location_status !== 'verified' || venue.region_status !== 'verified');
+  if (event.category === 'unclassified') publication.append(text('p', '미분류 행사는 카테고리를 지정해 저장한 뒤 게시할 수 있습니다.', 'admin-muted'));
   publish.addEventListener('click', async () => act(async () => {
     await state.service.setPublication(event, event.publication_status !== 'published'); await openEvent(event.id);
   }, event.publication_status === 'published' ? '게시를 취소했습니다.' : '공연을 게시했습니다.'));

@@ -79,7 +79,10 @@
           <section class="event-section" id="eventListSection" aria-labelledby="eventListTitle">
             <div class="section-heading"><div><span class="eyebrow">DISCOVER</span><h2 id="eventListTitle">공연·전시 찾기</h2></div><button id="clearFilters" class="text-button" type="button" hidden>필터 지우기 ×</button></div>
             <div id="legacyFilters" class="filter-row" aria-label="행사 유형"><button type="button" data-source="all" class="active">전체</button><button type="button" data-source="performance">공연</button><button type="button" data-source="exhibition">전시</button></div>
-            <div class="region-filters" aria-label="지역 필터">
+            <div class="region-filters" aria-label="기간·지역·장르 필터">
+              <label>기간<select id="periodFilter"><option value="weekend">이번 주말</option><option value="week">이번 주</option><option value="month" selected>이번 달</option><option value="next-month">다음 달</option><option value="custom">직접 선택</option></select></label>
+              <label id="periodFromLabel" hidden>시작일<input id="periodFrom" type="date"></label>
+              <label id="periodToLabel" hidden>종료일<input id="periodTo" type="date"></label>
               <label>지역<select id="regionFilter"><option value="all">전체</option><option value="seoul">서울</option><option value="gyeonggi">경기</option><option value="incheon">인천</option></select></label>
               <label id="cityFilterLabel" hidden>시·군<select id="cityFilter"><option value="">전체</option></select></label>
               <label id="districtFilterLabel" hidden>구·군<select id="districtFilter"><option value="">전체</option></select></label>

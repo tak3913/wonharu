@@ -486,7 +486,9 @@ a.card-main {
 
 .region-filters label[hidden] { display: none; }
 
-.region-filters select {
+.region-filters select,
+.region-filters input[type="date"] {
+  box-sizing: border-box;
   width: 100%;
   min-height: 40px;
   border: 1px solid #ded3f4;

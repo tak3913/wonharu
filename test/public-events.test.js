@@ -28,7 +28,7 @@ test('공개 행사는 검증된 장소와 published 상태만 매핑하고 출�
 test('월·날짜·지역·장르·검색·페이지 조합을 검증한다', () => {
   assert.deepEqual(parseEventFilters({ month: '2026-11', region: 'gyeonggi', cityCode: '4111000000',
     districtCode: '4111700000', genre: '연극', q: '수원 공연', page: '2', pageSize: '12' }), {
-    month: '2026-11', date: null, region: 'gyeonggi', cityCode: '4111000000', districtCode: '4111700000',
+    month: '2026-11', date: null, from: null, to: null, region: 'gyeonggi', cityCode: '4111000000', districtCode: '4111700000',
     genre: '연극', keyword: '수원 공연', page: 2, pageSize: 12, sort: 'start_asc',
   });
   assert.equal(parseEventFilters({ date: '2026-11-10' }).date, '2026-11-10');
@@ -80,4 +80,16 @@ test('KOPIS 장르명의 괄호와 슬래시는 허용하고 PostgREST 구문 �
   assert.equal(parseEventFilters({ genre: '무용(서양/한국무용)' }).genre, '무용(서양/한국무용)');
   assert.equal(parseEventFilters({ genre: '서양음악(클래식)' }).genre, '서양음악(클래식)');
   assert.throws(() => parseEventFilters({ genre: '연극,publication_status.eq.draft' }), /장르/);
+});
+
+test('기간 필터는 최대 31일 범위를 검증하고 기간과 겹치는 게시 행사를 조회한다', async () => {
+  const filters = parseEventFilters({ from: '2026-11-14', to: '2026-11-15' });
+  assert.deepEqual([filters.from, filters.to], ['2026-11-14', '2026-11-15']);
+  assert.throws(() => parseEventFilters({ from: '2026-11-15', to: '2026-11-14' }), /종료일/);
+  assert.throws(() => parseEventFilters({ from: '2026-11-01', to: '2026-12-02' }), /31일/);
+  assert.throws(() => parseEventFilters({ from: '2026-11-01' }), /기간/);
+  const calls = [];
+  await createPublicEventsService({ publicClient: fakeClient([], calls) }).list(filters);
+  assert.ok(calls.some(call => call[0] === 'lte' && call[1] === 'start_date' && call[2] === '2026-11-15'));
+  assert.ok(calls.some(call => call[0] === 'gte' && call[1] === 'end_date' && call[2] === '2026-11-14'));
 });

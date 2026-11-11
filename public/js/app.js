@@ -77,7 +77,29 @@ const $ = id => document.getElementById(id);
 const DB_ID = /^db:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 const detailPagePath = show => DB_ID.test(show?.id || '') ? `/events/${show.id.slice(3).toLowerCase()}` : null;
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
-const monthKey = () => `${state.year}-${String(state.month).padStart(2, '0')}`;
+// 목록 조회 기간(달력의 월 이동과 별개). 서버와 같은 규칙으로 최대 31일.
+const MAX_RANGE_DAYS = 31;
+const isoLocal = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+const addDays = (date, days) => { const next = new Date(date); next.setDate(next.getDate() + days); return next; };
+const shortDate = iso => `${Number(iso.slice(5, 7))}.${Number(iso.slice(8))}`;
+function presetRange(preset, now = new Date()) {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const dow = today.getDay();
+  if (preset === 'weekend') {
+    const from = dow === 0 ? today : addDays(today, 6 - dow);
+    return { from: isoLocal(from), to: isoLocal(dow === 0 ? today : addDays(from, 1)) };
+  }
+  if (preset === 'week') return { from: isoLocal(today), to: isoLocal(addDays(today, dow === 0 ? 0 : 7 - dow)) };
+  const offset = preset === 'next-month' ? 1 : 0;
+  return { from: isoLocal(new Date(today.getFullYear(), today.getMonth() + offset, 1)), to: isoLocal(new Date(today.getFullYear(), today.getMonth() + offset + 1, 0)) };
+}
+function rangeLabel() {
+  const { preset, from, to } = state.range;
+  const span = from === to ? shortDate(from) : `${shortDate(from)}~${shortDate(to)}`;
+  if (preset === 'month' || preset === 'next-month') return `${from.slice(0, 4)}년 ${Number(from.slice(5, 7))}월`;
+  return `${({ weekend: '이번 주말', week: '이번 주' })[preset] || '선택 기간'}(${span})`;
+}
+state.range = { preset: 'month', ...presetRange('month') };
 const allEvents = () => {
   const unique = new Map();
   for (const show of [...state.events.performance, ...state.events.exhibition, ...state.events.database]) {
@@ -141,12 +163,12 @@ async function loadEvents(reset = true) {
   }
   state.loading = true;
   $('loadMore').hidden = true;
-  showStatus(`${state.year}년 ${state.month}월 공연·전시 정보를 불러오는 중입니다.`);
+  showStatus(`${rangeLabel()} 공연·전시 정보를 불러오는 중입니다.`);
   const targets = ['performance', 'exhibition', 'database'].filter(type => state.hasMore[type]);
   try {
     const results = await Promise.allSettled(targets.map(type => {
       const path = type === 'performance' ? '/api/shows' : type === 'exhibition' ? '/api/exhibitions' : '/api/events';
-      const params = new URLSearchParams({ month: monthKey(), page: String(state.pages[type] + 1) });
+      const params = new URLSearchParams({ from: state.range.from, to: state.range.to, page: String(state.pages[type] + 1) });
       if (type === 'database') {
         params.set('region', state.region);
         if (state.cityCode) params.set('cityCode', state.cityCode);
@@ -188,7 +210,7 @@ function render() {
   renderSavedSchedule();
   $('favoriteCount').textContent = Object.keys(favorites).length;
   $('favoriteCount').hidden = !Object.keys(favorites).length;
-  $('clearFilters').hidden = !state.query && state.sourceFilter === 'all' && state.region === 'all' && !state.genre;
+  $('clearFilters').hidden = !state.query && state.sourceFilter === 'all' && state.region === 'all' && !state.genre && state.range.preset === 'month';
   $('loadMore').hidden = state.loading || (state.visibleCount >= listEvents().length && !Object.values(state.hasMore).some(Boolean));
 }
 
@@ -291,7 +313,7 @@ function makeCard(show) {
 function renderCards() {
   const track = $('perfScrollTrack'); track.replaceChildren();
   const shows = listEvents();
-  let summary = `${state.year}년 ${state.month}월 · ${state.region === 'all' ? '전체 지역' : $('regionFilter').selectedOptions[0].textContent} ${shows.length}건`;
+  let summary = `${rangeLabel()} · ${state.region === 'all' ? '전체 지역' : $('regionFilter').selectedOptions[0].textContent} ${shows.length}건`;
   if (state.query) summary += ` · “${state.query}” 검색 결과`;
   $('resultSummary').textContent = summary;
   if (!shows.length) {
@@ -306,6 +328,7 @@ function renderSidebar() {
   const container = $('trendingShows'); container.replaceChildren();
   const shows = firstLook();
   $('recommendations').hidden = shows.length < 3;
+  $('recommendTitle').textContent = `${rangeLabel()} 일정 미리 보기`;
   for (const show of shows) container.append(makeCard(show));
 }
 
@@ -333,7 +356,7 @@ function renderSavedSchedule() {
     button.addEventListener('click', () => {
       const [year, month, day] = item.date.split('-').map(Number);
       if (state.year !== year || state.month !== month) {
-        state.year = year; state.month = month; loadEvents();
+        state.year = year; state.month = month; render();
       }
       openDate(day);
     });
@@ -525,12 +548,40 @@ function syncGenreFilter() {
   return true;
 }
 
+// 달력의 월 이동은 내 일정 달력만 바꾸고, 공연·전시 목록은 '기간' 필터로 따로 정한다.
 function shiftMonth(delta) {
   state.month += delta;
   if (state.month < 1) { state.month = 12; state.year--; }
   if (state.month > 12) { state.month = 1; state.year++; }
-  loadEvents();
+  render();
 }
+function applyRange(preset, custom) {
+  const range = preset === 'custom' ? custom : presetRange(preset);
+  state.range = { preset, ...range };
+  $('periodFromLabel').hidden = $('periodToLabel').hidden = preset !== 'custom';
+  $('periodFrom').value = state.range.from; $('periodTo').value = state.range.to;
+  state.visibleCount = 8; loadEvents();
+}
+function customRangeChanged() {
+  const from = $('periodFrom').value; const to = $('periodTo').value;
+  $('periodTo').min = from || '';
+  $('periodTo').max = from ? isoLocal(addDays(new Date(`${from}T00:00:00`), MAX_RANGE_DAYS - 1)) : '';
+  if (!from || !to) return;
+  const days = (new Date(`${to}T00:00:00`) - new Date(`${from}T00:00:00`)) / 86400000 + 1;
+  if (days < 1) { $('resultSummary').textContent = '종료일을 시작일 이후로 선택해주세요.'; return; }
+  if (days > MAX_RANGE_DAYS) { $('resultSummary').textContent = `기간은 최대 ${MAX_RANGE_DAYS}일까지 선택할 수 있습니다.`; return; }
+  applyRange('custom', { from, to });
+}
+$('periodFilter').addEventListener('change', event => {
+  if (event.target.value === 'custom') {
+    $('periodFromLabel').hidden = $('periodToLabel').hidden = false;
+    $('periodFrom').value = state.range.from; $('periodTo').value = state.range.to;
+    customRangeChanged(); return;
+  }
+  applyRange(event.target.value);
+});
+$('periodFrom').addEventListener('change', customRangeChanged);
+$('periodTo').addEventListener('change', customRangeChanged);
 for (const id of ['prevMonth', 'prevMonthFull']) $(id).addEventListener('click', () => shiftMonth(-1));
 for (const id of ['nextMonth', 'nextMonthFull']) $(id).addEventListener('click', () => shiftMonth(1));
 $('legacyFilters').addEventListener('click', event => {
@@ -549,6 +600,7 @@ $('searchForm').addEventListener('submit', event => {
 $('searchInput').addEventListener('search', () => { if (!$('searchInput').value) { state.query = ''; loadEvents(); } });
 $('clearFilters').addEventListener('click', () => {
   state.query = ''; state.sourceFilter = 'all'; state.region = 'all'; state.cityCode = ''; state.districtCode = ''; state.genre = ''; state.visibleCount = 8;
+  state.range = { preset: 'month', ...presetRange('month') }; $('periodFilter').value = 'month'; $('periodFromLabel').hidden = $('periodToLabel').hidden = true;
   $('searchInput').value = '';
   $('regionFilter').value = 'all'; updateRegionSelectors();
   $('genreFilter').value = '';
@@ -592,7 +644,7 @@ $('saveEventForm').addEventListener('submit', event => {
   $('saveEventModal').classList.remove('active');
   $('showDetailModal').classList.remove('active');
   const [year, month] = key.split('-').map(Number);
-  if (state.year !== year || state.month !== month) { state.year = year; state.month = month; loadEvents(); }
+  if (state.year !== year || state.month !== month) { state.year = year; state.month = month; render(); }
   else render();
   $('calendarSection').scrollIntoView({ behavior: 'smooth' });
 });
@@ -600,9 +652,9 @@ for (const button of document.querySelectorAll('[data-close]')) button.addEventL
 for (const overlay of document.querySelectorAll('.modal-overlay')) overlay.addEventListener('click', event => { if (event.target === overlay) overlay.classList.remove('active'); });
 const OAUTH_VIEW_KEY = 'duck-calendar:oauth-view:v1';
 window.addEventListener('duck-before-oauth', () => {
-  const { year, month, sourceFilter, region, cityCode, districtCode, genre, query, selectedDate } = state;
+  const { year, month, sourceFilter, region, cityCode, districtCode, genre, query, selectedDate, range } = state;
   const modal = ['calendarModal', 'favoritesModal', 'dateModal'].find(id => $(id).classList.contains('active'));
-  sessionStorage.setItem(OAUTH_VIEW_KEY, JSON.stringify({ at: Date.now(), year, month, sourceFilter, region, cityCode, districtCode, genre, query, selectedDate, modal }));
+  sessionStorage.setItem(OAUTH_VIEW_KEY, JSON.stringify({ at: Date.now(), year, month, sourceFilter, region, cityCode, districtCode, genre, query, selectedDate, range, modal }));
 });
 function restoreOAuthView() {
   try {
@@ -615,6 +667,12 @@ function restoreOAuthView() {
     if (['all', 'seoul', 'gyeonggi', 'incheon'].includes(saved.region)) state.region = saved.region;
     for (const key of ['cityCode', 'districtCode', 'genre', 'query']) if (typeof saved[key] === 'string') state[key] = saved[key];
     if (/^\d{4}-\d{2}-\d{2}$/.test(saved.selectedDate)) state.selectedDate = saved.selectedDate;
+    if (saved.range && /^\d{4}-\d{2}-\d{2}$/.test(saved.range.from) && /^\d{4}-\d{2}-\d{2}$/.test(saved.range.to) && saved.range.from <= saved.range.to
+      && ['weekend', 'week', 'month', 'next-month', 'custom'].includes(saved.range.preset)) {
+      state.range = saved.range.preset === 'custom' ? saved.range : { preset: saved.range.preset, ...presetRange(saved.range.preset) };
+      $('periodFilter').value = state.range.preset; $('periodFrom').value = state.range.from; $('periodTo').value = state.range.to;
+      $('periodFromLabel').hidden = $('periodToLabel').hidden = state.range.preset !== 'custom';
+    }
     $('searchInput').value = state.query; $('regionFilter').value = state.region; $('genreFilter').value = state.genre;
     for (const button of $('legacyFilters').querySelectorAll('button')) button.classList.toggle('active', button.dataset.source === state.sourceFilter);
     syncGenreFilter();

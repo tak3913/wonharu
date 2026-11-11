@@ -59,3 +59,22 @@ test('server rejects invalid month without contacting KOPIS', async () => {
 });
 
 test.after(() => { if (key === undefined) delete process.env.KOPIS_API_KEY; else process.env.KOPIS_API_KEY = key; });
+
+test('공연 목록은 31일 이내 기간을 KOPIS 조회 기간으로 넘기고 잘못된 기간은 400으로 막는다', async () => {
+  let requested;
+  process.env.KOPIS_API_KEY ||= 'test-key';
+  const result = await listShows({ from: '2026-11-14', to: '2026-11-15' }, async url => { requested = url; return new Response('<dbs></dbs>'); });
+  assert.equal(requested.searchParams.get('stdate'), '20261114');
+  assert.equal(requested.searchParams.get('eddate'), '20261115');
+  assert.deepEqual([result.from, result.to], ['2026-11-14', '2026-11-15']);
+  await assert.rejects(listShows({ from: '2026-11-01', to: '2026-12-15' }, async () => new Response('<dbs></dbs>')), /31일/);
+  const { default: app } = await import('../server.js');
+  const server = app.listen(0, '127.0.0.1');
+  try {
+    await new Promise(resolve => server.on('listening', resolve));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    for (const query of ['from=2026-11-15&to=2026-11-14', 'from=2026-11-01&to=2026-12-31', 'from=2026-11-01', 'from=2026-02-30&to=2026-03-01']) {
+      for (const path of ['shows', 'exhibitions', 'events']) assert.equal((await fetch(`${base}/api/${path}?${query}`)).status, 400, `${path}?${query}`);
+    }
+  } finally { await new Promise(resolve => server.close(resolve)); }
+});

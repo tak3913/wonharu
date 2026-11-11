@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { resolveRange } from '../lib/date-range.js';
 import { CultureError, getExhibition, listExhibitions } from '../lib/culture.js';
 
 export const exhibitionsRouter = Router();
@@ -14,16 +15,17 @@ function sendError(error, res) {
 }
 
 exhibitionsRouter.get('/', async (req, res) => {
-  const month = String(req.query.month ?? '');
-  const date = String(req.query.date ?? '');
   const page = Number(req.query.page ?? 1);
-  const parsedDate = new Date(`${date}T00:00:00Z`);
-  const validDate = /^(19|20)\d{2}-(0[1-9]|1[0-2])-([0-2]\d|3[01])$/.test(date) &&
-    !Number.isNaN(parsedDate.getTime()) && parsedDate.toISOString().slice(0, 10) === date;
-  if ((date ? !validDate : !/^(19|20)\d{2}-(0[1-9]|1[0-2])$/.test(month)) || !Number.isInteger(page) || page < 1 || page > 999) {
+  let range;
+  try {
+    range = resolveRange({ month: req.query.month && String(req.query.month), date: req.query.date && String(req.query.date),
+      from: req.query.from && String(req.query.from), to: req.query.to && String(req.query.to) });
+  } catch { range = null; }
+  if (!range || !Number.isInteger(page) || page < 1 || page > 999) {
     return res.status(400).json({ error: '날짜 또는 페이지 값이 올바르지 않습니다.' });
   }
-  try { res.set('Cache-Control', CACHE).json(await listExhibitions({ month: date ? undefined : month, date: date || undefined, page, rows: date ? 100 : 30 })); }
+  const oneDay = range.from === range.to;
+  try { res.set('Cache-Control', CACHE).json(await listExhibitions({ ...range, page, rows: oneDay ? 100 : 30 })); }
   catch (error) { sendError(error, res); }
 });
 
