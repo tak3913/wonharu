@@ -126,8 +126,21 @@ function renderDetail() {
   publication.append(text('p', state.audit ? '게시·취소 작업은 승인 기록에 자동 저장됩니다.' : '승인 기록 SQL 적용 전에는 게시·취소할 수 없습니다.', 'admin-muted'));
   const publish = text('button', event.publication_status === 'published' ? '게시 취소' : '게시 승인');
   publish.type = 'button'; publish.className = event.publication_status === 'published' ? 'admin-secondary' : 'primary-button';
-  publish.disabled = !state.audit || !venue || event.publication_status !== 'published' && (event.category === 'unclassified' || venue.location_status !== 'verified' || venue.region_status !== 'verified');
-  if (event.category === 'unclassified') publication.append(text('p', '미분류 행사는 카테고리를 지정해 저장한 뒤 게시할 수 있습니다.', 'admin-muted'));
+  // 게시 버튼이 왜 꺼져 있는지 남은 단계를 그대로 보여준다.
+  const blockers = event.publication_status === 'published' ? [] : [
+    !state.audit && '승인 기록 SQL이 적용되지 않았습니다.',
+    !venue && '연결된 장소가 없습니다.',
+    event.category === 'unclassified' && '카테고리를 지정해 ‘행사 정보 저장’을 눌러주세요.',
+    venue && venue.region_status !== 'verified' && '지역 확인: ‘주소를 공식 지역 코드와 대조해 지역 확인’을 체크하고 ‘공연장 정보 저장’을 눌러주세요.',
+    venue && venue.location_status !== 'verified' && '위치 검증: 지도에서 주소·좌표를 확인한 뒤 ‘지도에서 … 직접 확인했습니다’와 ‘위치를 검증 완료로 표시’를 체크하고 ‘공연장 정보 저장’을 눌러주세요.',
+  ].filter(Boolean);
+  if (!state.audit && event.publication_status === 'published') blockers.push('승인 기록 SQL이 적용되지 않았습니다.');
+  publish.disabled = blockers.length > 0;
+  if (blockers.length) {
+    const list = document.createElement('ul'); list.className = 'admin-blockers';
+    list.append(text('li', '게시하려면 남은 단계를 완료하세요.'), ...blockers.map(item => text('li', item)));
+    publication.append(list);
+  }
   publish.addEventListener('click', async () => act(async () => {
     await state.service.setPublication(event, event.publication_status !== 'published'); await openEvent(event.id);
   }, event.publication_status === 'published' ? '게시를 취소했습니다.' : '공연을 게시했습니다.'));

@@ -48,3 +48,6 @@
 .admin-form .admin-venue-results label{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:9px;font-weight:400;font-size:13px;text-align:left}
 .admin-form .admin-venue-results input{width:auto;flex:none;margin:2px 0 0;padding:0}
 #adminCreateForm > button[type=submit]{grid-column:1/-1;align-self:start}
+
+.admin-blockers{margin:0 0 12px;padding:12px 14px 12px 30px;border-radius:12px;background:#fff6f3;color:#8a3b2a;font-size:13px;line-height:1.6}
+.admin-blockers li:first-child{list-style:none;margin-left:-16px;font-weight:700}
