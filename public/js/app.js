@@ -74,6 +74,8 @@ function openDatePicker(show) {
   $('saveEventModal').classList.add('active');
 }
 const $ = id => document.getElementById(id);
+const DB_ID = /^db:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+const detailPagePath = show => DB_ID.test(show?.id || '') ? `/events/${show.id.slice(3).toLowerCase()}` : null;
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 const monthKey = () => `${state.year}-${String(state.month).padStart(2, '0')}`;
 const allEvents = () => {
@@ -256,9 +258,15 @@ function renderCalendarGrid(grid) {
 
 function makeCard(show) {
   const card = document.createElement('article'); card.className = 'event-card';
-  const main = document.createElement('button'); main.type = 'button'; main.className = 'card-main';
+  // Published DB events have crawlable server-rendered pages; plain clicks still open the existing modal.
+  const page = detailPagePath(show);
+  const main = document.createElement(page ? 'a' : 'button'); main.className = 'card-main';
+  if (page) main.href = page; else main.type = 'button';
   main.setAttribute('aria-label', `${show.title} 상세 보기`);
-  main.addEventListener('click', () => openDetail(show.id));
+  main.addEventListener('click', event => {
+    if (page && (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)) return;
+    event.preventDefault(); openDetail(show.id);
+  });
   const image = document.createElement('div'); image.className = 'event-image';
   if (show.posterUrl) {
     const img = document.createElement('img'); img.src = show.posterUrl; img.alt = `${show.title} 포스터`; img.loading = 'lazy';
@@ -463,7 +471,7 @@ function dateOption(show, action) {
   row.append(info, actions); return row;
 }
 
-async function openDetail(id) {
+async function openDetail(id, action = '') {
   $('showDetailTitle').textContent = '문화정보';
   $('showDetailContent').innerHTML = '<p class="empty-note">상세정보를 불러오는 중입니다.</p>';
   $('showDetailModal').classList.add('active');
@@ -487,9 +495,24 @@ async function openDetail(id) {
       save.addEventListener('click', () => openDatePicker(show));
       $('showDetailContent').append(save);
     }
+    const favorite = document.createElement('button'); favorite.type = 'button'; favorite.className = 'outline-button detail-favorite';
+    const syncFavorite = () => {
+      const on = Boolean(favorites[favoriteKey(show)]);
+      favorite.textContent = on ? '♥ 찜 해제' : '♡ 찜하기'; favorite.setAttribute('aria-pressed', String(on));
+    };
+    syncFavorite();
+    favorite.addEventListener('click', () => { toggleFavorite(show); syncFavorite(); });
+    $('showDetailContent').append(favorite);
+    const page = detailPagePath(show);
+    if (page) {
+      const link = document.createElement('a'); link.className = 'text-button detail-page-link'; link.href = page; link.textContent = '상세 페이지 열기';
+      $('showDetailContent').append(link);
+    }
+    if (action === 'save') $('showDetailContent').querySelector('.detail-save')?.click();
+    if (action === 'favorite') favorite.focus();
   } catch (error) {
     $('showDetailContent').innerHTML = `<p class="empty-note">${escapeHtml(error.message)}</p><button class="user-btn" id="retryDetail" type="button">다시 시도</button>`;
-    $('retryDetail').addEventListener('click', () => openDetail(id));
+    $('retryDetail').addEventListener('click', () => openDetail(id, action));
   }
 }
 
@@ -588,4 +611,13 @@ function restoreOAuthView() {
   } catch { /* Calendar remains usable when browser storage is unavailable. */ }
 }
 restoreOAuthView();
-render(); loadRegionOptions(); loadEvents();
+// Links from server-rendered event pages: /?detail=<id>&action=save|favorite opens the existing modal.
+function openLinkedDetail() {
+  const params = new URLSearchParams(location.search);
+  const id = params.get('detail') || '';
+  if (!DB_ID.test(id) && !/^PF\d{6,}$/.test(id) && !/^culture:\d{1,12}$/.test(id)) return;
+  const action = ['save', 'favorite'].includes(params.get('action')) ? params.get('action') : '';
+  history.replaceState(null, '', location.pathname);
+  openDetail(id, action);
+}
+render(); loadRegionOptions(); loadEvents(); openLinkedDetail();

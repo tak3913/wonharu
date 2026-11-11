@@ -115,6 +115,10 @@
   color: inherit;
 }
 
+a.card-main {
+  text-decoration: none;
+}
+
 .card-main:hover .event-title {
   color: var(--primary-dark);
 }
@@ -270,6 +274,17 @@
   display: block;
   clear: both;
   margin-top: 18px;
+}
+
+.detail-favorite {
+  clear: both;
+  margin: 10px 8px 0 0;
+}
+
+.detail-page-link {
+  display: inline-block;
+  margin-top: 10px;
+  text-decoration: none;
 }
 
 @media (max-width: 1100px) {

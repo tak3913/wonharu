@@ -110,3 +110,11 @@ test('기존 이메일 토큰 링크는 implicit 세션 처리를 유지한다',
   try { assert.equal(client.auth.flowType, 'implicit'); }
   finally { await client.auth.stopAutoRefresh(); globalThis.location = previousLocation; }
 });
+
+test('HTTPS 배포 출처에서 시작한 OAuth는 같은 출처의 콜백과 관리자 화면으로 돌아간다', async () => {
+  const page = browser(); page.location = new URL('https://app.example.test/admin.html#review');
+  let redirectTo;
+  await startOAuth({ auth: { getSession: async () => ({ data: { session: null } }), signInWithOAuth: async args => { redirectTo = args.options.redirectTo; return {}; } } }, 'google', page);
+  assert.equal(redirectTo, 'https://app.example.test/auth-callback.html');
+  assert.equal(consumeReturnPath(page.sessionStorage, page.location.origin), '/admin.html#review');
+});

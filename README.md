@@ -56,3 +56,11 @@ npm test
 - 로그인·회원가입 화면과 Supabase Auth 연동을 추가했습니다. Supabase 데이터베이스 일정 동기화, 여행계획, 알림, 후기, 좌석 안내는 후속 단계입니다.
 
 [KOPIS 공식 Open API 개발가이드](https://kopis.or.kr/upload/openApi/%EA%B3%B5%EC%97%B0%EC%98%88%EC%88%A0%ED%86%B5%ED%95%A9%EC%A0%84%EC%82%B0%EB%A7%9DOpenAPI%EA%B0%9C%EB%B0%9C%EA%B0%80%EC%9D%B4%EB%93%9C.pdf)와 [문화포털 공식 개발가이드](https://www.culture.go.kr/portal/main/contents.do?menuNo=200155)를 기준으로 합니다.
+
+## Vercel 배포
+
+Express 서버와 `public/`을 유지한 배포 설정, 환경변수, 실제 서비스 검증 결과는 [Phase 5 보고서](docs/phase5-vercel-deployment.md)를 확인하세요.
+
+## 검색엔진 최적화(SEO)
+
+`/robots.txt`, `/sitemap.xml`, 게시 행사 목록 `/events`, 게시 행사 상세 `/events/:id`는 Express에서 서버 렌더링합니다. 사이트맵에는 Supabase에서 `published`이고 장소·지역이 검증된 행사 중 정보가 충분한 페이지만 들어갑니다. 구조, 색인 정책, 검증 명령(`npm run verify:seo -- <origin>`)과 검색엔진 등록 안내는 [Phase 5-SEO 보고서](docs/phase5-seo-completion.md)와 [검색엔진 등록 안내](docs/search-engine-registration.md)를 확인하세요.

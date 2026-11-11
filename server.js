@@ -6,10 +6,14 @@ import { showsRouter } from './routes/shows.js';
 import { exhibitionsRouter } from './routes/exhibitions.js';
 import { eventsRouter } from './routes/events.js';
 import { regionsRouter } from './routes/regions.js';
+import { seoRouter } from './routes/seo.js';
+import { renderStatusPage, siteUrl } from './lib/seo.js';
 
 const app = express();
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 app.disable('x-powered-by');
+// JSON APIs stay fetchable for rendering but are never indexed.
+app.use('/api', (_req, res, next) => { res.set('X-Robots-Tag', 'noindex'); next(); });
 app.get('/api/auth/config', (_req, res) => {
   res.set('Cache-Control', 'no-store');
   const url = process.env.SUPABASE_URL;
@@ -27,8 +31,13 @@ app.use('/api/shows', showsRouter);
 app.use('/api/exhibitions', exhibitionsRouter);
 app.use('/api/events', eventsRouter);
 app.use('/api/regions', regionsRouter);
+app.use(seoRouter);
 app.use(express.static(publicDir));
 app.use('/api', (_req, res) => res.status(404).json({ error: '요청한 API가 없습니다.' }));
+app.use((req, res) => {
+  if (!['GET', 'HEAD'].includes(req.method)) return res.status(404).type('text/plain').send('Not Found');
+  res.status(404).set({ 'X-Robots-Tag': 'noindex', 'Cache-Control': 'public, max-age=0, s-maxage=60' }).type('html').send(renderStatusPage(404, siteUrl()));
+});
 
 if (fileURLToPath(import.meta.url) === path.resolve(process.argv[1] || '')) {
   const port = Number(process.env.PORT) || 3000;

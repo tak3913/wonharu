@@ -15,7 +15,8 @@
     "test": "node --test",
     "build:callback": "esbuild public/js/auth-callback.js --bundle --minify --format=iife --platform=browser --target=es2020 --outfile=public/js/auth-callback.bundle.js",
     "build": "npm run build:auth && npm run build:admin && npm run build:callback",
-    "verify:deployment": "node scripts/verify-deployment.js"
+    "verify:deployment": "node scripts/verify-deployment.js",
+    "verify:seo": "node scripts/verify-seo.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.3",
