@@ -1,0 +1,16 @@
+.env
+.env.*
+node_modules/
+.git/
+.agents/
+.codex/
+.aws/
+.runtime/
+.DS_Store
+**/.DS_Store
+docs/
+test/
+scripts/
+supabase/
+README.md
+AGENTS.md

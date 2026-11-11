@@ -1,0 +1,30 @@
+{
+  "name": "duk-calendar",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "build:auth": "esbuild public/js/auth.js --bundle --minify --format=iife --platform=browser --target=es2020 --outfile=public/js/auth.bundle.js",
+    "build:admin": "esbuild public/js/admin.js --bundle --minify --format=iife --platform=browser --target=es2020 --outfile=public/js/admin.bundle.js",
+    "start": "npm run build && node server.js",
+    "dev": "npm run build && node server.js",
+    "ingest:kopis": "node scripts/ingest-kopis.js",
+    "test": "node --test",
+    "build:callback": "esbuild public/js/auth-callback.js --bundle --minify --format=iife --platform=browser --target=es2020 --outfile=public/js/auth-callback.bundle.js",
+    "build": "npm run build:auth && npm run build:admin && npm run build:callback",
+    "verify:deployment": "node scripts/verify-deployment.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.117.3",
+    "dotenv": "^16.5.0",
+    "esbuild": "^0.28.2",
+    "express": "^5.1.0",
+    "fast-xml-parser": "^5.2.5"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.5.16"
+  }
+}

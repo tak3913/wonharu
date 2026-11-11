@@ -1,0 +1,23 @@
+import { createAuthClient, consumeReturnPath, finishOAuth } from './auth-client.js';
+
+async function init() {
+  let returnPath = '/';
+  try { returnPath = consumeReturnPath(sessionStorage, location.origin); }
+  catch { /* The callback can still complete when sessionStorage is unavailable. */ }
+  const back = document.getElementById('authReturn');
+  back.href = returnPath;
+  try {
+    const response = await fetch('/api/auth/config', { cache: 'no-store' });
+    const config = await response.json();
+    if (!response.ok) throw new Error(config.error || '로그인 설정을 불러오지 못했습니다.');
+    const client = createAuthClient(config, true);
+    await finishOAuth(client, location.href);
+    history.replaceState({}, '', location.pathname);
+    location.replace(returnPath);
+  } catch (error) {
+    history.replaceState({}, '', location.pathname);
+    document.getElementById('callbackMessage').textContent = error.message;
+    back.hidden = false;
+  }
+}
+init();

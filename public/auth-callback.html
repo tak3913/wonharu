@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>로그인 확인 · 덕질달력</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/admin.css">
+</head>
+<body>
+  <main class="admin-shell"><section class="admin-login admin-panel">
+    <h1>로그인 확인</h1>
+    <p id="callbackMessage" role="status" aria-live="polite">로그인을 완료하는 중입니다.</p>
+    <a id="authReturn" class="outline-button" href="/" hidden>원래 화면으로 돌아가기</a>
+  </section></main>
+  <script src="/js/auth-callback.bundle.js" defer></script>
+</body>
+</html>
