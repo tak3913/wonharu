@@ -226,7 +226,7 @@ npm run build
 npm test            # node --test
 ```
 
-- **로컬 64/64 통과**(기존 54개 + 신규 10개). 실행 환경은 Node 22다. `package.json`의 engines(24.x)와 버전이 다르지만 기존 테스트도 모두 통과했다.
+- **로컬 64/64 통과**(기존 54개 + 신규 10개). 실행 환경은 Node 22다. `package.json`의 engines는 이후 26.x로 변경했다(Node 보안 패치 대응). 26 환경에서의 재테스트는 사용자 로컬에서 필요하다.
 - 신규 테스트가 다루는 항목:
   - 홈 메타·canonical·OG·favicon·H1
   - robots.txt 내용
