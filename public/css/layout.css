@@ -53,6 +53,17 @@
 .day-panel .show-option-card { background: #fff; flex-direction: column; align-items: stretch; }
 .day-panel .date-option-actions { align-self: flex-end; }
 
+/* 내 달력 탭: 월 전체를 넓게 보고 선택한 일정은 아래에서 관리한다. */
+#calendarPage .calendar-layout { grid-template-columns: minmax(0, 1fr); }
+#calendarPage h1 { margin: 0; font-size: clamp(26px, 3vw, 36px); letter-spacing: -.05em; }
+#calendarPage .calendar-note { margin: 8px 0 0; }
+#calendarPage .calendar-grid { max-width: none; width: 100%; gap: 6px; }
+#calendarPage .day-cell { aspect-ratio: auto; min-height: 140px; border-radius: 12px; }
+#calendarPage .day-chip { white-space: normal; overflow-wrap: anywhere; font-size: 12px; }
+#calendarPage .day-panel { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: start; }
+#calendarPage .day-panel > h3, #calendarPage #dayPanelList, #calendarPage #dayPanelSearch { grid-column: 1; }
+#calendarPage .saved-section { grid-column: 2; grid-row: 1 / span 3; border-top: 0; border-left: 1px solid var(--line); padding: 0 0 0 20px; margin: 0; }
+
 /* 카테고리 모달 */
 .modal.category-modal { width: min(1040px, 100%); }
 .modal-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -81,6 +92,12 @@
 }
 
 @media (max-width: 720px) {
+  #calendarPage .calendar-wide { padding: 12px; }
+  #calendarPage .calendar-grid { gap: 3px; }
+  #calendarPage .day-cell { min-height: 100px; border-radius: 8px; }
+  #calendarPage .day-chip { font-size: 10px; }
+  #calendarPage .day-panel { grid-template-columns: minmax(0, 1fr); }
+  #calendarPage .saved-section { grid-column: 1; grid-row: auto; border-left: 0; border-top: 1px solid var(--line); padding: 16px 0 0; }
   .site-header.app-header { grid-template-columns: 1fr auto; gap: 10px; }
   .main-nav { grid-row: 2; grid-column: 1 / -1; justify-content: flex-start; overflow-x: auto; }
   .main-nav a { padding: 8px 12px; font-size: 14px; }

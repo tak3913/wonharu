@@ -7,9 +7,9 @@ import { createPublicEventsService, parseEventFilters } from '../lib/public-even
 const read = name => readFile(new URL(`../public/${name}`, import.meta.url), 'utf8');
 const shared = html => html.slice(html.indexOf('<!-- shared-modals:start -->'), html.indexOf('<!-- shared-modals:end -->'));
 
-test('홈은 헤더·배너·4개 카테고리·이번 달 공연·확대 달력 순서이고 중복 검색·목록이 없다', async () => {
+test('홈은 헤더·배너·4개 카테고리·확대 달력·이번 달 공연 순서이고 중복 검색·목록이 없다', async () => {
   const html = await read('index.html');
-  const order = ['class="site-header app-header"', 'class="hero hero-compact"', 'id="categoryBar"', 'id="monthlyShows"', 'id="calendar"'].map(marker => html.indexOf(marker));
+  const order = ['class="site-header app-header"', 'class="hero hero-compact"', 'id="categoryBar"', 'id="calendar"', 'id="monthlyShows"'].map(marker => html.indexOf(marker));
   assert.ok(order.every(index => index > 0), '모든 영역이 있어야 한다');
   assert.deepEqual([...order].sort((a, b) => a - b), order, '요구된 순서');
   assert.equal((html.match(/data-category="/g) || []).length, 4);
@@ -17,7 +17,7 @@ test('홈은 헤더·배너·4개 카테고리·이번 달 공연·확대 달력
   assert.ok(!html.includes('id="searchForm"') && !html.includes('id="eventListSection"') && !html.includes('id="recommendations"'), '메인에서 검색·찾기 목록 제거');
   assert.match(html, /<a href="\/explore"[^>]*>공연·전시 찾기<\/a>/);
   assert.match(html, /href="\/explore\?type=performance"/);
-  assert.match(html, /<a href="\/#calendar" id="calendarNav">내 달력<\/a>/);
+  assert.match(html, /<a href="\/calendar" id="calendarNav">내 달력<\/a>/);
   assert.equal((html.match(/<h1[\s>]/g) || []).length, 1);
 });
 
@@ -34,18 +34,20 @@ test('탐색 페이지는 고유 메타·검색·유형 탭·필터를 갖고 �
   for (const id of ['categoryModal', 'showDetailModal', 'saveEventModal', 'favoritesModal', 'authModal', 'dateModal', 'toast']) assert.ok(shared(home).includes(`id="${id}"`), id);
   assert.ok(explore.includes('<a href="/events">'), '서버 렌더링 공개 행사 목록으로 연결');
   const vercel = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
-  assert.deepEqual(vercel.rewrites, [{ source: '/explore', destination: '/explore.html' }]);
+  assert.deepEqual(vercel.rewrites, [{ source: '/explore', destination: '/explore.html' }, { source: '/calendar', destination: '/calendar.html' }]);
 });
 
-test('/explore 경로는 Express에서도 탐색 페이지를 반환한다', async () => {
+test('/explore와 /calendar 경로는 Express에서도 각 전용 페이지를 반환한다', async () => {
   const { default: app } = await import('../server.js');
   const server = app.listen(0, '127.0.0.1');
   try {
     await once(server, 'listening');
-    const response = await fetch(`http://127.0.0.1:${server.address().port}/explore`);
-    assert.equal(response.status, 200);
-    assert.match(response.headers.get('content-type'), /text\/html/);
-    assert.ok((await response.text()).includes('id="explorePage"'));
+    for (const [path, id] of [['/explore', 'explorePage'], ['/calendar', 'calendarPage']]) {
+      const response = await fetch(`http://127.0.0.1:${server.address().port}${path}`);
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get('content-type'), /text\/html/);
+      assert.ok((await response.text()).includes(`id="${id}"`));
+    }
   } finally { await new Promise(resolve => server.close(resolve)); }
 });
 
@@ -65,4 +67,19 @@ test('홈 스크립트는 저장 키·OAuth 복귀 키를 기존과 동일하게
   const script = await read('js/app.js');
   for (const key of ["'duck-calendar:saved-events:v1'", "'duck-calendar:favorites:v1'", "'duck-calendar:oauth-view:v1'", ':user:${event.detail.userId}']) assert.ok(script.includes(key), key);
   assert.ok(script.includes("addEventListener('duck-auth-changed'") && script.includes("addEventListener('duck-before-oauth'"));
+});
+
+
+test('내 달력 탭은 홈 이동 없이 전용 달력·일정 관리 화면으로 연결한다', async () => {
+  const [home, explore, calendar] = await Promise.all([read('index.html'), read('explore.html'), read('calendar.html')]);
+  for (const html of [home, explore, calendar]) {
+    assert.match(html, /href="\/calendar" id="calendarNav"/);
+    assert.doesNotMatch(html, /href="\/#calendar"/);
+  }
+  assert.match(calendar, /data-page="calendar"/);
+  assert.match(calendar, /id="calendarNav" aria-current="page"/);
+  assert.equal((calendar.match(/<h1[\s>]/g) || []).length, 1);
+  for (const id of ['calendarGrid', 'prevMonth', 'nextMonth', 'todayButton', 'dayPanelList', 'savedSchedule']) assert.ok(calendar.includes(`id="${id}"`), id);
+  for (const id of ['monthlyShows', 'categoryBar', 'heroTitle']) assert.ok(!calendar.includes(`id="${id}"`), id);
+  assert.equal(shared(calendar), shared(home));
 });

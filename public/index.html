@@ -39,7 +39,7 @@
         <span class="brand-mark" aria-hidden="true">▣</span>
         <span><strong>덕질달력</strong><small>공연·전시 문화생활 캘린더</small></span>
       </a>
-      <nav class="main-nav" aria-label="주요 메뉴"><a href="/" aria-current="page">홈</a><a href="/explore">공연·전시 찾기</a><a href="/#calendar" id="calendarNav">내 달력</a></nav>
+      <nav class="main-nav" aria-label="주요 메뉴"><a href="/" aria-current="page">홈</a><a href="/explore">공연·전시 찾기</a><a href="/calendar" id="calendarNav">내 달력</a></nav>
       <div class="header-actions">
         <button id="favoritesButton" class="icon-action" type="button" aria-label="찜한 행사 보기" title="찜한 행사">♡<span id="favoriteCount" class="favorite-count" hidden></span></button>
         <button id="authButton" class="profile-action" type="button">로그인</button>
@@ -66,14 +66,9 @@
 
       <div class="service-line" aria-live="polite"><span id="serviceStatus"></span><button id="retryShows" type="button" hidden>다시 시도</button></div>
 
-      <section class="monthly-section panel" aria-labelledby="monthlyTitle">
-        <div class="section-heading"><div><span class="eyebrow">THIS MONTH</span><h2 id="monthlyTitle">이번 달 공연</h2></div><a id="monthlyMore" class="text-button" href="/explore?type=performance">전체 보기 →</a></div>
-        <p class="calendar-note">이번 달에 공연 기간이 걸쳐 있고 오늘 이후 관람할 수 있는 공연입니다. 날짜는 공연 기간 기준이며 실제 회차는 상세 정보에서 확인하세요.</p>
-        <div id="monthlyShows" class="event-grid monthly-grid"></div>
-      </section>
 
       <section class="calendar-panel calendar-wide panel" id="calendar" aria-labelledby="calendarTitle">
-        <div class="section-heading"><div><span class="eyebrow">MY CALENDAR</span><h2 id="calendarTitle">내 달력</h2></div>
+        <div class="section-heading"><div><span class="eyebrow">MY CALENDAR</span><h2 id="calendarTitle">내 달력</h2><a class="text-button" href="/calendar">크게 보기 →</a></div>
           <div class="month-control"><button id="prevMonth" type="button" aria-label="이전 달">‹</button><strong id="monthDisplay"></strong><button id="nextMonth" type="button" aria-label="다음 달">›</button><button id="todayButton" class="text-button" type="button">오늘</button></div></div>
         <div class="calendar-layout">
           <div id="calendarGrid" class="calendar-grid calendar-large" aria-label="월별 내 달력"></div>
@@ -84,6 +79,12 @@
             <div class="saved-section"><h3>다가오는 내 일정</h3><div id="savedSchedule"></div></div>
           </aside>
         </div>
+      </section>
+
+      <section class="monthly-section panel" aria-labelledby="monthlyTitle">
+        <div class="section-heading"><div><span class="eyebrow">THIS MONTH</span><h2 id="monthlyTitle">이번 달 공연</h2></div><a id="monthlyMore" class="text-button" href="/explore?type=performance">전체 보기 →</a></div>
+        <p class="calendar-note">이번 달에 공연 기간이 걸쳐 있고 오늘 이후 관람할 수 있는 공연입니다. 날짜는 공연 기간 기준이며 실제 회차는 상세 정보에서 확인하세요.</p>
+        <div id="monthlyShows" class="event-grid monthly-grid"></div>
       </section>
     </main>
     <footer class="site-footer"><strong>덕질달력</strong><span>공연 정보는 공연예술통합전산망(KOPIS), 전시 정보는 문화포털, 축제·행사 정보는 한국관광공사 TourAPI에서 제공받습니다. 내 일정과 찜은 이 브라우저에 저장됩니다.</span><nav aria-label="사이트 링크"><a href="/explore">공연·전시 찾기</a> · <a href="/events">공개 행사 일정 모아보기</a></nav></footer>

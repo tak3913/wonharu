@@ -13,7 +13,7 @@ export function createAuthClient(config, callback = false) {
 export function safeReturnPath(value, origin) {
   try {
     const url = new URL(value, origin);
-    if (url.origin === origin && ['/', '/index.html', '/admin.html'].includes(url.pathname)) {
+    if (url.origin === origin && ['/', '/index.html', '/admin.html', '/calendar', '/calendar.html'].includes(url.pathname)) {
       return url.pathname + url.search + url.hash;
     }
   } catch { /* Invalid destinations fall back to the calendar. */ }

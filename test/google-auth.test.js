@@ -32,6 +32,7 @@ test('로그인 시작 오류는 복귀 정보를 지우고 다시 시도할 수
 
 test('복귀 주소는 현재 출처의 앱 화면만 허용하고 만료된 정보는 폐기한다', () => {
   const origin = 'http://localhost:4000';
+  for (const path of ['/calendar', '/calendar.html']) assert.equal(safeReturnPath(path + '?view=month', origin), path + '?view=month');
   for (const value of ['https://evil.test/admin.html', '//evil.test/', 'javascript:alert(1)', '/auth-callback.html', '/api/auth/config']) assert.equal(safeReturnPath(value, origin), '/');
   const page = browser();
   page.sessionStorage.setItem('duck-calendar:oauth-return:v1', JSON.stringify({ path: '/admin.html', at: 1 }));

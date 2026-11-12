@@ -33,6 +33,8 @@ const unavailable = (res, error) => {
 // 공연·전시 찾기 페이지. Vercel에서는 vercel.json rewrite로 정적 파일을 바로 제공한다.
 const explorePage = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'explore.html');
 seoRouter.get('/explore', (_req, res) => res.sendFile(explorePage));
+const calendarPage = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'calendar.html');
+seoRouter.get('/calendar', (_req, res) => res.sendFile(calendarPage));
 
 seoRouter.get('/robots.txt', (_req, res) => {
   res.type('text/plain; charset=utf-8').set('Cache-Control', 'public, max-age=3600, s-maxage=86400').send(robotsTxt(siteUrl()));

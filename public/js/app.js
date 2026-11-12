@@ -195,7 +195,7 @@ on('saveEventForm', 'submit', event => {
   const [year, month] = key.split('-').map(Number);
   state.year = year; state.month = month; state.selectedDate = key;
   refreshAll();
-  notify(PAGE === 'home' ? `${Number(key.slice(5, 7))}월 ${Number(key.slice(8))}일에 담았습니다.` : `${Number(key.slice(5, 7))}월 ${Number(key.slice(8))}일 내 달력에 담았습니다. 홈의 ‘내 달력’에서 확인하세요.`);
+  notify(PAGE === 'home' ? `${Number(key.slice(5, 7))}월 ${Number(key.slice(8))}일에 담았습니다.` : `${Number(key.slice(5, 7))}월 ${Number(key.slice(8))}일 내 달력에 담았습니다. ‘내 달력’ 탭에서 확인하세요.`);
 });
 
 async function openDetail(id, action = '') {
@@ -372,8 +372,9 @@ function renderCalendar() {
     cell.setAttribute('aria-label', `${key}, 내 일정 ${list.length}개`);
     cell.innerHTML = `<span class="num">${day}</span>`;
     const chips = document.createElement('span'); chips.className = 'day-events'; chips.setAttribute('aria-hidden', 'true');
-    for (const item of list.slice(0, 2)) { const chip = document.createElement('span'); chip.className = 'day-chip'; chip.textContent = item.title; chips.append(chip); }
-    if (list.length > 2) { const more = document.createElement('span'); more.className = 'day-more'; more.textContent = `+${list.length - 2}`; chips.append(more); }
+    const visibleLimit = PAGE === 'calendar' ? 4 : 2;
+    for (const item of list.slice(0, visibleLimit)) { const chip = document.createElement('span'); chip.className = 'day-chip'; chip.textContent = item.title; chips.append(chip); }
+    if (list.length > visibleLimit) { const more = document.createElement('span'); more.className = 'day-more'; more.textContent = `+${list.length - visibleLimit}`; chips.append(more); }
     cell.append(chips);
     cell.addEventListener('click', () => selectDate(key));
     grid.append(cell);
@@ -678,7 +679,7 @@ if (PAGE === 'home') on('retryShows', 'click', () => { loadMonthlyShows(); loadC
 // ---------- 공통 갱신·로그인 복귀·딥링크 ----------
 function refreshAll() {
   if ($('favoriteCount')) { const count = Object.keys(favorites).length; $('favoriteCount').textContent = count; $('favoriteCount').hidden = !count; }
-  if (PAGE === 'home') { renderCalendar(); renderDayPanel(); renderSavedSchedule(); }
+  if (PAGE === 'home' || PAGE === 'calendar') { renderCalendar(); renderDayPanel(); renderSavedSchedule(); }
   if (PAGE === 'explore') renderExplore();
   if ($('categoryModal')?.classList.contains('active')) renderCategoryModal();
   if ($('favoritesModal')?.classList.contains('active')) renderFavorites();
@@ -700,7 +701,7 @@ function restoreOAuthView() {
     if (Number.isInteger(saved.year) && saved.year >= 1900 && saved.year <= 9999) state.year = saved.year;
     if (Number.isInteger(saved.month) && saved.month >= 1 && saved.month <= 12) state.month = saved.month;
     if (/^\d{4}-\d{2}-\d{2}$/.test(saved.selectedDate || '')) state.selectedDate = saved.selectedDate;
-    if (PAGE !== 'home') return;
+    if (PAGE !== 'home' && PAGE !== 'calendar') return;
     if (saved.modal === 'favoritesModal') { renderFavorites(); $('favoritesModal').classList.add('active'); }
     else if (saved.modal === 'dateModal' && state.selectedDate) openDateSearch();
     else if (saved.modal === 'categoryModal' && CATEGORY_NAMES[saved.category]) openCategory(saved.category);
@@ -716,12 +717,10 @@ function openLinkedDetail() {
   history.replaceState(null, '', location.pathname + location.hash);
   openDetail(id, action);
 }
-on('calendarNav', 'click', event => {
-  if (PAGE !== 'home') return;
-  event.preventDefault(); $('calendar').scrollIntoView({ behavior: 'smooth' }); history.replaceState(history.state, '', '/#calendar');
-});
+
 
 restoreOAuthView();
+if (PAGE === 'calendar' && !state.selectedDate) state.selectedDate = todayKey();
 if (PAGE === 'explore') { readExploreUrl(); loadRegionOptions(); loadEvents(); }
 if (PAGE === 'home') {
   if (/^#category-/.test(location.hash)) history.replaceState(null, '', '/');
