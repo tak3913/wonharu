@@ -11,7 +11,7 @@ const offset = value => /^\d{1,5}$/.test(value ?? '') ? Math.min(Number(value),1
 const present = (values, start, pageSize) => ({ items:values.slice(0,pageSize), next:values.length>pageSize ? start + pageSize : null });
 const messages = {
   400:'입력값 또는 장착 가능한 아이템을 확인해주세요.', 401:'로그인이 필요합니다.',
-  404:'이 콘텐츠를 찾을 수 없습니다.', 413:'요청이나 사진 크기가 제한을 초과했습니다.',
+  403:'이용이 제한된 계정입니다. 문의하기에서 확인해주세요.', 404:'이 콘텐츠를 찾을 수 없습니다.', 413:'요청이나 사진 크기가 제한을 초과했습니다.',
   429:'요청이 많습니다. 잠시 뒤 다시 시도해주세요.', 503:'커뮤니티에 연결하지 못했습니다. 잠시 뒤 다시 시도해주세요.',
 };
 const fail = (res,status) => res.status(status).json({error:messages[status]});
@@ -48,7 +48,11 @@ communityApi.put('/community/equipment',requireUser,json,route(async(req,res)=>{
 communityApi.put('/community/profile',requireUser,json,route(async(req,res)=>{
   const { nickname,introduction,visible,showCollection }=req.body || {};
   if (typeof nickname !== 'string' || typeof introduction !== 'string' || !booleans(visible,showCollection)) return fail(res,400);
-  res.json(await own(req,'daylog_profile_save',{p_name:nickname,p_intro:introduction,p_visible:visible,p_stamps:showCollection}));
+  try { res.json(await own(req,'daylog_profile_save',{p_name:nickname,p_intro:introduction,p_visible:visible,p_stamps:showCollection})); }
+  catch (error) {
+    if (error.status === 409) return res.status(409).json({error:'이미 사용 중인 닉네임이에요. 다른 닉네임을 입력해주세요.'});
+    throw error;
+  }
 }));
 communityApi.get('/community/explorers/:id',route(async(req,res)=>reply(res,await publicExplorer(req.params.id,viewerClient(req)))));
 communityApi.get('/community/explorers/:id/relations',route(async(req,res)=>{

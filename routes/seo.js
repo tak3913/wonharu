@@ -50,7 +50,16 @@ seoRouter.get('/sitemap.xml', async (_req, res) => {
       events.push(...page.events);
       if (offset + 1000 >= page.total || page.events.length === 0) break;
     }
-    res.type('application/xml; charset=utf-8').set('Cache-Control', SITEMAP_CACHE).send(sitemapXml(sitemapEntries(events, origin)));
+    const entries = sitemapEntries(events, origin);
+    const service = getService();
+    if (typeof service.listDaylog === 'function') {
+      const { courses, journals } = await service.listDaylog();
+      const date = value => value ? String(value).slice(0, 10) : null;
+      entries.push(...courses.map(item => ({ loc: `${origin}/courses/${encodeURIComponent(item.slug)}`, lastmod: date(item.publishedAt) })));
+      entries.push(...journals.map(item => ({ loc: `${origin}/journals/${item.id}`, lastmod: date(item.publishedAt) })));
+      entries.push(...['/community', '/terms', '/privacy', '/community-policy', '/location'].map(path => ({ loc: origin + path })));
+    }
+    res.type('application/xml; charset=utf-8').set('Cache-Control', SITEMAP_CACHE).send(sitemapXml(entries));
   } catch (error) {
     // A partial sitemap would tell crawlers that pages disappeared, so report a temporary failure instead.
     console.error('[seo] sitemap 생성 실패:', error?.message || error);

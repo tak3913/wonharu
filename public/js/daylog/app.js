@@ -1,7 +1,8 @@
+import { BRAND, brandTitle, displayBrandName } from '../brand.js';
 import { icon } from './icons.js';
-import { renderMap, mapLink } from './map.js';
+import { boatImage } from './voyage-map.js';
+import { renderMap, directionsLink } from './map.js';
 import { request } from './api.js';
-import { mountEditor } from './editor.js';
 import { boatPanel, mountPublicJournal, mountVoyage, voyageList } from './voyage.js';
 import { connectJournalSocial, feedAction, homeJournals, mountCommunity } from './community.js';
 
@@ -20,7 +21,7 @@ const safeImage = value => {
 const params = new URLSearchParams(location.search);
 const state = {
   region: params.get('region') || '', category: params.get('category') || '',
-  duration: '', stops: '', sort: 'popular', recommendation: 'seongsu', userId: null, keyword: params.get('q') || '',
+  duration: '', stops: '', sort: 'popular', recommendation: 'seongsu', spotCategory: '', userId: null, keyword: params.get('q') || '',
 };
 const categoryAll = { id: '', name: '전체', icon: 'tiles' };
 const courseHref = course => `/courses/${encodeURIComponent(course.slug)}`;
@@ -31,14 +32,17 @@ let recommendationsRequest;
 let toastTimer;
 let editorCleanup, voyageCleanup, voyageAccount, voyageAccountError, startingVoyage = false, voyageIntent;
 let communityCleanup, reportTarget;
-const communityPages = ['community','shipyard','collection','profile-settings','inbox','reports','explorer'];
-const protectedCommunity = ['shipyard','collection','profile-settings','inbox','reports'];
+const communityPages = ['community','shipyard','collection','profile-settings','inbox','reports','explorer','operations'];
+const protectedCommunity = ['shipyard','collection','profile-settings','inbox','reports','operations'];
 const awaitsAuth = () => authReady() ? Promise.resolve() : new Promise(resolve => window.addEventListener('duck-auth-changed',resolve,{once:true}));
 let authEpoch = 0, reactions = { like: [], bookmark: [] }, logTab = params.get('tab') || 'created';
 let myLog, logError, reactionsError;
 const pendingReactions = new Set();
 const authReady = () => window.daylogAuth?.token() !== undefined;
-const showLogin = () => $('authButton').click();
+// Login lives on its own page; ?next brings the member back here afterwards (validated by safeReturnPath).
+const loginHref = (reason = 'required') => '/login?reason=' + reason + '&next=' + encodeURIComponent(location.pathname + location.search);
+const showLogin = () => location.assign(loginHref());
+window.addEventListener('daylog-session-expired', () => { if (state.userId) location.assign(loginHref('expired')); });
 
 const region = id => catalog.regions.find(item => item.id === id);
 const theme = id => catalog.categories.find(item => item.id === id);
@@ -56,7 +60,7 @@ const placeCount = item => `장소 ${item.stops.length}곳`;
 const stat = (symbol, label, value) => `<span>${icon(symbol)}<span class="sr-only">${label} </span>${value}</span>`;
 const metric = (symbol, value, label) => `<div>${icon(symbol)}<strong>${value}</strong><small>${label}</small></div>`;
 const badge = label => `<span class="badge">${escape(label)}</span>`;
-const sourceBadge = item => item.source === 'mock' ? badge('샘플 코스') : '';
+const sourceBadge = item => item.source === 'mock' ? badge('샘플 코스') : item.official ? `<span class="badge official-badge">${BRAND.name} 공식 추천</span>` : '';
 const sectionTitle = (title, description, link = '') => `<div class="section-heading"><div><h2>${title}</h2><p>${description}</p></div>${link}</div>`;
 const browseLink = (label = '모두 보기') => `<a class="text-link" href="/discover${searchParams()}">${label}</a>`;
 const empty = (title, description, action = '') => `<div class="empty"><img src="${asset('compass.svg')}" alt="" width="40" height="40"><h2>${title}</h2><p>${description}</p>${action}</div>`;
@@ -171,11 +175,14 @@ function connectSearch(id) {
   return sync;
 }
 let syncSearch = () => {};
-function feature(item) {
+function feature(item, picked) {
   const title = state.category && state.category !== 'date' ? `오늘의 ${theme(state.category).name} 추천`
     : item.themes.includes('date') ? '오늘의 가장 핫한 데이트' : `${region(item.region).name} 추천 코스`;
+  // Operator picks must never read as a popularity ranking.
+  const basis = picked ? `${BRAND.name} 운영자가 고른 추천 항로예요. 인기 순위가 아닙니다.`
+    : item.source === 'database' ? '좋아요, 저장, 완주 수를 합산한 실제 반응 기준이에요.' : '한나절을 보낼 항로를 골라봤어요.';
   return `<section class="content-section">
-  ${sectionTitle(title, '한나절을 보낼 항로를 골라봤어요.')}
+  ${sectionTitle(title + (picked ? ' <span class="badge pick-badge">운영자 추천</span>' : ''), basis)}
   <article class="featured">
     <div class="featured-photo">${photo(item.image, '', 'eager')}<div class="featured-caption"><span>${icon('pin')} 서울 · ${escape(region(item.region)?.name)}</span><h3>${escape(item.title)}</h3></div></div>
     <div class="feature-copy"><div class="tag-row">${sourceBadge(item)}${item.themes.map(id => badge(theme(id)?.name)).join('')}</div><p>${escape(item.description)}</p>
@@ -185,19 +192,53 @@ function feature(item) {
   </article></section>`;
 }
 function home() {
-  main.innerHTML = `<section class="hero"><div class="frame hero-inner"><div class="hero-copy"><p class="eyebrow"><img src="${asset('compass.svg')}" alt=""> 서울에서 시작하는 하루</p><h1>오늘은 어디로<br class="mobile-break"> 떠나볼까요?</h1><p class="hero-slogan">누군가의 항로, 나만의 모험.</p>${regionSearch('home-search')}</div>
+  main.innerHTML = `<section class="hero"><div class="frame hero-inner"><div class="hero-copy"><p class="eyebrow"><img src="${asset('compass.svg')}" alt=""> ${BRAND.introduction}</p><h1>오늘은 어디로<br class="mobile-break"> 떠나볼까요?</h1><p class="hero-slogan">${BRAND.slogan}</p><p class="hero-description">${BRAND.description}</p>${regionSearch('home-search')}</div>
   <div class="hero-art" aria-hidden="true"><img class="hero-route" src="${asset('dotted-route.svg')}" alt=""><img class="hero-boat" src="${asset('sailboat.svg')}" alt=""><img class="hero-compass" src="${asset('compass.svg')}" alt=""><img class="hero-wave" src="${asset('wave-pattern.svg')}" alt=""><span class="hero-star one">✦</span><span class="hero-star two">✧</span></div>
   </div></section>
-  <div class="frame home-content"><nav id="home-categories" class="category-strip" aria-label="코스 테마">${categoryFilter()}</nav>
+  <div class="frame home-content"><div id="home-notice"></div><div id="home-intro"></div><nav id="home-categories" class="category-strip" aria-label="코스 테마">${categoryFilter()}</nav>
   <div id="home-voyage"></div><div id="home-sections"></div>
-  <section class="content-section recommendations"><div class="section-heading"><div><h2 id="region-heading"></h2><p>코스에 담긴 장소와 주변 공개 행사</p></div><label><span class="sr-only">장소 추천 지역</span><select id="recommendation-region">${regionOptions('neighborhood', state.recommendation)}</select></label></div>
+  <section class="content-section recommendations"><div class="section-heading"><div><h2 id="region-heading"></h2><p>확인 날짜와 출처가 있는 장소와 주변 공개 행사</p></div><label><span class="sr-only">장소 추천 지역</span><select id="recommendation-region">${regionOptions('neighborhood', state.recommendation)}</select></label></div>
+  <div class="editor-actions spot-categories" role="group" aria-label="장소 분류">${spotCategories.map(([id, name]) => `<button class="button ${state.spotCategory === id ? 'primary' : 'secondary'}" type="button" data-spot-category="${id}" aria-pressed="${state.spotCategory === id}">${name}</button>`).join('')}</div>
   <div id="recommendation-content"></div></section><div id="next-explore"></div><div id="home-journals"></div></div>`;
   syncSearch = connectSearch('home-search');
   $('recommendation-region').addEventListener('change', event => { state.recommendation = event.target.value; loadRecommendations(); });
   renderHomeVoyage();
   renderHomeSections();
   loadRecommendations();
+  renderIntro();
+  void loadNotices();
   void discoverCommunity();
+  if (params.get('deleted') === '1') toast('계정과 데이터를 삭제했습니다. 이용해주셔서 감사합니다.');
+}
+const introKey = 'daylog:intro-dismissed';
+const storageGet = key => { try { return localStorage.getItem(key); } catch { return null; } };
+const storageSet = (key, value) => { try { localStorage.setItem(key, value); } catch { /* Private mode keeps the intro per visit. */ } };
+// First-visit introduction. Signed-in users and anyone who closed it once do not see it again.
+function renderIntro() {
+  const target = $('home-intro');
+  if (!target) return;
+  const boat = voyageAccount?.boat;
+  if (state.userId && boat && boat.name === '나의 첫 돛단배' && !voyageAccount.voyages.length && storageGet(introKey + ':boat') !== '1') {
+    target.innerHTML = `<section class="community-panel onboarding boat-setup"><img src="${asset('personal-boat.svg')}" alt="" width="64" height="64"><div><h2>나만의 배를 준비해볼까요?</h2>
+      <p>항해에 함께할 배의 이름과 모양을 정하면 지도와 항해일지에 그대로 남아요. 나중에 바꿔도 괜찮아요.</p></div>
+      <div class="editor-actions"><a class="button primary" href="/shipyard">조선소로 가기</a><button class="button secondary" type="button" data-intro-close="boat">다음에</button></div></section>`;
+    return;
+  }
+  if (state.userId || storageGet(introKey) === '1') { target.innerHTML = ''; return; }
+  const steps = ['다른 사람의 하루를 발견해요', '마음에 드는 항로를 골라요', '나만의 배로 탐험해요', '사진과 추억을 기록해요', '항해일지를 완성해요'];
+  target.innerHTML = `<section class="community-panel onboarding" aria-labelledby="intro-title"><div><p class="eyebrow">처음 오셨나요?</p><h2 id="intro-title">${BRAND.name}는 하루 코스를 항해처럼 기록하는 곳이에요</h2></div>
+    <ol class="intro-steps">${steps.map((text, index) => `<li><span>${index + 1}</span>${text}</li>`).join('')}</ol>
+    <p class="inline-note">공개 코스와 항해일지는 로그인 없이 볼 수 있어요. 위치 권한은 방문을 기록할 때 원하는 경우에만 요청해요.</p>
+    <div class="editor-actions"><a class="button primary" href="/discover">코스 둘러보기</a><button class="button secondary" type="button" data-intro-close="intro">닫기</button></div></section>`;
+}
+async function loadNotices() {
+  const target = $('home-notice');
+  try {
+    const { items } = await request('/notices');
+    if (!target?.isConnected || !items.length) return;
+    const [notice] = items;
+    target.innerHTML = `<details class="notice-banner"><summary><span class="badge">공지</span> ${escape(notice.title)}</summary><p>${escape(notice.body).replace(/\n/g, '<br>')}</p></details>`;
+  } catch { /* Notices are optional. */ }
 }
 async function discoverCommunity() {
   const epoch=authEpoch;
@@ -223,9 +264,11 @@ function renderHomeVoyage() {
 function renderHomeSections() {
   const items = matching();
   const popular = [...items].sort(popularity);
-  const featured = popular.find(item => item.slug === catalog.featuredSlug) || popular.find(item => item.themes.includes('date')) || popular[0];
+  const picks = items.filter(item => item.featured).sort((left, right) => (right.featurePriority || 0) - (left.featurePriority || 0));
+  const pick = picks.find(item => item.themes.includes('date')) || picks[0];
+  const featured = pick || popular.find(item => item.slug === catalog.featuredSlug) || popular.find(item => item.themes.includes('date')) || popular[0];
   for (const button of $('home-categories').querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.dataset.category === state.category));
-  $('home-sections').innerHTML = items.length ? `${feature(featured)}
+  $('home-sections').innerHTML = items.length ? `${feature(featured, Boolean(pick))}
   <section class="content-section">${sectionTitle('지금 인기 있는 항로', '좋아요, 저장, 완주가 많은 코스를 둘러보세요.', browseLink())}${grid(popular.slice(0, 4))}</section>
   <section class="content-section">${sectionTitle('새로운 하루, 새로운 항로', '최근에 등록된 코스를 만나보세요.', browseLink())}${grid([...items].sort(latest).slice(0, 4), true)}</section>
   <section class="content-section">${sectionTitle('테마별 추천 코스', '오늘의 기분과 함께하는 사람에 맞춰 골라보세요.')}<div class="theme-grid">${catalog.categories.map(item => {
@@ -237,17 +280,53 @@ function regionOptions(type, selected = '') {
   return catalog.regions.filter(item => !type || item.type === type)
     .map(item => `<option value="${item.id}" ${item.id === selected ? 'selected' : ''}>${escape(item.name)}</option>`).join('');
 }
+const spotCategories = [['', '전체'], ['exhibition', '전시회·공연'], ['food', '음식점'], ['cafe', '카페'], ['unique', '이색데이트'], ['shop', '소품샵'], ['walk', '산책 명소']];
+const spotNames = Object.fromEntries(spotCategories);
+const sourceNames = { tourapi: '한국관광공사 TourAPI', manual: `${BRAND.name} 직접 확인`, kopis: 'KOPIS', seoul_open_data: '서울 열린데이터광장', official_site: '공식 홈페이지' };
+const kakaoLink = spot => Number.isFinite(Number(spot.latitude)) && spot.latitude !== null
+  ? `https://map.kakao.com/link/map/${encodeURIComponent(spot.name)},${spot.latitude},${spot.longitude}`
+  : `https://map.kakao.com/link/search/${encodeURIComponent(spot.name + ' ' + spot.address)}`;
+let spotItems = [];
+function spotCard(spot) {
+  const media = spot.image ? `<figure class="spot-media"><img src="${escape(spot.image)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"><figcaption>${escape(spot.imageCredit)}</figcaption></figure>`
+    : `<div class="spot-media spot-placeholder" aria-hidden="true">${icon('pin')}</div>`;
+  return `<article class="spot-card">${media}<div><small>${escape(spotNames[spot.category] || '')}</small><h3>${escape(spot.name)}</h3>
+    ${spot.summary ? `<p>${escape(spot.summary)}</p>` : ''}<p class="spot-address">${escape(spot.address)}</p>
+    <p class="spot-source">${escape(sourceNames[spot.source] || spot.source)} · ${escape(spot.verifiedOn)} 확인${spot.endsOn ? ` · ${escape(spot.endsOn)}까지` : ''}${spot.sourceUrl ? ` · <a href="${escape(spot.sourceUrl)}" target="_blank" rel="noopener noreferrer">출처</a>` : ''}</p>
+    <div class="editor-actions"><button class="button secondary" type="button" data-spot-save="${spot.id}" aria-pressed="${spot.saved}">${spot.saved ? '저장됨' : '저장'}</button>
+    <button class="button secondary" type="button" data-spot-add="${spot.id}">코스에 추가</button>
+    <a class="button secondary" href="${kakaoLink(spot)}" target="_blank" rel="noopener noreferrer">카카오맵</a></div></div></article>`;
+}
 function loadRecommendations() {
   recommendationsRequest?.abort();
   const controller = new AbortController();
   recommendationsRequest = controller;
   const selection = region(state.recommendation);
   const district = region(selection.parent);
+  const category = state.spotCategory || '';
   $('region-heading').textContent = `${selection.name}에서 발견하기`;
+  for (const button of document.querySelectorAll('[data-spot-category]')) {
+    const active = button.dataset.spotCategory === category;
+    button.className = 'button ' + (active ? 'primary' : 'secondary');
+    button.setAttribute('aria-pressed', String(active));
+  }
   const places = catalog.courses.filter(item => item.region === selection.id).flatMap(item => item.stops.map(stop => ({ item, stop }))).slice(0, 4);
   const content = $('recommendation-content');
-  content.innerHTML = `<div class="recommendation-grid">${places.length ? places.map(({ item, stop }) => `<a href="${courseHref(item)}">${photo(stop.image)}<span><small>${escape(stop.kind)}${item.source === 'mock' ? ' · 샘플 장소' : ''}</small><strong>${escape(stop.name)}</strong></span></a>`).join('') : '<p class="inline-note">이 지역에 등록된 코스 장소가 아직 없습니다.</p>'}</div>
-  <div class="local-events"><h3>${escape(district.name)} 공개 행사</h3><div id="local-event-results" aria-live="polite"><p>행사를 불러오는 중입니다.</p></div><a class="text-link" href="/explore?region=seoul&amp;districtCode=${district.id}">공연·전시 검색</a></div>`;
+  const showEvents = !category || category === 'exhibition';
+  content.innerHTML = `<div id="spot-results" class="spot-grid" aria-live="polite"><p class="inline-note">추천 장소를 불러오는 중입니다.</p></div>
+  ${showEvents ? `<div class="local-events"><h3>${escape(district.name)} 공개 행사</h3><div id="local-event-results" aria-live="polite"><p>행사를 불러오는 중입니다.</p></div><a class="text-link" href="/explore?region=seoul&amp;districtCode=${district.id}">공연·전시 검색</a></div>` : ''}`;
+  const spotOutput = $('spot-results');
+  const query = new URLSearchParams({ region: selection.id });
+  if (category) query.set('category', category);
+  request('/spots?' + query, { signal: controller.signal })
+    .then(({ items }) => {
+      spotItems = items;
+      spotOutput.innerHTML = items.length ? items.map(spotCard).join('')
+        : places.length && !category ? `<div class="recommendation-grid">${places.map(({ item, stop }) => `<a href="${courseHref(item)}">${photo(stop.image)}<span><small>${escape(stop.kind)}${item.source === 'mock' ? ' · 샘플 장소' : ''}</small><strong>${escape(stop.name)}</strong></span></a>`).join('')}</div>`
+        : '<p class="inline-note">이 지역과 분류에 확인된 추천 장소가 아직 없어요.</p>';
+    })
+    .catch(() => { if (!controller.signal.aborted) spotOutput.innerHTML = '<p class="inline-note">추천 장소를 불러오지 못했어요.</p>'; });
+  if (!showEvents) return;
   const output = $('local-event-results');
   fetch(`/api/events?region=seoul&districtCode=${district.id}&upcoming=1&pageSize=3`, { signal: controller.signal })
     .then(response => { if (!response.ok) throw new Error(); return response.json(); })
@@ -320,19 +399,20 @@ function detail(item, target = main, isPreview = false, hydrate) {
   <${isPreview ? 'h2' : 'h1'}>${escape(item.title)}</${isPreview ? 'h2' : 'h1'}><p>${escape(item.description)}</p>
   ${item.audience ? `<p>추천 대상 · ${escape(item.audience)}</p>` : ''}${item.cost != null ? `<p>예상 비용 · ${won(item.cost)}</p>` : ''}
   ${item.tags?.length ? `<div class="tag-row">${item.tags.map(tag => badge('#' + tag)).join('')}</div>` : ''}
-  <div class="creator"><img src="${asset('default-boat.svg')}" alt="" width="44" height="44"><div><small>코스 제작자</small><strong>${escape(item.author)}</strong></div></div>
+  <div class="creator"><img src="${asset('default-boat.svg')}" alt="" width="44" height="44"><div><small>코스 제작자</small><strong>${escape(displayBrandName(item.author))}</strong></div></div>
   ${isPreview ? '' : `<div class="detail-reactions">${reactionButton('like', item)}${reactionButton('bookmark', item)}
   ${stat('heart', '좋아요 수', `<b data-like-count="${escape(item.slug)}">${item.likes}</b>`)}${stat('bookmark', '저장 수', `<b data-bookmark-count="${escape(item.slug)}">${item.bookmarks || 0}</b>`)}</div>
   <div class="detail-reactions share-actions"><button type="button" class="button secondary" data-copy>URL 복사</button><button type="button" class="button secondary" data-share ${navigator.share ? '' : 'hidden'}>공유</button></div>`}</div></section>
   <div class="detail-layout"><section aria-labelledby="itinerary-title"><div class="section-heading"><div><h2 id="itinerary-title">방문 장소</h2><p>첫 목적지부터 순서대로 둘러보세요.</p></div></div>
   ${item.source === 'mock' ? '<p class="sample-note">샘플 코스입니다. 사진은 생성 이미지이며 장소와 방문 시간은 예시입니다.</p>' : ''}
+  ${item.official ? `<p class="sample-note official-note">${BRAND.name} 공식 추천 코스예요. 운영자가 공개 자료를 확인해 구성했으며 실제 방문 후기가 아닙니다. 정보 확인일 ${escape(item.contentCheckedOn || '미기재')} · 출처 ${escape(item.contentSources || '미기재')}. 표시되지 않은 운영 시간, 비용, 예약 여부는 미확인입니다.</p>` : ''}
   <div class="route-start"><img src="${asset('departure.svg')}" alt="" width="38" height="38"><span>출발</span></div>
   <ol class="place-list">${item.stops.map((stop, index) => {
-    const locationLink = mapLink(stop.latitude, stop.longitude);
+    const locationLink = directionsLink(stop);
     const reference = hrefFor(stop.link);
     return `<li><span class="stop-number" aria-hidden="true">${index + 1}</span><article class="place-card"><div class="place-media">${filePhoto(stop.image)}</div>
     <div class="place-copy"><div class="tag-row">${badge(stop.kind)}${stop.reservation ? badge('예약 필요') : ''}</div><h3>${escape(stop.name)}</h3>
-    <p class="place-address">${icon('pin')} ${escape(stop.address || '주소 미등록')}${locationLink ? ` · <a href="${locationLink}" target="_blank" rel="noopener noreferrer">지도</a>` : ''}</p>
+    <p class="place-address">${icon('pin')} ${escape(stop.address || '주소 미등록')}${locationLink ? ` · <a href="${locationLink}" target="_blank" rel="noopener noreferrer">카카오맵 길찾기</a>` : ''}</p>
     <p class="place-time">${icon('clock')} ${escape(stop.visitTime || '방문 시간 미정')} · ${stop.stayMinutes ? minutes(stop.stayMinutes) + ' 체류' : '체류 시간 미정'}</p>
     <p>${escape(stop.note)}</p>${stop.cost != null ? `<p>예상 비용 · ${won(stop.cost)}</p>` : ''}${reference ? `<a class="text-link" href="${reference}" target="_blank" rel="noopener noreferrer">참고 링크</a>` : ''}</div></article></li>`;
   }).join('')}</ol></section>
@@ -350,20 +430,43 @@ function detail(item, target = main, isPreview = false, hydrate) {
   });
 }
 const logTabs = { boat: '나의 배', voyages: '진행 중인 항해', schedule: '예정된 항해', completed: '완료한 항해',
-  journals: '나의 항해일지', created: '내가 만든 코스', saved: '저장한 코스', drafts: '임시 저장 코스' };
+  journals: '나의 항해일지', created: '제작 코스', saved: '저장한 코스', savedJournals: '저장한 항해일지', drafts: '작성 중인 초안' };
+const logGroups = [['활동', ['voyages', 'schedule', 'completed']], ['기록', ['journals', 'created', 'saved', 'savedJournals', 'drafts']], ['나의 배', ['boat']]];
+let member, memberError, savedJournals;
 const voyageTabs = ['boat','voyages','completed','journals'];
 const statusLabels = { draft: '임시 저장', published: '공개', private: '비공개', archived: '보관' };
+function memberCard() {
+  const profile = member || {};
+  const stats = profile.stats || {};
+  const boat = profile.boat || voyageAccount?.boat;
+  const name = displayBrandName(profile.nickname);
+  const count = (value, fallback) => value ?? fallback ?? '–';
+  const items = [['항해 완료', count(stats.fullVoyages, voyageAccount?.full)], ['제작 코스', count(stats.courses, myLog?.courses.filter(item => item.status !== 'archived').length)],
+    ['팔로워', count(stats.followers)], ['팔로잉', count(stats.following)]];
+  return `<section class="member-card" aria-label="내 프로필"><div class="member-head"><span class="member-avatar" data-member-avatar aria-hidden="true">${escape(name.slice(0, 1))}</span>
+    <div><h1>${escape(name)}</h1><p>${escape(profile.introduction || '소개 글을 작성해 나를 알려보세요.')}</p></div></div>
+    ${boat ? `<div class="member-boat">${boatImage(boat.design, boat.equipment)}<span>${escape(boat.name)}</span></div>` : ''}
+    <dl class="member-stats">${items.map(([label, value]) => `<div><dt>${label}</dt><dd>${escape(value)}</dd></div>`).join('')}</dl>
+    <div class="member-actions"><a class="button secondary" href="/profile-settings">프로필 편집</a><a class="button secondary" href="/settings">계정 설정</a></div></section>`;
+}
 function saved() {
   if (!state.userId) return accountGate('마이로그', '로그인하면 내가 만든 코스와 저장한 코스, 예정된 항해를 볼 수 있어요.');
   if (!(logTab in logTabs) || !Object.hasOwn(logTabs, logTab)) logTab = 'created';
   const items = catalog.courses.filter(item => isMarked('bookmark', item.slug));
   const own = myLog?.courses.filter(item => logTab === 'drafts' ? item.status === 'draft' || (item.status !== 'archived' && item.liveRevision != null && item.draftRevision > item.liveRevision) : item.status !== 'draft');
-  let content = '<p role="status">마이로그를 불러오는 중입니다.</p>';
+  const retry = text => `<div class="state-panel error-state"><p>${text}</p><button class="button secondary" type="button" data-retry-log>다시 시도</button></div>`;
+  let content = `<div class="skeleton-list" aria-hidden="true">${'<div class="skeleton"></div>'.repeat(3)}</div><p class="sr-only" role="status">마이로그를 불러오는 중입니다.</p>`;
   if (logTab === 'saved') {
-    content = reactionsError ? '<p>저장한 코스를 불러오지 못했습니다.</p><button class="button secondary" type="button" data-retry-log>다시 시도</button>'
+    content = reactionsError ? retry('저장한 코스를 불러오지 못했습니다.')
       : items.length ? grid(items) : empty('저장한 코스가 없어요', '다시 보고 싶은 코스를 저장해 보세요.', '<a class="button primary" href="/discover">코스 탐험</a>');
+  } else if (logTab === 'savedJournals') {
+    if (savedJournals === undefined) void loadSavedJournals();
+    else if (savedJournals === null) content = retry('저장한 항해일지를 불러오지 못했습니다.');
+    else content = savedJournals.length ? `<ul class="log-list">${savedJournals.map(item => `<li><div>${badge(region(item.region)?.name || '서울')}<h2><a href="/journals/${item.id}">${escape(item.title)}</a></h2>
+      <p>${escape(displayBrandName(item.author?.nickname))} · ${item.visited}곳 방문</p></div><a class="button secondary" href="/journals/${item.id}">항해일지 보기</a></li>`).join('')}</ul>`
+      : empty('저장한 항해일지가 없어요', '커뮤니티에서 마음에 드는 항해일지를 저장해 보세요.', '<a class="button primary" href="/community">항해일지 둘러보기</a>');
   } else if (voyageTabs.includes(logTab)) {
-    if (voyageAccountError) content = '<p>항해 기록을 불러오지 못했습니다.</p><button class="button secondary" type="button" data-retry-log>다시 시도</button>';
+    if (voyageAccountError) content = retry('항해 기록을 불러오지 못했습니다.');
     else if (voyageAccount) {
       const list = voyageAccount.voyages;
       if (logTab === 'boat') content = boatPanel(voyageAccount);
@@ -371,12 +474,12 @@ function saved() {
       if (logTab === 'completed') content = voyageList(list.filter(item => ['completed','abandoned'].includes(item.status)));
       if (logTab === 'journals') content = voyageList(list.filter(item => item.status === 'completed'), true);
     }
-  } else if (logError) content = '<p>마이로그를 불러오지 못했습니다.</p><button class="button secondary" type="button" data-retry-log>다시 시도</button>';
+  } else if (logError) content = retry('마이로그를 불러오지 못했습니다.');
   else if (myLog && logTab === 'schedule') {
     const upcoming = myLog.schedule.filter(item => item.date >= localDate());
     content = upcoming.length ? `<ul class="log-list">${upcoming.map(item => `<li><div><a class="text-link" href="/courses/${encodeURIComponent(item.slug)}?schedule=${encodeURIComponent(item.date)}">${escape(item.title)}</a>
       <p><time>${escape(item.date)}</time> · ${minutes(item.duration)}</p></div><a class="button secondary" href="/calendar?date=${encodeURIComponent(item.date)}">달력에서 보기</a></li>`).join('')}</ul>`
-      : empty('예정된 항해가 없어요', '코스 상세에서 방문 날짜를 선택해 일정을 추가할 수 있어요.');
+      : empty('예정된 항해가 없어요', '코스 상세에서 방문 날짜를 선택해 일정을 추가할 수 있어요.', '<a class="button primary" href="/discover">코스 둘러보기</a>');
   } else if (own) {
     content = own.length ? `<ul class="log-list">${own.map(item => `<li><div>${badge(statusLabels[item.status])}
       <h2>${item.status === 'published' ? `<a href="${courseHref(item)}">${escape(item.title)}</a>` : escape(item.title)}</h2></div>
@@ -384,19 +487,59 @@ function saved() {
       <button class="button secondary" type="button" data-start-course="${item.id}">항해 시작</button>
       ${item.status === 'published' ? `<button class="button secondary" type="button" data-log-status="private" data-id="${item.id}">비공개로 전환</button>` : ''}
       ${item.status === 'private' ? `<button class="button secondary" type="button" data-log-status="published" data-id="${item.id}">다시 공개</button>` : ''}
-      <button class="button secondary" type="button" data-log-status="archived" data-id="${item.id}">보관</button>`}</div></li>`).join('')}</ul>`
-      : empty(logTab === 'drafts' ? '작성 중인 코스가 없어요' : '만든 코스가 없어요', '하루의 방문 장소를 골라 새 코스를 만들어 보세요.');
+      <button class="button quiet" type="button" data-log-status="archived" data-id="${item.id}">보관</button>`}</div></li>`).join('')}</ul>`
+      : empty(logTab === 'drafts' ? '작성 중인 초안이 없어요' : '만든 코스가 없어요', '하루의 방문 장소를 골라 새 코스를 만들어 보세요.', '<a class="button primary" href="/create-course?new=1">새 코스 만들기</a>');
   }
   const active = activeVoyage();
-  main.innerHTML = `<section class="frame simple-page my-log"><header class="editor-heading"><div><p class="eyebrow"><img src="${asset('default-boat.svg')}" alt=""> DAYLOG</p><h1>마이로그</h1></div>
-    <a class="button primary" href="/create-course?new=1">새 코스 만들기</a></header>
-    ${active && logTab !== 'voyages' ? `<div class="home-voyage"><img src="${asset('personal-boat.svg')}" alt=""><div><strong>${escape(active.title)}</strong><p>${active.visited}/${active.total}곳 방문</p></div><a class="button primary" href="/voyages/${active.id}">이어서 항해하기</a></div>` : ''}
-    <nav class="my-log-tools" aria-label="탐험가 메뉴"><a href="/shipyard">나의 조선소</a><a href="/collection">탐험 도감·업적</a><a href="/community?mode=saved">저장한 항해일지</a><a href="/profile-settings">프로필 설정</a></nav>
-    <nav class="editor-steps log-tabs voyage-log-tabs" aria-label="마이로그 메뉴">${Object.entries(logTabs).map(([id, label]) => `<button type="button" data-log-tab="${id}" ${logTab === id ? 'aria-current="page"' : ''}>${label}</button>`).join('')}</nav>${content}</section>`;
+  const quick = [['/shipyard', '나의 배', 'anchor'], ['/collection', '탐험 도감', 'compass'], ['/collection?tab=achievements', '업적', 'flag'], ['/calendar', '나의 일정', 'calendar']];
+  const focusTab = main.querySelector('[data-log-tab]:focus')?.dataset.logTab;
+  // Late data (member, voyages) re-renders this page; keep what the member was typing in the boat form.
+  const typing = [...main.querySelectorAll('#boat-form [name]')].map(field => [field.name, field.value]);
+  main.innerHTML = `<section class="frame my-log-layout my-log">
+    <aside class="my-log-side">${memberCard()}
+      <nav class="quick-links" aria-label="빠른 이동">${quick.map(([href, label, symbol]) => `<a href="${href}">${icon(symbol)}<span>${label}</span></a>`).join('')}</nav>
+      <nav class="log-side-tabs" aria-label="마이로그 메뉴">${logGroups.map(([group, ids]) => `<div class="log-group"><p>${group}</p>${ids.map(id =>
+        `<button type="button" data-log-tab="${id}" ${logTab === id ? 'aria-current="page"' : ''}>${logTabs[id]}</button>`).join('')}</div>`).join('')}</nav>
+    </aside>
+    <div class="my-log-main">
+      ${active && logTab !== 'voyages' ? `<div class="home-voyage"><img src="${asset('personal-boat.svg')}" alt=""><div><p class="eyebrow">${active.status === 'paused' ? '일시 중단한 항해' : '진행 중인 항해'}</p><strong>${escape(active.title)}</strong><p>${active.visited}/${active.total}곳 방문</p></div><a class="button primary" href="/voyages/${active.id}">이어서 항해하기</a></div>` : ''}
+      <header class="log-content-head"><h2>${logTabs[logTab]}</h2>${['created', 'drafts'].includes(logTab) ? '<a class="button primary" href="/create-course?new=1">새 코스 만들기</a>' : ''}</header>
+      ${content}</div></section>`;
+  if (focusTab) main.querySelector(`[data-log-tab="${focusTab}"]`)?.focus();
+  for (const [name, value] of typing) {
+    const field = main.querySelector(`#boat-form [name="${name}"]`);
+    if (field) field.value = value;
+  }
+  // On mobile the tabs scroll sideways; keep the current one visible without moving the page.
+  const tabs = main.querySelector('.log-side-tabs'), current = tabs?.querySelector('[aria-current]');
+  if (tabs && current && tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = current.offsetLeft - (tabs.clientWidth - current.offsetWidth) / 2;
+  void paintMemberAvatar(main.querySelector('[data-member-avatar]'));
+}
+async function loadSavedJournals() {
+  const epoch = authEpoch;
+  savedJournals = undefined;
+  try {
+    const result = await request('/community/feed?mode=saved');
+    if (epoch !== authEpoch) return;
+    savedJournals = result.items;
+  } catch { if (epoch === authEpoch) savedJournals = null; }
+  if (page === 'saved' && logTab === 'savedJournals') saved();
+}
+// Profile photos are private files served after a permission check, so they are fetched with the token.
+const avatarCache = new Map();
+async function paintMemberAvatar(target) {
+  if (!target || !member?.avatar || !member.profileId) return;
+  const key = member.profileId + '/' + member.avatar;
+  try {
+    if (!avatarCache.has(key)) avatarCache.set(key, fetch('/api/daylog/community/avatars/' + key + '.webp', { headers: { Authorization: 'Bearer ' + window.daylogAuth.token() } })
+      .then(response => response.ok ? response.blob() : null).then(blob => blob && URL.createObjectURL(blob)));
+    const url = await avatarCache.get(key);
+    if (url && target.isConnected) target.innerHTML = `<img src="${url}" alt="">`;
+  } catch { /* The initial stays visible. */ }
 }
 function accountGate(title, description) {
   main.innerHTML = `<section class="frame simple-page"><h1>${title}</h1>${authReady()
-    ? empty('로그인이 필요해요', description, '<button class="button primary" type="button" data-login>로그인</button>')
+    ? empty('로그인이 필요해요', description, `<div class="editor-actions center"><a class="button primary" data-login href="${loginHref()}">로그인</a><a class="button secondary" href="/signup">회원가입</a></div>`)
     : '<p role="status">계정을 확인하는 중입니다.</p>'}</section>`;
 }
 async function create() {
@@ -405,6 +548,9 @@ async function create() {
   if (!state.userId) return accountGate('코스 만들기', '로그인하면 초안을 저장하고 완성한 코스를 공유할 수 있어요.');
   const epoch = authEpoch;
   const isCurrent = () => epoch === authEpoch;
+  // The editor is only needed on /create-course, so it loads on demand.
+  const { mountEditor } = await import('./editor.js');
+  if (!isCurrent()) return;
   const disposal = await mountEditor({ root: main, userId: state.userId, options: catalog, escape, minutes,
     preview: (target, item, hydrate) => detail(item, target, true, hydrate), toast, isCurrent });
   if (isCurrent()) editorCleanup = disposal;
@@ -476,7 +622,7 @@ function communityContext() {
 function openCommunity() {
   communityCleanup?.();
   communityCleanup=undefined;
-  if (protectedCommunity.includes(page)&&!state.userId) return accountGate('DAYLOG','로그인하면 나의 탐험 기록과 설정을 관리할 수 있어요.');
+  if (protectedCommunity.includes(page)&&!state.userId) return accountGate(BRAND.name,'로그인하면 나의 탐험 기록과 설정을 관리할 수 있어요.');
   communityCleanup=mountCommunity(main,communityContext());
 }
 function openReport(target) {
@@ -586,7 +732,7 @@ async function share(native) {
   if (!selected) return;
   const url = new URL(courseHref(selected), location.origin).href;
   try {
-    if (native && navigator.share) await navigator.share({ title: selected.title + ' | DAYLOG', text: selected.description, url });
+    if (native && navigator.share) await navigator.share({ title: brandTitle(selected.title), text: selected.description, url });
     else {
       if (!navigator.clipboard) throw new Error();
       await navigator.clipboard.writeText(url);
@@ -621,7 +767,7 @@ document.addEventListener('click', event => {
   if (data.open) $(data.open)?.showModal();
   if ('dismiss' in data || data.close === 'authModal') button.closest('dialog')?.close();
   if (data.reaction) void toggleReaction(button);
-  if ('login' in data) showLogin();
+  if ('login' in data && button.tagName === 'BUTTON') showLogin();
   if ('copy' in data || 'share' in data) void share('share' in data);
   if (data.logTab) {
     logTab = data.logTab;
@@ -649,6 +795,24 @@ document.addEventListener('click', event => {
   }
   if ('retryEvents' in data) loadRecommendations();
   if ('retryCatalog' in data) load();
+  if ('spotCategory' in data) { state.spotCategory = data.spotCategory; loadRecommendations(); }
+  if (data.introClose) { storageSet(data.introClose === 'boat' ? introKey + ':boat' : introKey, '1'); renderIntro(); }
+  if (data.spotAdd) {
+    const spot = spotItems.find(item => item.id === data.spotAdd);
+    if (!spot) return;
+    try { sessionStorage.setItem('daylog:pending-stop', JSON.stringify({ name: spot.name, kind: spotNames[spot.category], address: spot.address, latitude: spot.latitude, longitude: spot.longitude })); }
+    catch { return toast('브라우저 저장소를 사용할 수 없어 장소를 옮기지 못했어요.'); }
+    location.assign('/create-course?new=1');
+  }
+  if (data.spotSave) {
+    if (!state.userId) return showLogin();
+    const spot = spotItems.find(item => item.id === data.spotSave);
+    if (!spot) return;
+    button.disabled = true;
+    request('/spots/' + spot.id + '/save', { method: 'PUT', body: { active: !spot.saved } })
+      .then(() => { spot.saved = !spot.saved; button.textContent = spot.saved ? '저장됨' : '저장'; button.setAttribute('aria-pressed', String(spot.saved)); toast(spot.saved ? '장소를 저장했어요.' : '저장을 취소했어요.'); })
+      .catch(error => toast(error.message)).finally(() => { button.disabled = false; });
+  }
 });
 document.addEventListener('error', event => {
   const img = event.target;
@@ -664,7 +828,7 @@ async function loadAccount() {
     if (epoch !== authEpoch) return;
     voyageAccount = value;
     voyageAccountError = false;
-    if (page === 'home') renderHomeVoyage();
+    if (page === 'home') { renderHomeVoyage(); renderIntro(); }
     if (catalog && page === 'saved') saved();
   }, () => {
     if (epoch !== authEpoch) return;
@@ -672,7 +836,12 @@ async function loadAccount() {
     if (catalog && page === 'saved') saved();
   }) : null;
   const requests = [request('/reactions')];
-  if (page === 'saved') requests.push(request('/mine'), request('/schedule'));
+  if (page === 'saved') {
+    requests.push(request('/mine'), request('/schedule'));
+    // Phase 6 member state; older databases without it fall back to counts derived on the page.
+    request('/member').then(value => { if (epoch === authEpoch) { member = value; memberError = false; if (catalog) saved(); } },
+      () => { if (epoch === authEpoch) memberError = true; });
+  }
   const [marked, owned, schedule] = await Promise.allSettled(requests);
   if (epoch !== authEpoch) return;
   reactionsError = marked.status !== 'fulfilled';
@@ -696,6 +865,8 @@ window.addEventListener('duck-auth-changed', event => {
   reactions = { like: [], bookmark: [] };
   reactionsError = Boolean(state.userId);
   myLog = undefined;
+  member = undefined;
+  savedJournals = undefined;
   logError = false;
   voyageAccount = undefined;
   voyageAccountError = false;
@@ -706,7 +877,7 @@ window.addEventListener('duck-auth-changed', event => {
   if (['home','discover','detail','journal'].includes(page) && catalog && main.getAttribute('aria-busy')!=='true')
     void load({keepContent:page==='detail'&&!state.userId});
   if ($('existing-voyage').open) $('existing-voyage').close();
-  if (page === 'home') renderHomeVoyage();
+  if (page === 'home') { renderHomeVoyage(); renderIntro(); }
   if (catalog && page === 'voyage' && main.getAttribute('aria-busy') !== 'true') void openVoyage();
   if ($('schedule').open) $('schedule').close();
   if (catalog && page === 'create' && main.getAttribute('aria-busy') !== 'true') void create();
@@ -764,6 +935,7 @@ async function load({ keepContent = false } = {}) {
   } finally { main.removeAttribute('aria-busy'); }
 }
 if (page === 'not-found') notFound();
+else if (page === 'document' || ['login','signup','forgot','reset','verify-email','confirmed','auth-error','welcome','settings','design-review'].includes(page)) { /* Server-rendered pages; member screens are run by auth-pages.js. */ }
 else if (page === 'journey-not-found' || page === 'community-missing') main.innerHTML = `<section class="frame simple-page">${empty('항해 기록을 찾을 수 없어요', '항해일지가 비공개 상태이거나 주소가 바뀌었어요.', '<a class="button secondary" href="/discover">탐험</a>')}</section>`;
 else if (page === 'unavailable') main.innerHTML = `<section class="frame simple-page">${empty('코스에 연결하지 못했어요', '잠시 후 다시 시도해주세요.', '<a class="button primary" href="">새로고침</a>')}</section>`;
 else load();

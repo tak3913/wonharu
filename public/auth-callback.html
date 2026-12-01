@@ -5,16 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="manifest" href="/manifest.webmanifest">
   <meta name="referrer" content="no-referrer">
-  <title>로그인 확인 · DAYLOG</title>
-  <link rel="stylesheet" href="/css/style.css">
-  <link rel="stylesheet" href="/css/admin.css">
+  <title>로그인 확인 · SAIL로</title>
+  <link rel="stylesheet" href="/css/daylog-tokens.css">
+  <link rel="stylesheet" href="/css/daylog-member.css">
 </head>
 <body>
-  <main class="admin-shell"><section class="admin-login admin-panel">
+  <main class="callback-shell"><section class="state-panel auth-state">
+    <img src="/assets/brand/logo.svg" alt="SAIL로" width="155" height="54">
+    <div class="callback-spinner" aria-hidden="true"></div>
     <h1>로그인 확인</h1>
     <p id="callbackMessage" role="status" aria-live="polite">로그인을 완료하는 중입니다.</p>
-    <a id="authReturn" class="outline-button" href="/" hidden>원래 화면으로 돌아가기</a>
+    <a id="authReturn" class="button primary" href="/" hidden>원래 화면으로 돌아가기</a>
   </section></main>
   <script src="/js/auth-callback.bundle.js" defer></script>
 </body>

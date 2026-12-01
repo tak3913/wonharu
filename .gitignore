@@ -6,3 +6,6 @@ node_modules/
 .vercel/
 .env.*
 !.env.example
+
+# Production backups (personal data) never go to Git
+backups/

@@ -1,7 +1,14 @@
 const osm = '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap 기여자</a>';
-export function mapLink(latitude, longitude) {
+// Outbound links open the place in Kakao Map (no API key or quota needed). Coordinates are DAYLOG's own data.
+const label = name => encodeURIComponent(String(name || '목적지').replace(/,/g, ' ').slice(0, 60));
+export function mapLink(latitude, longitude, name = '목적지') {
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return '';
-  return `https://www.openstreetmap.org/?mlat=${latitude}&amp;mlon=${longitude}#map=17/${latitude}/${longitude}`;
+  return `https://map.kakao.com/link/map/${label(name)},${latitude},${longitude}`;
+}
+export function directionsLink(stop) {
+  if (Number.isFinite(stop?.latitude) && Number.isFinite(stop?.longitude)) return `https://map.kakao.com/link/to/${label(stop.name)},${stop.latitude},${stop.longitude}`;
+  const query = [stop?.name, stop?.address].filter(Boolean).join(' ');
+  return query ? `https://map.kakao.com/link/search/${encodeURIComponent(query.slice(0, 120))}` : '';
 }
 const isLocated = stop => Number.isFinite(stop.latitude) && Number.isFinite(stop.longitude);
 

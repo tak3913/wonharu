@@ -104,7 +104,7 @@ await withDaylogBrowser(2, async ({ checks, origin, query, ids, users, fixtures,
   assert.ok(!openCourse.includes(ids[0]));
   await logout();
   await click('.detail-reactions [data-reaction=like]');
-  await waitFor('#authModal[open]');
+  await wait(() => evaluate("location.pathname === '/login'"), 'login page');
   await login(1);
   await navigate('/discover', '#course-keyword');
   await input('#course-keyword', '서울숲');

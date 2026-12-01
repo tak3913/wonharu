@@ -5,6 +5,9 @@ async function init() {
   try { returnPath = consumeReturnPath(sessionStorage, location.origin); }
   catch { /* The callback can still complete when sessionStorage is unavailable. */ }
   const back = document.getElementById('authReturn');
+  // A cancelled or refused provider login goes to the DAYLOG error screen with a retry button.
+  const params = new URLSearchParams(location.search);
+  if (params.has('error') || params.has('error_description')) { location.replace('/auth/error?reason=oauth'); return; }
   back.href = returnPath;
   try {
     const response = await fetch('/api/auth/config', { cache: 'no-store' });

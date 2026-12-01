@@ -18,7 +18,13 @@
     "verify:deployment": "node scripts/verify-deployment.js",
     "verify:seo": "node scripts/verify-seo.js",
     "probe:sources": "node scripts/probe-sources.js",
-    "ingest:tour": "node scripts/ingest-tour.js"
+    "ingest:tour": "node scripts/ingest-tour.js",
+    "test:ci": "node scripts/test-ci.js",
+    "verify:daylog": "node scripts/verify-daylog-phase2.js && node scripts/verify-daylog-phase3.js && node scripts/verify-daylog-phase4.js && node scripts/verify-daylog-phase5.js && node scripts/verify-daylog-phase6.js",
+    "verify:live": "node scripts/verify-daylog-live.js",
+    "review": "node scripts/daylog-review-server.js",
+    "capture:screens": "node scripts/capture-daylog-screens.js",
+    "backup:verify": "node scripts/restore-daylog-backup.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.3",

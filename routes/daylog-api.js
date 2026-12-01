@@ -1,7 +1,7 @@
 import express, { Router } from 'express';
 import { requireUser, supabaseFor, serviceClient, daylogResult as db } from '../lib/supabase.js';
 import { categories, demoCourses, regions } from '../lib/daylog-catalog.js';
-import { searchPlaces, lookupRoute } from '../lib/daylog-places.js';
+import { searchPlaces, lookupRoute, geocodeAddress } from '../lib/daylog-places.js';
 import { validWebp } from '../lib/daylog-image.js';
 import { limits, uuidPattern } from '../public/js/daylog/config.js';
 
@@ -15,12 +15,14 @@ const tileTemplate = () => {
     return sample.protocol === 'https:' && !sample.username && !sample.password ? value : null;
   } catch { return null; }
 };
+// Kakao JavaScript key is public by design; restrict it to the site domain in Kakao Developers.
+export const kakaoMapKey = () => /^[0-9a-f]{32}$/i.test(process.env.DAYLOG_KAKAO_JS_KEY || '') ? process.env.DAYLOG_KAKAO_JS_KEY : null;
 const mock = () => process.env.DAYLOG_DEMO === '1' && process.env.NODE_ENV !== 'production';
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const messages = {
-  400: '입력값을 확인해주세요.', 401: '로그인이 필요합니다.', 404: '코스 또는 사진을 찾을 수 없습니다.',
+  400: '입력값을 확인해주세요.', 401: '로그인이 필요합니다.', 403: '이용이 제한된 계정입니다. 문의하기에서 확인해주세요.', 404: '코스 또는 사진을 찾을 수 없습니다.',
   409: '다른 곳에서 코스가 변경되었습니다. 서버 초안을 불러온 뒤 다시 저장해주세요.',
-  413: '파일 또는 입력 데이터가 너무 큽니다.', 503: '코스 서비스에 연결하지 못했습니다. 잠시 후 다시 시도해주세요.',
+  413: '파일 또는 입력 데이터가 너무 큽니다.', 429: '요청이 많습니다. 잠시 뒤 다시 시도해주세요.', 503: '코스 서비스에 연결하지 못했습니다. 잠시 후 다시 시도해주세요.',
 };
 function fail(res, status) { return res.status(status).json({ error: messages[status] }); }
 const requestClient = req => supabaseFor(req.get('authorization')?.match(/^Bearer (.+)$/i)?.[1]);
@@ -66,14 +68,14 @@ daylogApi.get('/courses', api(async (req, res) => {
     courses.push(...batch.map(item => present(item)));
     if (batch.length < 100) break;
   }
-  res.json({ source: 'database', regions, categories, courses });
+  res.json({ source: 'database', regions, categories, courses, kakaoMapKey: kakaoMapKey() });
 }));
 daylogApi.get('/courses/:slug', api(async (req, res) => {
   const course = await publicCourse(req.params.slug, true, requestClient(req));
   if (!course) return fail(res, 404);
   res.json(course);
 }));
-daylogApi.get('/options', (_req, res) => res.json({ regions, categories, tiles: tileTemplate() }));
+daylogApi.get('/options', (_req, res) => res.json({ regions, categories, tiles: tileTemplate(), kakaoMapKey: kakaoMapKey() }));
 daylogApi.get('/mine', requireUser, api(async (req, res) => res.json(await db(req.supabase.rpc('daylog_owner_courses')))));
 daylogApi.get('/mine/:id', requireUser, api(async (req, res) => {
   if (!uuidPattern.test(req.params.id)) return fail(res, 404);
@@ -130,7 +132,17 @@ daylogApi.delete('/schedule/:id/:date', requireUser, api(async (req, res) => {
 daylogApi.get('/places', requireUser, api(async (req, res) => {
   const q = String(req.query.q || '').trim();
   if (!q || q.length > 80) return fail(res, 400);
-  res.json(await searchPlaces(q));
+  const catalog = async query => {
+    try { return await db(req.supabase.rpc('daylog_place_search', { p_query: query })); }
+    catch { return []; }
+  };
+  res.json(await searchPlaces(q, { catalog: mock() ? undefined : catalog }));
+}));
+daylogApi.get('/places/geocode', requireUser, api(async (req, res) => {
+  const address = String(req.query.address || '').trim();
+  if (!address || address.length > 200) return fail(res, 400);
+  try { res.json(await geocodeAddress(address)); }
+  catch { fail(res, 503); }
 }));
 daylogApi.post('/route', requireUser, json, api(async (req, res) => {
   if (!Array.isArray(req.body?.stops)) return fail(res, 400);

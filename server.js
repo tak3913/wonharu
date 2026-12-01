@@ -11,6 +11,8 @@ import { seoRouter } from './routes/seo.js';
 import { renderStatusPage, siteUrl } from './lib/seo.js';
 
 const app = express();
+// Demo courses are disabled in production by the router; flag the misconfiguration loudly as well.
+if (process.env.NODE_ENV === 'production' && process.env.DAYLOG_DEMO === '1') console.error('[daylog] DAYLOG_DEMO=1 is ignored in production. Remove it from the deployment environment.');
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 app.disable('x-powered-by');
 app.use((_req, res, next) => { res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY' }); next(); });
@@ -28,7 +30,10 @@ app.get('/api/auth/config', (_req, res) => {
     }
   } catch { /* publishable keys are not JWTs */ }
   // Supabase anon/publishable key is public. Service-role and external API keys stay on the server.
-  res.json({ url, anonKey: key, naverProvider: process.env.NAVER_AUTH_PROVIDER || 'custom:naver' });
+  // Only providers that are enabled in Supabase Auth are listed. Default: Google (enabled in production as of 2026-12-01).
+  const allowed = ['google', 'kakao', 'naver'];
+  const providers = (process.env.DAYLOG_AUTH_PROVIDERS ?? 'google').split(',').map(item => item.trim()).filter(item => allowed.includes(item));
+  res.json({ url, anonKey: key, naverProvider: process.env.NAVER_AUTH_PROVIDER || 'custom:naver', providers });
 });
 app.use('/api/shows', showsRouter);
 app.use('/api/exhibitions', exhibitionsRouter);

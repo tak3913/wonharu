@@ -1,0 +1,29 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run test:ci
+      - name: Browser flows (isolated PostgreSQL, test Auth/Storage responses)
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          DAYLOG_SCREENSHOTS: /tmp/daylog-screenshots
+        run: |
+          node scripts/verify-daylog-phase2.js
+          node scripts/verify-daylog-phase3.js
+          node scripts/verify-daylog-phase4.js
+          node scripts/verify-daylog-phase5.js
+          node scripts/verify-daylog-phase6.js

@@ -12,6 +12,8 @@ export async function request(path, { method = 'GET', body, access = window.dayl
   }
   if (response.status === 204) return;
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw Object.assign(new Error(result.error || '요청을 처리하지 못했습니다.'), { status: response.status });
+  // A signed-in request rejected as unauthenticated means the session expired.
+  if (response.status === 401 && access) window.dispatchEvent(new Event('daylog-session-expired'));
+  if (!response.ok) throw Object.assign(new Error(result.error || '요청을 처리하지 못했습니다.'), { status: response.status, reauth: result.reauth === true });
   return result;
 }

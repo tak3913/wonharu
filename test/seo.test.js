@@ -58,24 +58,25 @@ async function withServer(service, run) {
 const ldBlocks = html => [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(match => JSON.parse(match[1]));
 const meta = (html, attr, name) => html.match(new RegExp(`<meta ${attr}="${name}" content="([^"]*)"`))?.[1];
 
-test('DAYLOG 홈페이지는 메타데이터·canonical·OG·Twitter·favicon·JSON-LD를 초기 HTML로 제공한다', async () => {
+test('SAIL로 홈페이지는 메타데이터·canonical·OG·Twitter·favicon·JSON-LD를 초기 HTML로 제공한다', async () => {
   await withServer(fakeService([]), async origin => {
     const response = await fetch(origin);
     assert.equal(response.status, 200);
     const html = await response.text();
     assert.match(html, /<html lang="ko">/);
-    assert.match(html, /<title>DAYLOG — 누군가의 항로, 나만의 모험\.<\/title>/);
-    assert.match(meta(html, 'name', 'description'), /서울의 골목/);
+    assert.match(html, /<title>SAIL로 — 누군가의 항로, 나만의 모험\.<\/title>/);
+    assert.equal(meta(html, 'name', 'description'), '다른 사람의 경험을 따라, 새로운 여행을 떠나보세요.');
+    assert.equal(meta(html, 'property', 'og:site_name'), 'SAIL로');
     assert.match(html, new RegExp(`<link rel="canonical" href="${SITE}/">`));
     assert.equal(meta(html, 'property', 'og:url'), `${SITE}/`);
-    assert.equal(meta(html, 'property', 'og:image'), `${SITE}/assets/daylog/og-image.jpg`);
+    assert.equal(meta(html, 'property', 'og:image'), `${SITE}/assets/brand/share.jpg`);
     assert.equal(meta(html, 'name', 'twitter:card'), 'summary_large_image');
     assert.match(meta(html, 'name', 'robots'), /^index, follow/);
     assert.equal((html.match(/<h1[\s>]/g) || []).length, 1);
     assert.match(html, /<a href="\/events">/);
-    assert.equal(ldBlocks(html)[0].name, 'DAYLOG');
+    assert.equal(ldBlocks(html)[0].name, 'SAIL로');
   });
-  for (const file of ['favicon.ico', 'favicon.svg', 'apple-touch-icon.png', 'assets/daylog/og-image.jpg', 'assets/seoul-hero-800.webp', 'assets/seoul-hero-1600.webp']) {
+  for (const file of ['favicon.ico', 'favicon.svg', 'apple-touch-icon.png', 'assets/brand/share.jpg', 'assets/seoul-hero-800.webp', 'assets/seoul-hero-1600.webp']) {
     assert.ok((await stat(new URL(`../public/${file}`, import.meta.url))).size > 0, file);
   }
   for (const page of ['admin.html', 'auth-callback.html']) {

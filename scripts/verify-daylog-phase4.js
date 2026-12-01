@@ -44,7 +44,10 @@ await withDaylogBrowser(4,async({checks,origin,fixtures})=>{
   await login(1);
   const pb=await publicProfile('물결 탐험가','하루의 작은 발견을 사진으로 남겨요.');
   await attachPhoto('#avatar-file','forest');
-  await waitText('[data-status]',/사진을 저장/);
+  await waitText('[data-status]',/미리보기/);
+  await waitFor('[data-avatar-preview] img');
+  await click('#explorer-form button[type=submit]');
+  await waitText('[data-status]',/프로필을 저장/);
   await navigate(coursePath,'[data-start-course]');
   await click('[data-start-course]');
   await waitFor('.voyage-layout');

@@ -1,3 +1,4 @@
+import { displayBrandName } from '../brand.js';
 import { request } from './api.js';
 import { boatImage } from './voyage-map.js';
 import { compress, uploadWebp } from './image.js';
@@ -18,7 +19,8 @@ const regionName = (options,id) => options.regions.find(item=>item.id===id)?.nam
 const disabled = value => value ? 'disabled' : '';
 const option = (value,name,current,extra='') => `<option value="${safe(value)}" ${value===current?'selected':''} ${extra}>${safe(name)}</option>`;
 const author = (person={}) => {
-  const { id,nickname='DAYLOG 탐험가',avatar }=person;
+  const { id, avatar } = person;
+  const nickname = displayBrandName(person.nickname);
   const face=avatar && id ? `<img class="community-avatar" src="${profilePhoto(id,avatar)}" alt="" loading="lazy">`
     : '<span class="community-avatar avatar-placeholder" aria-hidden="true">✧</span>';
   return id ? `<a class="community-author" href="${explorerUrl(id)}">${face}<strong>${safe(nickname)}</strong></a>`
@@ -227,75 +229,96 @@ function collectionView(root,ctx,events,account) {
 }
 
 async function settingsView(root,ctx,events,account) {
-  const {panel,message}=begin(root,headline('프로필 설정'));
+  const {panel,message}=begin(root,headline('프로필 편집','다른 탐험가에게 보이는 나의 모습과 공개 범위를 정해요.'));
   let profile=account.profile;
-  let blocks=await request('/community/blocks',{signal:events.signal});
-  let avatarObject;
-  events.signal.addEventListener('abort',()=>{ if(avatarObject) URL.revokeObjectURL(avatarObject); },{once:true});
+  // Boat visibility lives in the member state (Phase 6); older servers simply hide the option.
+  let showBoat=await request('/member',{signal:events.signal}).then(data=>data.showBoat).catch(()=>null);
+  if(!ctx.isCurrent())return;
+  let pending=null, removeAvatar=false, preview, saved;
+  const revoke=()=>{ for(const url of [preview,saved]) if(url) URL.revokeObjectURL(url); };
+  events.signal.addEventListener('abort',revoke,{once:true});
+  const initial=()=>safe((profile.nickname||'탐').slice(0,1));
   const render=()=>{
-    panel.innerHTML=`<div class="community-two"><section class="community-panel"><h2>탐험가 프로필</h2>
-      <form class="editor-fields" id="explorer-form">
-        ${profile.avatar?`<img class="community-avatar avatar-large" data-avatar src="${fallback}" alt="프로필 사진">`:''}
-        <label>프로필 사진<input id="avatar-file" type="file" accept="${imageTypes.join(',')}"></label>
-        <label>닉네임<input name="nickname" value="${safe(profile.nickname)}" maxlength="35" required></label>
-        <label>소개<textarea name="introduction" maxlength="500" rows="4">${safe(profile.introduction)}</textarea></label>
-        <label><input type="checkbox" name="visible" ${profile.visible?'checked':''}> 프로필 공개</label>
-        <label><input type="checkbox" name="showCollection" ${profile.showCollection?'checked':''}> 공개 프로필에 도감 표시</label>
-        <div class="editor-actions"><button class="button primary" type="submit">프로필 저장</button>
-        ${profile.visible?`<a class="button secondary" href="${explorerUrl(profile.id)}">공개 프로필 보기</a>`:''}</div></form></section>
-      <section class="community-panel"><h2>차단한 탐험가</h2>${blocks.length?`<ul class="log-list">${blocks.map(item=>
-        `<li><span>${safe(item.nickname)}</span>${button('차단 해제',`data-unblock="${item.id}"`)}</li>`).join('')}</ul>`:'<p>차단한 탐험가가 없어요.</p>'}</section></div>`;
-    if(profile.avatar) {
-      const img=panel.querySelector('[data-avatar]');
-      fetch(profilePhoto(profile.id,profile.avatar),{headers:{Authorization:'Bearer '+window.daylogAuth.token()},signal:events.signal})
-        .then(response=>response.ok?response.blob():null).then(blob=>{
-          if(!blob||!ctx.isCurrent()||!img.isConnected) return;
-          if(avatarObject) URL.revokeObjectURL(avatarObject);
-          avatarObject=URL.createObjectURL(blob);
-          img.src=avatarObject;
-        }).catch(()=>{});
-    }
+    panel.innerHTML=`<section class="community-panel"><form class="profile-edit" id="explorer-form" novalidate>
+      <div class="avatar-editor"><div class="avatar-preview" data-avatar-preview>${initial()}</div>
+        <input id="avatar-file" type="file" accept="${imageTypes.join(',')}" aria-label="프로필 사진 선택">
+        <div class="avatar-actions"><label class="button secondary small" for="avatar-file">${profile.avatar||pending?'사진 변경':'사진 추가'}</label>
+        ${(profile.avatar&&!removeAvatar)||pending?'<button class="button quiet small" type="button" data-avatar-remove>사진 삭제</button>':''}</div>
+        <p class="field-hint" data-avatar-note>${pending?'저장하면 새 사진이 적용돼요.':removeAvatar?'저장하면 사진이 삭제돼요.':'JPG·PNG·WebP, 자동으로 압축돼요.'}</p></div>
+      <div class="editor-fields">
+        <div class="field"><label for="profile-nickname">닉네임</label><input id="profile-nickname" name="nickname" value="${safe(profile.nickname)}" minlength="2" maxlength="20" required aria-describedby="profile-nickname-hint">
+          <p class="field-hint" id="profile-nickname-hint">2~20자, 다른 탐험가와 겹치지 않아야 해요.</p></div>
+        <div class="field"><label for="profile-intro">소개</label><textarea id="profile-intro" name="introduction" maxlength="500" rows="4" placeholder="좋아하는 하루를 소개해 주세요.">${safe(profile.introduction)}</textarea></div>
+        <fieldset class="visibility-list"><legend>공개 범위</legend>
+          <label class="switch"><input type="checkbox" name="visible" ${profile.visible?'checked':''}><span>프로필 공개<small>끄면 다른 탐험가가 내 프로필과 항해일지를 볼 수 없어요.</small></span></label>
+          ${showBoat===null?'':`<label class="switch"><input type="checkbox" name="showBoat" ${showBoat?'checked':''}><span>나의 배 공개<small>공개 프로필에 내 배를 보여줘요.</small></span></label>`}
+          <label class="switch"><input type="checkbox" name="showCollection" ${profile.showCollection?'checked':''}><span>탐험 도감 공개<small>공개 프로필에 도감과 업적을 보여줘요.</small></span></label></fieldset>
+        <div class="editor-actions"><button class="button primary" type="submit">저장</button><button class="button secondary" type="button" data-profile-cancel>취소</button>
+        ${profile.visible?`<a class="button quiet" href="${explorerUrl(profile.id)}">공개 프로필 보기</a>`:''}</div>
+        <p class="field-hint">차단 관리와 계정 삭제는 <a class="text-link" href="/settings#service">계정 설정</a>에서 할 수 있어요.</p></div></form></section>`;
+    paint();
+  };
+  const paint=()=>{
+    const box=panel.querySelector('[data-avatar-preview]');
+    const show=url=>{ if(box.isConnected) box.innerHTML=`<img src="${url}" alt="프로필 사진 미리보기">`; };
+    if(pending) return show(preview);
+    if(removeAvatar||!profile.avatar) return;
+    if(saved) return show(saved);
+    fetch(profilePhoto(profile.id,profile.avatar),{headers:{Authorization:'Bearer '+window.daylogAuth.token()},signal:events.signal})
+      .then(response=>response.ok?response.blob():null).then(blob=>{ if(blob&&ctx.isCurrent()){ saved=URL.createObjectURL(blob); show(saved); } }).catch(()=>{});
   };
   const draft=()=>{
     const form=panel.querySelector('#explorer-form'), fields=new FormData(form);
-    return {nickname:fields.get('nickname'),introduction:fields.get('introduction'),visible:fields.has('visible'),showCollection:fields.has('showCollection')};
+    return {nickname:String(fields.get('nickname')).trim(),introduction:fields.get('introduction'),visible:fields.has('visible'),showCollection:fields.has('showCollection'),showBoat:fields.has('showBoat')};
   };
+  panel.addEventListener('change',async event=>{
+    if(event.target.id!=='avatar-file'||!event.target.files[0])return;
+    const file=event.target.files[0];
+    if(!imageTypes.includes(file.type)){message('JPG, PNG, WebP 사진만 올릴 수 있어요.');return;}
+    const keep=draft();
+    try {
+      pending=await compress(file);
+      if(preview) URL.revokeObjectURL(preview);
+      preview=URL.createObjectURL(pending);
+      removeAvatar=false;
+      profile={...profile,nickname:keep.nickname,introduction:keep.introduction,visible:keep.visible,showCollection:keep.showCollection};
+      if(showBoat!==null) showBoat=keep.showBoat;
+      render(); message('미리보기예요. 저장하면 적용돼요.');
+    } catch(error){ message(error.message); }
+  },{signal:events.signal});
+  panel.addEventListener('click',event=>{
+    if(event.target.closest('[data-avatar-remove]')){
+      const keep=draft();
+      profile={...profile,nickname:keep.nickname,introduction:keep.introduction,visible:keep.visible,showCollection:keep.showCollection};
+      if(showBoat!==null) showBoat=keep.showBoat;
+      if(pending){ pending=null; } else removeAvatar=true;
+      render();
+    }
+    if(event.target.closest('[data-profile-cancel]')){
+      pending=null; removeAvatar=false; profile=account.profile;
+      location.assign('/my-log');
+    }
+  },{signal:events.signal});
   panel.addEventListener('submit',async event=>{
+    if(event.target.id!=='explorer-form')return;
     event.preventDefault();
+    const values=draft(), nickname=panel.querySelector('#profile-nickname');
+    if(values.nickname.length<2||values.nickname.length>20){message('닉네임은 2~20자로 입력해주세요.');nickname.focus();return;}
     const control=event.submitter;
     control.disabled=true;
     try {
-      const data=await request('/community/profile',{method:'PUT',body:draft(),signal:events.signal});
+      let data=await request('/community/profile',{method:'PUT',body:{nickname:values.nickname,introduction:values.introduction,visible:values.visible,showCollection:values.showCollection},signal:events.signal});
+      if(showBoat!==null && values.showBoat!==showBoat){ await request('/member/boat-visibility',{method:'PUT',body:{show:values.showBoat},signal:events.signal}); showBoat=values.showBoat; }
+      if(pending){
+        data=await uploadWebp('/api/daylog/community/avatar?file='+crypto.randomUUID(),pending,window.daylogAuth.token(),value=>message('프로필 사진 업로드 '+value+'%'));
+        pending=null;
+        if(saved){ URL.revokeObjectURL(saved); saved=undefined; }
+      } else if(removeAvatar){ await request('/member/avatar',{method:'DELETE',signal:events.signal}); data={profile:{...data.profile,avatar:null}}; removeAvatar=false; }
       if(!ctx.isCurrent())return;
-      profile=data.profile;
+      profile={...data.profile,nickname:values.nickname,introduction:values.introduction,visible:values.visible,showCollection:values.showCollection};
+      account={...account,profile};
       render(); message('프로필을 저장했습니다.');
-    } catch(error){ if(!events.signal.aborted)message(error.message); }
-    finally { control.disabled=false; }
-  },{signal:events.signal});
-  panel.addEventListener('change',async event=>{
-    if(event.target.id!=='avatar-file'||!event.target.files[0])return;
-    const control=event.target;
-    control.disabled=true;
-    try {
-      const preferences=draft();
-      const blob=await compress(control.files[0]);
-      if(!ctx.isCurrent())return;
-      const data=await uploadWebp('/api/daylog/community/avatar?file='+crypto.randomUUID(),blob,window.daylogAuth.token(),value=>message('프로필 사진 업로드 '+value+'%'));
-      if(!ctx.isCurrent())return;
-      profile={...data.profile,...preferences};
-      render(); message('프로필 사진을 저장했습니다.');
-    } catch(error){ if(!events.signal.aborted)message(error.message); }
-    finally { control.disabled=false; }
-  },{signal:events.signal});
-  panel.addEventListener('click',async event=>{
-    const control=event.target.closest('[data-unblock]');
-    if(!control)return;
-    control.disabled=true;
-    try {
-      await request('/community/explorers/'+control.dataset.unblock+'/block',{method:'PUT',body:{active:false},signal:events.signal});
-      blocks=blocks.filter(item=>item.id!==control.dataset.unblock);
-      if(ctx.isCurrent()) {render();message('차단을 해제했습니다.');}
-    } catch(error) { if(!events.signal.aborted)message(error.message); }
+    } catch(error){ if(!events.signal.aborted){ message(error.message); if(error.status===409) nickname.focus(); } }
     finally { control.disabled=false; }
   },{signal:events.signal});
   render();
@@ -304,12 +327,12 @@ async function profileView(root,ctx,events) {
   const id=root.dataset.slug;
   const profile=await request('/community/explorers/'+id,{signal:events.signal});
   if (!ctx.isCurrent())return;
-  const {panel,message}=begin(root,headline(profile.nickname));
+  const {panel,message}=begin(root,headline(displayBrandName(profile.nickname)));
   let relationshipType='followers', relationNext=null;
   panel.innerHTML=`<section class="profile-header community-panel"><div>${author(profile)}
     ${profile.introduction?`<p class="journal-note">${safe(profile.introduction)}</p>`:''}
     <p class="community-subhead"><span data-followers>${profile.followers}명 팔로워</span> · 팔로잉 ${profile.following}명 · 공개 완주 ${profile.full}회</p>
-    <div class="editor-actions">${profile.own?'<a class="button secondary" href="/profile-settings">프로필 설정</a>':`
+    <div class="editor-actions">${profile.own?'<a class="button secondary" href="/profile-settings">프로필 편집</a>':`
     ${button(profile.followed?'팔로우 취소':'팔로우',`data-follow aria-pressed="${profile.followed}"`,!profile.followed)}
     ${button('차단','data-block')}${reportButton('profile',id)}`}</div></div>
     <div class="profile-boat">${profile.boat?.name?boatImage(profile.boat.design,profile.boat.equipment):''}<span>${safe(profile.boat?.name)}</span></div></section>
@@ -356,7 +379,7 @@ async function profileView(root,ctx,events) {
         panel.querySelector('[data-followers]').textContent=profile.followers+'명 팔로워';
       } else if(window.confirm('이 탐험가를 차단할까요? 서로의 팔로우 관계가 해제됩니다.')){
         await request('/community/explorers/'+id+'/block',{method:'PUT',body:{active:true},signal:events.signal});
-        location.assign('/profile-settings');
+        location.assign('/settings#service');
       }
     } catch(error){ if(!events.signal.aborted)message(error.message); }
     finally { control.disabled=false; }
@@ -374,7 +397,7 @@ async function notificationView(root,ctx,events) {
   function render(){
     panel.innerHTML=`<section class="community-panel"><div class="community-between"><h2>읽지 않은 알림 <span data-unread>${unread}</span>개</h2>
       ${button('전체 읽음','data-read-all')}</div>${items.length?`<ul class="notice-list">${items.map(item=>`<li class="${item.read?'':'notice-new'} ${['achievement','item','stamp'].includes(item.type)?'reward-notice':''}">
-      <div><strong>${safe(noticeNames[item.type])}</strong><p>${safe(item.actor||item.subject||day(item.when))}</p></div>
+      <div><strong>${safe(noticeNames[item.type])}</strong><p>${safe(item.actor ? displayBrandName(item.actor) : item.subject || day(item.when))}</p></div>
       ${item.href?`<a class="button secondary" href="${safe(item.href)}" data-notice-link="${item.id}">보기</a>`:''}
       ${item.read?'':button('읽음',`data-read-notice="${item.id}"`)}</li>`).join('')}</ul>`:noContent('표시할 알림이 없어요.')}
       ${next!==null?button('알림 더 보기','data-more-notices'):''}</section>
@@ -461,6 +484,7 @@ export function mountCommunity(root,ctx) {
     if(view==='explorer')return profileView(root,ctx,events);
     if(view==='inbox')return notificationView(root,ctx,events);
     if(view==='reports')return reportsView(root,ctx,events);
+    if(view==='operations')return (await import('./operations.js')).operationsView(root,ctx,events,{begin,headline,safe,day,button,option,noContent});
     const account=await request('/community/account',{signal:events.signal});
     if(!ctx.isCurrent())return;
     if(view==='collection')return collectionView(root,ctx,events,account);

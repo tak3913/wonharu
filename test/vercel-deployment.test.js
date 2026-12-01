@@ -23,7 +23,7 @@ test('배포 확인 스크립트로 정적 화면·인증 설정·API 라우팅�
     await once(server, 'listening');
     const origin = `http://127.0.0.1:${server.address().port}`;
     const results = await verifyDeployment(origin, '2026-11');
-    assert.equal(results.length, 21);
+    assert.equal(results.length, 22);
     assert.deepEqual(results.filter(row => !row.passed), []);
     for (const key of ['sb_secret_test', Buffer.from('{}').toString('base64url') + '.' + Buffer.from('{"role":"service_role"}').toString('base64url') + '.test']) {
       process.env.SUPABASE_ANON_KEY = key;

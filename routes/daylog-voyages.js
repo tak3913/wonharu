@@ -12,6 +12,7 @@ const validId = value => typeof value === 'string' && uuidPattern.test(value);
 const validPosition = value => Number.isInteger(value) && value >= 1 && value <= limits.stops;
 const messages = {
   400: '입력값, 목적지 상태 또는 사진 한도를 확인해주세요.',
+  403: '이용이 제한된 계정입니다. 문의하기에서 확인해주세요.',
   404: '항해 기록을 찾을 수 없습니다.',
   409: '항해 기록이 이미 변경되었습니다. 최신 기록을 확인하고 다시 시도해주세요.',
   413: '파일 또는 입력 데이터가 너무 큽니다.',
@@ -24,7 +25,11 @@ const handle = handler => async (req, res) => {
   catch (error) { fail(res, messages[error.status] ? error.status : 503); }
 };
 const rpc = (req, name, args) => db(req.supabase.rpc(name, args));
-const ownerDetail = (req, id) => rpc(req, 'daylog_voyage_detail', { p_id: id });
+const ownerDetail = async (req, id) => {
+  const voyage = await rpc(req, 'daylog_voyage_detail', { p_id: id });
+  if (voyage && voyage.gpsEnabled === undefined) voyage.gpsEnabled = process.env.DAYLOG_VOYAGE_GPS === '1';
+  return voyage;
+};
 const validWrite = ({ revision, write }) => Number.isInteger(revision) && revision >= 0 && validId(write);
 
 export async function publicJournal(id, reader = supabaseFor()) {
@@ -63,10 +68,11 @@ voyageApi.put('/voyages/:id/stops/:position', requireUser, json, handle(async (r
   if (!validId(req.params.id) || !validPosition(position) || !validWrite(body)
     || !['pending','visited','skipped'].includes(body.status) || typeof body.note !== 'string' || typeof body.locate !== 'boolean') return fail(res, 400);
   // Location travels once with a visit. The database computes the result and discards the input.
-  const measured = key => Number.isFinite(body.location?.[key]) && body.locate && body.status === 'visited' ? body.location[key] : null;
+  const locate = body.locate && body.status === 'visited' && (await ownerDetail(req, req.params.id))?.gpsEnabled === true;
+  const measured = key => locate && Number.isFinite(body.location?.[key]) ? body.location[key] : null;
   res.json(await rpc(req, 'daylog_visit_save', {
     p_id: req.params.id, p_position: position, p_revision: body.revision, p_write: body.write,
-    p_status: body.status, p_note: body.note, p_locate: body.locate, p_lat: measured('latitude'),
+    p_status: body.status, p_note: body.note, p_locate: locate, p_lat: measured('latitude'),
     p_lon: measured('longitude'), p_accuracy: measured('accuracy'),
   }));
 }));

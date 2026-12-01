@@ -1,3 +1,4 @@
+import { BRAND } from '../brand.js';
 import { voyagePhotoUrl } from './config.js';
 import { boatSvg } from './boat-art.js';
 
@@ -45,7 +46,7 @@ async function generate(journal,kind,files,publicImage,region) {
   for (const file of files.slice(0,3)) photos.push(await imageFrom(await load(voyagePhotoUrl(journal.id,file,publicImage),access)));
   const [boat,logo,stamp]=await Promise.all([
     imageFrom(new Blob([boatSvg(journal.boat.design,journal.boat.equipment)],{type:'image/svg+xml'})),
-    load(asset('logo-horizontal.svg')).then(imageFrom),load(asset('stamp.svg')).then(imageFrom),
+    load(BRAND.logo).then(imageFrom),load(asset('stamp.svg')).then(imageFrom),
   ]);
   const canvas=document.createElement('canvas');
   canvas.width=900;
@@ -56,7 +57,7 @@ async function generate(journal,kind,files,publicImage,region) {
   ctx.fillRect(0,0,900,1080);
   ctx.fillStyle='#F8FAFC';
   ctx.fillRect(34,34,832,1012);
-  ctx.drawImage(logo,59,55,198,53);
+  ctx.drawImage(logo,59,55,198,69);
   ctx.fillStyle='#153C59';
   ctx.font='750 46px system-ui, sans-serif';
   lines(ctx,journal.title,60,152,765);
@@ -120,7 +121,7 @@ export function addJournalPicture(root,journal,region,publicImage) {
       if (!section.isConnected) return;
       if (output) URL.revokeObjectURL(output);
       output=URL.createObjectURL(blob);
-      section.querySelector('[data-export-preview]').innerHTML=`<img src="${output}" alt="생성한 항해일지 이미지"><a class="button secondary" href="${output}" download="DAYLOG-voyage.png">PNG 저장</a>`;
+      section.querySelector('[data-export-preview]').innerHTML=`<img src="${output}" alt="생성한 항해일지 이미지"><a class="button secondary" href="${output}" download="${BRAND.name}-voyage.png">PNG 저장</a>`;
       status.textContent='이미지를 만들었습니다.';
     } catch (error) { status.textContent=error.message+' 다시 시도할 수 있어요.'; }
     finally { control.disabled=false; }

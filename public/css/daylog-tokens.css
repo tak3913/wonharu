@@ -1,4 +1,5 @@
 :root {
+  /* Brand colours */
   --deep: #153c59;
   --ocean-active: color-mix(in srgb, var(--ocean) 94%, var(--deep));
   --ocean: #367fa8;
@@ -13,5 +14,27 @@
   --like: #dc7c75;
   --white: #fff;
   --pale: #eff7fb;
+  /* Semantic colours (Phase 6) */
+  --danger: #b2413c;
+  --danger-bg: #fdf0ef;
+  --success: #1f7a55;
+  --success-bg: #e9f6ef;
+  --info-bg: var(--mist);
+  --focus: var(--ocean);
+  /* Shape, depth and spacing */
+  --radius-s: 8px;
+  --radius-m: 12px;
+  --radius-l: 18px;
+  --radius-xl: 24px;
   --shadow: 0 6px 24px #153c5910;
+  --shadow-lift: 0 14px 40px #153c591c;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --control-h: 48px;
+  --header-h: 74px;
 }

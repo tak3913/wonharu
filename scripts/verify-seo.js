@@ -23,7 +23,7 @@ export async function verifySeo(origin, { fetcher = fetch, maxDetails = 20 } = {
     expect(response.status === 200, `HTTP ${response.status}`);
     const html = await response.text();
     expect(/<html lang="ko">/.test(html), 'lang="ko" 없음');
-    expect(/<title>DAYLOG —/.test(html), 'title 불일치');
+    expect(/<title>SAIL로 —/.test(html), 'title 불일치');
     expect(META(html, 'name', 'description'), 'description 없음');
     expect(CANONICAL(html)?.startsWith('https://'), 'canonical 없음');
     expect(META(html, 'property', 'og:image'), 'og:image 없음');
@@ -33,7 +33,7 @@ export async function verifySeo(origin, { fetcher = fetch, maxDetails = 20 } = {
     return CANONICAL(html);
   });
   await check('OG 이미지·favicon HTTP 200', async () => {
-    for (const path of ['/assets/daylog/og-image.jpg', '/favicon.ico', '/favicon.svg']) expect((await get(path)).status === 200, `${path} 실패`);
+    for (const path of ['/assets/brand/share.jpg', '/favicon.ico', '/favicon.svg']) expect((await get(path)).status === 200, `${path} 실패`);
   });
   await check('공연·전시 찾기 /explore HTTP 200·canonical', async () => {
     const response = await get('/explore');

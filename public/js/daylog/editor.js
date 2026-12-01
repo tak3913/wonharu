@@ -1,3 +1,4 @@
+import { BRAND, displayBrandName } from '../brand.js';
 import { request } from './api.js';
 import { imageTypes, imageUrl, limits, uuidPattern } from './config.js';
 import { compress, uploadWebp } from './image.js';
@@ -28,7 +29,7 @@ export async function mountEditor({ root, userId, options, escape, minutes, prev
   const cache = read(localKey);
   const endpoint = '/mine/' + id;
   let data = blank();
-  let author = 'DAYLOG 여행자';
+  let author = BRAND.traveler;
   let revision = 0, liveRevision = null, version = 0, savedVersion = 0, current = 0;
   let pending, timer, conflict = false, savingPublication = false, readyForDeletion = [], failedUpload, inflightUpload = false;
   let dragIndex, placeResults = [], placeStatus = '', placeQuery = '', searchMode = 'places', mapOpen = !matchMedia('(max-width: 767px)').matches;
@@ -182,6 +183,7 @@ export async function mountEditor({ root, userId, options, escape, minutes, prev
       <div class="editor-fields"><div class="fields-pair">${stopField(stop,index,'name','장소명 *','maxlength="160"')}${stopField(stop,index,'kind','카테고리 *','maxlength="60"')}</div>
       ${stopField(stop,index,'address','주소 또는 좌표 *','maxlength="250"')}
       <div class="fields-pair">${stopField(stop,index,'latitude','위도','type="number" min="-90" max="90" step="any"')}${stopField(stop,index,'longitude','경도','type="number" min="-180" max="180" step="any"')}</div>
+      <button class="button secondary geocode-button" type="button" data-geocode="${index}">주소로 좌표 확인</button>
       <div class="fields-pair">${stopField(stop,index,'visitTime','방문 시간','type="time"')}${stopField(stop,index,'stayMinutes','예상 체류 (분)','type="number" min="1" max="720"')}</div>
       <label>추천 설명<textarea data-stop="${index}:note" maxlength="1200" rows="2">${escape(stop.note)}</textarea></label>
       <div class="fields-pair">${stopField(stop,index,'cost','예상 비용 (원)','type="number" min="0" max="100000000"')}${stopField(stop,index,'link','참고 링크','type="url" maxlength="500"')}</div>
@@ -190,7 +192,7 @@ export async function mountEditor({ root, userId, options, escape, minutes, prev
   }
   function resultsHtml() {
     return `<p role="status">${escape(placeStatus)}</p>${placeResults.length ? '<ul class="place-search-results">' + placeResults.map((place, index) => {
-      const link = mapLink(place.latitude, place.longitude);
+      const link = mapLink(place.latitude, place.longitude, place.name);
       return `<li><div><strong>${escape(place.name)}</strong><p>${escape([place.kind, place.address].filter(Boolean).join(' · '))}</p>
         ${link ? `<small>${place.latitude}, ${place.longitude} · <a href="${link}" target="_blank" rel="noopener noreferrer">지도에서 보기</a></small>` : ''}</div>
         <button class="button secondary" type="button" data-add-place="${index}">추가</button></li>`;
@@ -232,14 +234,14 @@ export async function mountEditor({ root, userId, options, escape, minutes, prev
     const body = root.querySelector('#editor-preview');
     if (!body) return;
     const path = value => value ? (urls.get(value) || imageUrl(value)) : '';
-    preview(body, { ...data, title: data.title || '제목 없는 코스', author, image: path(data.cover), images: data.images.map(path),
+    preview(body, { ...data, title: data.title || '제목 없는 코스', author: displayBrandName(author), image: path(data.cover), images: data.images.map(path),
       route, distanceMeters: route?.distanceMeters, duration: stay() + (route?.travelMinutes || 0),
       stops: data.stops.map(stop => ({ ...stop, image: path(stop.images[0]), images: stop.images.map(path) })),
     }, hydrate);
   }
   function render() {
     if (!alive()) return;
-    root.innerHTML = `<section class="frame editor"><header class="editor-heading"><div><p class="eyebrow"><img src="/assets/daylog/compass.svg" alt=""> DAYLOG 코스 만들기</p><h1>${steps[current]}</h1></div><p id="draft-status" role="status">${escape(note)}</p></header>
+    root.innerHTML = `<section class="frame editor"><header class="editor-heading"><div><p class="eyebrow"><img src="/assets/daylog/compass.svg" alt=""> ${BRAND.name} 코스 만들기</p><h1>${steps[current]}</h1></div><p id="draft-status" role="status">${escape(note)}</p></header>
       <nav class="editor-steps" aria-label="제작 단계">${steps.map((step, index) => `<button type="button" data-step="${index}" ${current === index ? 'aria-current="step"' : ''}><span>${index + 1}</span>${step}</button>`).join('')}</nav>
       ${conflict ? '<div class="editor-notice"><button type="button" class="button secondary" data-resolve="server">서버 초안 사용</button><button type="button" class="button secondary" data-resolve="local">이 브라우저 초안으로 덮어쓰기</button></div>' : ''}
       <div class="editor-layout ${current === 2 ? 'preview-layout' : ''}">${current === 0 ? basic() : current === 1 ? itinerary() : '<div id="editor-preview"></div>'}</div>
@@ -392,6 +394,23 @@ export async function mountEditor({ root, userId, options, escape, minutes, prev
     }
     if ('save' in action) try { await save(); } catch (error) { toast(error.message); }
     if ('manual' in action && !inflightUpload) addStop();
+    if (action.geocode !== undefined) {
+      const stop = data.stops[Number(action.geocode)];
+      if (!stop?.address?.trim()) return toast('주소를 먼저 입력해주세요.');
+      const control = event.target.closest('button');
+      control.disabled = true;
+      try {
+        // Government geocoder (VWorld); its results may be stored with the course.
+        const { result, source } = await call('/places/geocode?address=' + encodeURIComponent(stop.address.trim()));
+        if (!alive()) return;
+        if (source === 'none') return toast('주소 확인 서비스가 아직 설정되지 않았어요. 좌표는 비워두거나 직접 입력할 수 있어요.');
+        if (!result) return toast('주소를 찾지 못했어요. 도로명주소로 다시 입력해주세요.');
+        Object.assign(stop, { address: result.address, latitude: result.latitude, longitude: result.longitude });
+        markStopChange();
+        toast('주소와 좌표를 확인했어요.');
+      } catch (error) { toast(error.message); }
+      finally { if (control.isConnected) control.disabled = false; }
+    }
     if ('addPlace' in action && !inflightUpload) {
       const selected = placeResults[Number(action.addPlace)];
       if (selected) addStop(selected);
@@ -448,5 +467,16 @@ export async function mountEditor({ root, userId, options, escape, minutes, prev
   }, { signal: events.signal });
   render();
   updateMap();
+  // A place chosen from the home recommendations ("코스에 추가") arrives through sessionStorage.
+  try {
+    const pending = JSON.parse(sessionStorage.getItem('daylog:pending-stop') || 'null');
+    sessionStorage.removeItem('daylog:pending-stop');
+    if (pending && typeof pending.name === 'string') {
+      const coordinate = value => Number.isFinite(Number(value)) && value !== null && value !== '' ? Number(value) : null;
+      addStop({ name: pending.name.slice(0, 160), kind: String(pending.kind || '').slice(0, 60), address: String(pending.address || '').slice(0, 250),
+        latitude: coordinate(pending.latitude), longitude: coordinate(pending.longitude) });
+      toast('추천 장소를 목적지에 추가했어요.');
+    }
+  } catch { /* Storage can be unavailable in private browsing. */ }
   return cleanupEditor;
 }

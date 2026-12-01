@@ -27,7 +27,8 @@ export async function verifyDeployment(origin, month, fetcher = fetch) {
     assert.ok(Array.isArray((await response.json())[key]), `Expected ${key} array`);
   };
   await Promise.all([
-    check('/', 200, html('authModal')),
+    check('/', 200, html('href="/login"')),
+    check('/login', 200, html('login-form')),
     check('/admin.html', 200, html('adminGoogleLogin')),
     check('/auth-callback.html', 200, html('callbackMessage')),
     ...['auth', 'admin', 'auth-callback'].map(name => check(`/js/${name}.bundle.js`, 200, async response => {
@@ -36,7 +37,7 @@ export async function verifyDeployment(origin, month, fetcher = fetch) {
     })),
     check('/api/auth/config', 200, async response => {
       const config = await response.json();
-      assert.deepEqual(Object.keys(config).sort(), ['anonKey', 'naverProvider', 'url']);
+      assert.deepEqual(Object.keys(config).sort(), ['anonKey', 'naverProvider', 'providers', 'url']);
       assert.ok(config.url && config.anonKey, 'Expected public Auth configuration');
       assert.match(response.headers.get('cache-control') || '', /no-store/);
       assert.ok(!config.anonKey.startsWith('sb_secret_'), 'Secret key must not be public');

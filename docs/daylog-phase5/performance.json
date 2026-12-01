@@ -1,0 +1,112 @@
+[
+  {
+    "name": "메인",
+    "path": "/",
+    "requests": 37,
+    "totalKB": 596,
+    "scriptKB": 383,
+    "imageKB": 127,
+    "apiRequests": 10,
+    "domContentLoadedMs": 96,
+    "loadMs": 99
+  },
+  {
+    "name": "탐험",
+    "path": "/discover",
+    "requests": 28,
+    "totalKB": 585,
+    "scriptKB": 383,
+    "imageKB": 125,
+    "apiRequests": 4,
+    "domContentLoadedMs": 114,
+    "loadMs": 120
+  },
+  {
+    "name": "코스 상세",
+    "path": "/courses/:id",
+    "requests": 33,
+    "totalKB": 588,
+    "scriptKB": 383,
+    "imageKB": 128,
+    "apiRequests": 5,
+    "domContentLoadedMs": 115,
+    "loadMs": 118
+  },
+  {
+    "name": "커뮤니티",
+    "path": "/community",
+    "requests": 29,
+    "totalKB": 585,
+    "scriptKB": 383,
+    "imageKB": 127,
+    "apiRequests": 5,
+    "domContentLoadedMs": 95,
+    "loadMs": 97
+  },
+  {
+    "name": "항해일지",
+    "path": "/journals/:id",
+    "requests": 30,
+    "totalKB": 585,
+    "scriptKB": 383,
+    "imageKB": 126,
+    "apiRequests": 6,
+    "domContentLoadedMs": 110,
+    "loadMs": 113
+  },
+  {
+    "name": "코스 제작",
+    "path": "/create-course?new=1",
+    "requests": 28,
+    "totalKB": 491,
+    "scriptKB": 414,
+    "imageKB": 3,
+    "apiRequests": 3,
+    "domContentLoadedMs": 113,
+    "loadMs": 115
+  },
+  {
+    "name": "항해(완료)",
+    "path": "/voyages/:id",
+    "requests": 30,
+    "totalKB": 471,
+    "scriptKB": 383,
+    "imageKB": 5,
+    "apiRequests": 5,
+    "domContentLoadedMs": 111,
+    "loadMs": 114
+  },
+  {
+    "name": "마이로그",
+    "path": "/my-log?tab=journals",
+    "requests": 31,
+    "totalKB": 467,
+    "scriptKB": 383,
+    "imageKB": 3,
+    "apiRequests": 7,
+    "domContentLoadedMs": 90,
+    "loadMs": 91
+  },
+  {
+    "name": "조선소",
+    "path": "/shipyard",
+    "requests": 27,
+    "totalKB": 466,
+    "scriptKB": 383,
+    "imageKB": 2,
+    "apiRequests": 4,
+    "domContentLoadedMs": 98,
+    "loadMs": 100
+  },
+  {
+    "name": "탐험 도감",
+    "path": "/collection",
+    "requests": 28,
+    "totalKB": 478,
+    "scriptKB": 383,
+    "imageKB": 2,
+    "apiRequests": 4,
+    "domContentLoadedMs": 102,
+    "loadMs": 109
+  }
+]

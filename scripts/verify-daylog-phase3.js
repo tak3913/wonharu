@@ -46,7 +46,7 @@ await withDaylogBrowser(3, async ({ checks, origin, fixtures }) => {
   await click('.course-card .card-link');
   await waitFor('[data-start-course]');
   await click('[data-start-course]');
-  await waitFor('#authModal[open]');
+  await wait(() => evaluate("location.pathname === '/login'"), 'login page');
   await login(1);
   await click('[data-start-course]');
   await waitFor('.voyage-layout');
