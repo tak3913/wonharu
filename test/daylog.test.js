@@ -7,7 +7,10 @@ import { PGlite } from '@electric-sql/pglite';
 import { categories, regions } from '../lib/daylog-catalog.js';
 import { safeReturnPath } from '../public/js/auth-client.js';
 
-test('DAYLOG 코스와 기존 행사·달력 경로를 함께 제공한다', async () => {
+test('DAYLOG 코스와 기존 행사·달력 경로를 함께 제공한다', async t => {
+  const previousDemo = process.env.DAYLOG_DEMO;
+  process.env.DAYLOG_DEMO = '1';
+  t.after(() => { if (previousDemo === undefined) delete process.env.DAYLOG_DEMO; else process.env.DAYLOG_DEMO = previousDemo; });
   const { default: app } = await import('../server.js');
   const server = app.listen(0, '127.0.0.1');
   try {

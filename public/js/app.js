@@ -39,10 +39,17 @@ function readObject(key) {
 }
 let savedEvents = daylogCalendar.read(activeSavedKey);
 let favorites = readObject(activeFavoriteKey);
+let courseSchedule = {};
+let scheduleRequestId = 0;
+let calendarUserId = null;
 function persist(key, value, failure) {
   try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { notify(failure, true); return false; }
 }
-const savedFor = key => daylogCalendar.onDate(savedEvents, key);
+const savedFor = key => {
+  const online = courseSchedule[key] || [];
+  const local = daylogCalendar.onDate(savedEvents, key);
+  return local.filter(item => !online.some(entry => entry.id === item.id)).concat(online);
+};
 const canonicalKey = daylogCalendar.identity;
 const favoriteKey = show => canonicalKey(show).startsWith('kopis:') ? canonicalKey(show).slice(6) : show.id;
 const occursOn = (show, key) => Boolean(show.startDate && show.endDate && show.startDate <= dotted(key) && dotted(key) <= show.endDate);
@@ -75,15 +82,54 @@ function removeFromDate(key, id) {
     refreshAll();
   } catch { notify('일정을 삭제하지 못했습니다. 브라우저 저장 공간을 확인해주세요.', true); }
 }
+async function loadCourseSchedule() {
+  if (PAGE !== 'calendar' || !calendarUserId) return;
+  const requestId = ++scheduleRequestId;
+  try {
+    const token = window.daylogAuth?.token();
+    const response = await fetch('/api/daylog/schedule', { headers: { Authorization: 'Bearer ' + token } });
+    if (!response.ok) throw new Error();
+    const rows = await response.json();
+    if (requestId !== scheduleRequestId) return;
+    courseSchedule = {};
+    for (const item of rows) {
+      (courseSchedule[item.date] ||= []).push({ id: 'course:' + item.slug, kind: 'course',
+        genre: '코스', title: item.title, duration: item.duration, courseId: item.courseId });
+    }
+    refreshAll();
+  } catch { if (requestId === scheduleRequestId) notify('코스 일정을 불러오지 못했습니다. 새로고침해 다시 시도해주세요.', true); }
+}
+async function removeCourseSchedule(key, show, button) {
+  const userId = calendarUserId;
+  button.disabled = true;
+  try {
+    const response = await fetch('/api/daylog/schedule/' + encodeURIComponent(show.courseId) + '/' + key, {
+      method: 'DELETE', headers: { Authorization: 'Bearer ' + window.daylogAuth.token() },
+    });
+    if (!response.ok) throw new Error();
+    if (calendarUserId === userId) {
+      courseSchedule[key] = courseSchedule[key].filter(item => item.courseId !== show.courseId);
+      if (daylogCalendar.onDate(savedEvents, key).some(item => item.id === show.id)) removeFromDate(key, show.id);
+      else refreshAll();
+      void loadCourseSchedule();
+    }
+  } catch { if (calendarUserId === userId) notify('코스 일정을 삭제하지 못했습니다.', true); }
+  finally { button.disabled = false; }
+}
 window.addEventListener('duck-auth-changed', event => {
   const nextKey = daylogCalendar.keyFor(event.detail.userId);
   if (nextKey === activeSavedKey) return;
+  scheduleRequestId++;
+  courseSchedule = {};
+  calendarUserId = event.detail.userId;
   activeSavedKey = nextKey;
-  activeFavoriteKey = event.detail.userId ? `${FAVORITE_KEY}:user:${event.detail.userId}` : FAVORITE_KEY;
+  activeFavoriteKey = calendarUserId ? `${FAVORITE_KEY}:user:${event.detail.userId}` : FAVORITE_KEY;
   savedEvents = daylogCalendar.read(activeSavedKey);
   favorites = readObject(activeFavoriteKey);
   refreshAll();
+  void loadCourseSchedule();
 });
+window.addEventListener('pageshow', event => { if (event.persisted) void loadCourseSchedule(); });
 
 // ---------- 공통 유틸 ----------
 async function getJson(path) {
@@ -248,7 +294,7 @@ async function openDetail(id, action = '') {
 function savedRow(show, actions) {
   const row = document.createElement('div'); row.className = 'show-option-card';
   const info = document.createElement('div'); info.className = 'show-option-info';
-  info.innerHTML = `<h5><span class="media-badge">${escapeHtml(show.genre || CATEGORY_NAMES[show.category] || (show.kind === 'exhibition' ? '전시' : '행사'))}</span> ${escapeHtml(show.title)}</h5><p>${escapeHtml([show.venue, show.startDate && show.endDate ? `${show.startDate} ~ ${show.endDate}` : '', show.status].filter(Boolean).join(' · '))}</p>`;
+  info.innerHTML = `<h5><span class="media-badge">${escapeHtml(show.genre || CATEGORY_NAMES[show.category] || (show.kind === 'exhibition' ? '전시' : '행사'))}</span> ${escapeHtml(show.title)}</h5><p>${escapeHtml([show.venue, show.kind === 'course' && (show.duration ? `${show.duration}분` : '시간 미확인'), show.startDate && show.endDate ? `${show.startDate} ~ ${show.endDate}` : '', show.status].filter(Boolean).join(' · '))}</p>`;
   const box = document.createElement('div'); box.className = 'date-option-actions';
   for (const [label, handler, className] of actions) {
     const button = document.createElement('button'); button.type = 'button'; button.textContent = label;
@@ -407,13 +453,13 @@ function renderDayPanel() {
   $('dayPanelTitle').textContent = `${Number(key.slice(5, 7))}월 ${Number(key.slice(8))}일 내 일정`;
   const items = savedFor(key);
   if (!items.length) list.append(emptyNote('이날 담은 일정이 없습니다. 아래에서 이날의 공연·전시를 찾아 담아보세요.'));
-  for (const show of items) list.append(savedRow(show, [['정보 보기', () => openSavedDetail(show)], ['삭제', () => removeFromDate(key, show.id), 'date-remove']]));
+  for (const show of items) list.append(savedRow(show, [['정보 보기', () => openSavedDetail(show)], ['삭제', event => show.courseId ? removeCourseSchedule(key, show, event.currentTarget) : removeFromDate(key, show.id), 'date-remove']]));
 }
 function renderSavedSchedule() {
   const container = $('savedSchedule'); if (!container) return;
   container.replaceChildren();
-  const items = Object.entries(savedEvents)
-    .flatMap(([date, events]) => Array.isArray(events) ? events.map(event => ({ date, ...event })) : [])
+  const items = [...new Set([...Object.keys(savedEvents), ...Object.keys(courseSchedule)])]
+    .flatMap(date => savedFor(date).map(event => ({ date, ...event })))
     .filter(item => item.date >= todayKey())
     .sort((a, b) => a.date.localeCompare(b.date)).slice(0, 5);
   if (!items.length) { container.append(emptyNote('아직 담은 일정이 없습니다. 행사 카드의 ‘달력에 담기’를 눌러보세요.')); return; }

@@ -8,6 +8,8 @@ let mode = 'login';
 let naverProvider = 'custom:naver';
 let recovering = false;
 let currentUserId = null;
+let courseAccessToken;
+window.daylogAuth = { token: () => courseAccessToken };
 
 function openAuth() {
   if (modal instanceof HTMLDialogElement) {
@@ -83,9 +85,12 @@ async function init() {
         $('authTitle').textContent = '비밀번호 변경';
       }
       if (event === 'SIGNED_OUT') recovering = false;
+      courseAccessToken = session?.access_token || null;
       renderUser(session?.user);
     });
   } catch (error) {
+    courseAccessToken = null;
+    renderUser(null);
     showMessage(readableError(error));
   }
 }

@@ -1,0 +1,108 @@
+.voyage-page { padding-top: clamp(22px, 4vw, 60px); }
+.voyage-title { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: clamp(16px, 3vw, 35px); margin-bottom: 15px; border: 1px solid var(--border); border-radius: 22px; background: linear-gradient(125deg, var(--mist), var(--cloud)); }
+.voyage-title h1 { font-size: clamp(1.85rem, 4vw, 3.45rem); margin: 5px 0 9px; }
+.voyage-title .personal-boat { width: clamp(75px, 15vw, 172px); flex: none; }
+.personal-boat { width: 100%; height: auto; display: block; object-fit: contain; }
+.personal-boat.white-boat { filter: saturate(.38) brightness(1.16); }
+.voyage-album-caption { font-size: 1.35rem; font-weight: 800; color: var(--deep); overflow-wrap: anywhere; }
+.voyage-layout { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.voyage-left, .voyage-right { display: grid; gap: 15px; min-width: 0; }
+.voyage-panel { background: var(--white); border: 1px solid var(--border); border-radius: 18px; padding: clamp(14px, 2.6vw, 26px); min-width: 0; }
+.voyage-panel h2, .boat-panel h2 { color: var(--deep); font-size: clamp(1.16rem, 2.2vw, 1.62rem); letter-spacing: -.02em; line-height: 1.2; margin: 0 0 10px; overflow-wrap: anywhere; }
+.voyage-map-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.voyage-map-head h2 { margin: 0; }
+.voyage-map-head [aria-pressed=true] { background: var(--mist); border-color: var(--ocean); }
+.voyage-chart { margin: 0; }
+.voyage-chart-art { position: relative; overflow: hidden; border-radius: 14px; background: radial-gradient(ellipse at 30% 15%, #F1FAFD, #D4ECF6); }
+.voyage-chart svg { width: 100%; height: auto; display: block; }
+.voyage-chart figcaption, .voyage-hint { font-size: .85rem; color: var(--body-muted); margin-top: 7px; }
+.voyage-segments path { stroke: var(--ocean); opacity: .67; stroke-width: 2.7; stroke-dasharray: 3 7; stroke-linecap: round; fill: none; }
+.voyage-segments path.segment-done { stroke: var(--deep); opacity: 1; stroke-dasharray: 6 3; }
+.voyage-pin circle { fill: var(--white); stroke: var(--ocean); stroke-width: 2; }
+.voyage-pin text { fill: var(--deep); text-anchor: middle; font-size: 11px; font-weight: 800; }
+.voyage-pin.selected circle { stroke: #AE782F; stroke-width: 3.5; }
+.voyage-pin.visited circle { fill: var(--deep); stroke: var(--white); }
+.voyage-pin.visited text { fill: var(--white); }
+.voyage-pin.skipped circle { fill: #EDF2F4; stroke: #617788; stroke-dasharray: 2.4 1.8; }
+.voyage-boat-marker { position: absolute; pointer-events: none; inset: 0; transform: translate(var(--x), var(--y)); }
+.voyage-boat-marker .personal-boat { width: 10%; transform: translate(-50%, -78%); }
+.voyage-boat-marker.sailing { animation: voyage-sail 680ms ease-out both; }
+@keyframes voyage-sail { from { transform: translate(var(--from-x), var(--from-y)); } to { transform: translate(var(--x), var(--y)); } }
+@media (prefers-reduced-motion: reduce) { .voyage-boat-marker.sailing { animation: none; } }
+.voyage-progress { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; margin-top: 12px; color: var(--deep); font-size: .86rem; font-weight: 750; }
+.voyage-progress progress { width: 100%; accent-color: var(--ocean); min-width: 0; }
+.voyage-stop-list { display: grid; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.voyage-stop-list button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; text-align: left; width: 100%; min-height: 45px; padding: 7px; background: var(--cloud); border: 1px solid var(--border); border-radius: 10px; color: var(--deep); overflow-wrap: anywhere; }
+.voyage-stop-list button[aria-current=true] { background: var(--mist); border-color: var(--ocean); }
+.voyage-current { scroll-margin-top: 70px; }
+.voyage-current p + p { margin-top: 6px; }
+.voyage-current > .tag-row { margin-bottom: 8px; }
+.voyage-note-label { display: block; color: var(--deep); margin-top: 15px; font-size: .9rem; font-weight: 750; }
+.voyage-note-label textarea { display: block; margin: 5px 0 10px; width: 100%; min-height: 84px; padding: 9px; resize: vertical; border: 1px solid var(--border); border-radius: 9px; background: var(--cloud); color: var(--deep); }
+.voyage-visit-actions, .voyage-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+.voyage-controls h2 { flex-basis: 100%; margin-bottom: 3px; }
+.voyage-visit-actions .button { min-height: 46px; }
+.voyage-feedback { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-bottom: 11px; min-height: 16px; }
+#voyage-notice:not(:empty), .voyage-error { color: var(--deep); background: var(--mist); border-radius: 9px; padding: 7px 10px; font-size: .86rem; }
+.voyage-error { border: 1px solid #C69850; margin-bottom: 12px; }
+.voyage-photos { margin-top: 16px; padding-top: 13px; border-top: 1px solid var(--border); }
+.voyage-photos h3 { color: var(--deep); font-size: 1rem; margin-bottom: 7px; }
+.voyage-photo-grid, .journal-photos { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100px,100%),1fr)); gap: 8px; }
+.voyage-photo-grid img, .journal-photos img { display: block; width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 9px; }
+.voyage-photo-grid figure { margin: 0; min-width: 0; }
+.voyage-photo-grid figure > div { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 5px; }
+.voyage-photo-grid .button { padding: 4px 7px; min-height: 34px; font-size: .78rem; }
+.voyage-upload { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.voyage-upload label { display: inline-grid; place-items: center; min-height: 43px; padding: 7px 11px; border: 1px solid var(--border); border-radius: 9px; color: var(--deep); font-size: .88rem; font-weight: 750; background: var(--mist); cursor: pointer; }
+.voyage-upload label:focus-within { outline: 2px solid var(--ocean); outline-offset: 2px; }
+.voyage-upload input { opacity: 0; position: absolute; width: 1px; height: 1px; }
+#voyage-photo-preview img { display: block; width: 95px; aspect-ratio: 4/3; object-fit: cover; border-radius: 8px; margin-top: 8px; }
+.voyage-pending { background: var(--mist); padding: 6px; }
+.next-destination { margin-top: 10px; white-space: normal; text-align: left; }
+.voyage-complete { text-align: center; background: radial-gradient(ellipse at 50% 0, var(--mist), var(--white) 70%); margin-bottom: 15px; }
+.voyage-complete > img { width: 74px; height: 74px; }
+.voyage-complete .eyebrow { justify-content: center; }
+.voyage-stats { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
+.voyage-stats > div { display: grid; gap: 2px; min-width: 88px; padding: 8px; background: var(--mist); border-radius: 8px; color: var(--deep); }
+.voyage-stats dt { font-size: .82rem; }
+.voyage-stats dd { margin: 0; font-weight: 800; }
+.journal-album { margin-top: 15px; }
+.journal-cover { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 20px; border-radius: 18px; background: var(--mist); padding: clamp(13px, 3vw, 30px); }
+.journal-hero-image { display: grid; place-items: center; min-height: 210px; background: linear-gradient(145deg,#D4ECF6,#F3FCFF); border-radius: 13px; overflow: hidden; }
+.journal-hero-image img { width: 100%; height: 100%; max-height: 495px; object-fit: cover; }
+.journal-hero-image .personal-boat { width: min(60%, 240px); height: auto; }
+.journal-heading h1 { color: var(--deep); font-size: clamp(1.85rem,3.3vw,3.5rem); margin: 7px 0; }
+.journal-badges { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 11px; }
+.journal-badges .badge { background: var(--white); }
+.journal-stamp { display: block; width: 70px; height: 70px; margin-top: 8px; }
+.journal-note { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 8px; }
+.journal-source { margin: 14px 0; }
+.journal-stops { display: grid; gap: 10px; padding: 0; list-style: none; }
+.journal-stops li { background: var(--white); border: 1px solid var(--border); border-radius: 12px; padding: 13px; min-width: 0; }
+.journal-stops header { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-bottom: 6px; }
+.journal-stops h2 { font-size: 1.1rem; color: var(--deep); overflow-wrap: anywhere; }
+.journal-photos { grid-template-columns: repeat(auto-fit,minmax(min(175px,100%),1fr)); }
+.journal-photos img { max-width: 420px; }
+.home-voyage { display: flex; flex-wrap: wrap; gap: 10px 13px; align-items: center; margin: 14px 0; padding: 9px 15px; border: 1px solid var(--border); background: var(--mist); border-radius: 12px; color: var(--deep); }
+.home-voyage > img { width: 57px; height: 58px; object-fit: contain; }
+.home-voyage div { flex: 1 1 150px; overflow-wrap: anywhere; }
+.home-voyage h2 { font-size: 1.12rem; margin: 0; }
+.voyage-log-tabs { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.boat-panel { display: grid; grid-template-columns: minmax(0,.85fr) minmax(0,1fr); gap: 16px; padding: 15px; border: 1px solid var(--border); border-radius: 18px; background: var(--white); }
+.boat-display { background: radial-gradient(ellipse at 50% 45%, #F8FCFE, var(--mist)); min-height: 260px; border-radius: 14px; display: grid; place-items: center; }
+.boat-display .personal-boat { width: min(70%,340px); }
+.boat-title { font-size: clamp(1.5rem,3vw,2.2rem); color: var(--deep); font-weight: 830; overflow-wrap: anywhere; margin-bottom: 6px; }
+.boat-panel .voyage-stats { justify-content: start; }
+.voyage-blank { padding: 12px; color: var(--body-muted); }
+@media (max-width: 767px) {
+  .voyage-layout, .voyage-right { display: contents; }
+  .voyage-page:has(.voyage-layout) { display: flex; flex-direction: column; }
+  .voyage-left { order: 2; }
+  .voyage-current { order: 1; margin-bottom: 13px; }
+  .voyage-controls { order: 3; margin-top: 13px; }
+  .voyage-panel .voyage-visit-actions .primary { flex: 1 0 100%; }
+  .journal-cover, .boat-panel { grid-template-columns: 1fr; }
+  .boat-display { min-height: 175px; }
+  .boat-display .personal-boat { width: min(48%,220px); }
+  .voyage-log-tabs { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}

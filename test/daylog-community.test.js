@@ -1,0 +1,160 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFile } from 'node:fs/promises';
+import { isolatedDatabase } from '../scripts/daylog-test-database.js';
+import { boatSvg } from '../public/js/daylog/boat-art.js';
+
+const actor = n=>'aaaaaaaa-0000-4000-a000-'+String(n).padStart(12,'0');
+const a=actor(1),b=actor(2),c=actor(3),course=actor(11),voyage=actor(21),coverId=actor(41);
+const address=['서울특별시 성동구 서울숲길','행정구역 미확인','서울 송파구 올림픽로'];
+const courseData={
+  title:'강변과 골목',description:'두 지역의 산책',region:'seongsu',themes:['date'],tags:[],
+  cover:a+'/'+course+'/'+coverId+'.webp',images:[],
+  stops:address.map((value,index)=>({name:'방문지 '+index,kind:'산책',address:value,stayMinutes:15,images:[]})),
+};
+const file=actor(42), filePath=b+'/'+voyage+'/'+file+'.webp';
+const migration=await readFile(new URL('../supabase/migrations/20261204_daylog_community.sql',import.meta.url),'utf8');
+
+test('커뮤니티는 스냅샷·소급 보상·지역 증거·차단·피드·알림·신고 권한을 강제한다',async()=>{
+  const db=await isolatedDatabase({voyages:true});
+  const role=(type,uid='')=>db.exec(`reset role;set request.jwt.claim.sub='${uid}';set role ${type};`);
+  const user=uid=>role('authenticated',uid);
+  const scalar=async(name,args=[])=>{
+    const values=args.map((_,i)=>'$'+(i+1));
+    if(name==='visit_save'||name==='voyage_photo_reserve') values[name==='visit_save'?1:2]+='::smallint';
+    return (await db.query('select public.daylog_'+name+'('+values.join(',')+') as result',args)).rows[0]?.result;
+  };
+  const rows=async(name,args=[])=>{
+    const values=args.map((_,i)=>'$'+(i+1));
+    return (await db.query('select public.daylog_'+name+'('+values.join(',')+') as result',args)).rows.map(row=>row.result);
+  };
+  const visit=(id,position,state='visited')=>scalar('visit_save',[id,position,0,actor(100+position+(id===voyage?0:10)),state,'남긴 글',false,null,null,null]);
+  const profile=name=>scalar('profile_save',[name,'서울을 천천히 걷습니다.',true,true]);
+  const inbox=()=>scalar('inbox',[0]);
+  const comments=()=>scalar('journal_social',[voyage,0]);
+  const feeds=(mode='latest')=>rows('community_feed',[mode,null,null,0]);
+  try{
+    await db.query('insert into auth.users values($1)',[c]);
+    await user(a);
+    await db.query("insert into storage.objects values('daylog-course-images',$1)",[courseData.cover]);
+    await scalar('save_course',[course,0,JSON.stringify(courseData),true]);
+    await user(b);
+    await scalar('voyage_start',[voyage,course,null]);
+    for(let i=1;i<=3;i++)await visit(voyage,i);
+    await role('service_role');
+    assert.equal(await scalar('voyage_photo_reserve',[b,voyage,1,file,50,'a'.repeat(64)]),filePath);
+    await db.query("insert into storage.objects values('daylog-voyage-photos',$1)",[filePath]);
+    assert.equal(await scalar('voyage_photo_ready',[b,voyage,file]),true);
+    await user(b);
+    await scalar('voyage_status',[voyage,0,actor(61),'completed']);
+    await scalar('journal_save',[voyage,0,actor(62),'강변과 골목의 하루','함께 걸어요',file,true]);
+
+    await db.exec('reset role');
+    await db.exec(migration);
+    await user(b);
+    const earned=(await profile('물결'));
+    const pb=earned.profile.id;
+    assert.equal(earned.achievements.find(item=>item.id==='first').progress,1);
+    assert.ok(earned.achievements.find(item=>item.id==='first').acquiredAt);
+    assert.equal(earned.items.find(item=>item.id==='classic').owned,true);
+    assert.deepEqual(earned.stamps.filter(item=>item.acquiredAt).map(item=>item.id),['1120000000','1171000000']);
+    assert.equal(earned.stamps.length,25);
+    assert.equal((await scalar('community_account')).stamps.filter(item=>item.acquiredAt).length,2);
+    assert.equal((await inbox()).entries.filter(item=>item.type==='item').length,1);
+    await assert.rejects(scalar('equipment_save',['물빛',JSON.stringify({preset:'golden'})]),{code:'22023'});
+    await assert.rejects(scalar('equipment_save',['물빛',JSON.stringify({preset:'cloud',sail:'hull-standard'})]),{code:'22023'});
+    assert.equal((await scalar('equipment_save',['물빛',JSON.stringify({preset:'classic'})])).boat.equipment.preset,'classic');
+    const second=actor(22);
+    await scalar('voyage_start',[second,course,null]);
+    assert.equal((await scalar('voyage_detail',[second])).boat.equipment.preset,'classic');
+    await scalar('equipment_save',['바뀐 배',JSON.stringify({preset:'cloud'})]);
+    assert.equal((await scalar('voyage_detail',[second])).boat.equipment.preset,'classic');
+    assert.equal((await scalar('public_journal',[voyage])).boat.equipment.preset,undefined);
+    await visit(second,1);await visit(second,2,'skipped');await visit(second,3,'skipped');
+    assert.equal((await scalar('voyage_status',[second,0,actor(64),'completed'])).outcome,'partial');
+    assert.equal((await scalar('community_account')).stamps.filter(item=>item.acquiredAt).length,2);
+    await assert.rejects(scalar('follow',[pb,true]),{code:'22023'});
+    await assert.rejects(scalar('award',[b]),{code:'42501'});
+    await assert.rejects(db.query('select * from public.content_reports'),{code:'42501'});
+
+    await user(a);
+    const pa=(await profile('소금')).profile.id;
+    assert.equal((await scalar('community_account')).achievements.find(item=>item.id==='pioneer').progress,1);
+    assert.ok((await scalar('community_account')).achievements.find(item=>item.id==='discover').acquiredAt);
+    await user(c);
+    const pc=(await profile('하루')).profile.id;
+    assert.equal((await feeds()).length,1);
+    assert.equal((await rows('community_feed',['latest','1120000000','date',0])).length,1);
+    assert.equal((await rows('community_feed',['latest','1144000000','date',0])).length,0);
+    assert.equal(await scalar('follow',[pb,true]),true);
+    assert.equal(await scalar('follow',[pb,true]),true);
+    assert.equal((await feeds('following')).length,1);
+    assert.equal((await rows('profile_relations',[pb,true,0]))[0].id,pc);
+    assert.equal((await scalar('journal_react',[voyage,'like',true])).likes,1);
+    assert.equal((await scalar('journal_react',[voyage,'like',true])).likes,1);
+    assert.equal((await scalar('journal_react',[voyage,'bookmark',true])).saved,true);
+    assert.equal((await feeds('saved')).length,1);
+    const cid=actor(91), payload='<img src=x onerror=alert(1)>';
+    assert.equal(await scalar('journal_comment',[voyage,cid,'create',payload]),true);
+    assert.equal(await scalar('journal_comment',[voyage,cid,'create',payload]),true);
+    assert.equal((await comments()).commentsList[0].body,payload);
+    assert.equal(await scalar('journal_comment',[voyage,cid,'edit','수정한 댓글']),true);
+    assert.equal((await comments()).commentsList[0].edited,true);
+    assert.equal((await scalar('profile',[pb])).followers,1);
+    assert.equal(await scalar('report',['journal',voyage,'other','검토 요청']),true);
+    assert.equal(await scalar('report',['journal',voyage,'other','다시 보내기']),true);
+    await assert.rejects(rows('admin_reports',[0]),{code:'42501'});
+    await user(b);
+    const notices=(await inbox()).entries;
+    assert.equal(notices.filter(item=>item.type==='journal_like').length,1);
+    assert.equal(notices.filter(item=>item.type==='follow').length,1);
+    assert.equal(notices.filter(item=>item.type==='comment').length,1);
+    assert.equal(await scalar('inbox_read',[null]),true);
+    assert.equal((await inbox()).unread,0);
+    await scalar('inbox_preference',['comment',false]);
+    assert.equal((await inbox()).entries.some(item=>item.type==='comment'),false);
+    await assert.rejects(scalar('journal_comment',[voyage,cid,'edit','위조']),{code:'P0002'});
+    await user(a);
+    const reports=await rows('admin_reports',[0]);
+    assert.equal(reports.length,1);
+    assert.ok(!JSON.stringify(reports).includes(c));
+    assert.equal(await scalar('admin_report_status',[reports[0].id,'reviewed']),true);
+    assert.equal((await rows('admin_reports',[0]))[0].status,'reviewed');
+    assert.equal(await scalar('block',[pc,true]),true);
+    await user(c);
+    assert.equal((await rows('public_courses',[course])).length,0);
+    await assert.rejects(scalar('react',[course,'like',true]),{code:'P0002'});
+    await assert.rejects(scalar('voyage_start',[actor(23),course,null]),{code:'P0002'});
+    await user(b);
+    assert.equal(await scalar('block',[pc,true]),true);
+    assert.equal((await inbox()).entries.some(item=>item.type==='follow'),false);
+    await user(c);
+    assert.equal(await scalar('profile',[pb]),null);
+    assert.equal(await scalar('public_journal',[voyage]),null);
+    assert.equal((await feeds('latest')).length,0);
+    await assert.rejects(scalar('follow',[pb,true]),{code:'P0002'});
+    await assert.rejects(scalar('journal_comment',[voyage,actor(92),'create','차단 우회']),{code:'P0002'});
+    await role('anon');
+    assert.equal((await feeds('latest')).length,1);
+    assert.equal((await scalar('public_journal',[voyage])).courseSlug,course);
+    await assert.rejects(scalar('avatar_path',[pb,file,null]),{code:'42501'});
+    await user(b);
+    assert.equal(await scalar('block',[pc,false]),false);
+    await scalar('journal_save',[voyage,1,actor(96),'비공개 일지','',file,false]);
+    await user(c);
+    assert.equal(await scalar('public_journal',[voyage]),null);
+    assert.equal((await feeds()).length,0);
+    await assert.rejects(scalar('journal_react',[voyage,'like',true]),{code:'P0002'});
+    assert.equal(await scalar('journal_comment',[voyage,cid,'delete','']),true);
+    assert.notEqual(pa,a);
+  }finally{await db.close();}
+});
+
+test('초기 배 7종은 동일 좌표계에서 구별되고 서울 스탬프 25개는 고유 ID를 갖는다',async()=>{
+  const ids=['ocean','cloud','classic','blossom','midnight','forest','golden'];
+  const images=ids.map(preset=>boatSvg('ocean',{preset}));
+  assert.equal(new Set(images).size,7);
+  for (const image of images) assert.match(image,/viewBox="0 0 160 150".*data-layer="hull".*data-layer="sail".*data-layer="flag"/s);
+  const sprites=await readFile(new URL('../public/assets/daylog/region-stamps.svg',import.meta.url),'utf8');
+  assert.equal(new Set([...sprites.matchAll(/id="stamp-(\d+)"/g)].map(match=>match[1])).size,25);
+});

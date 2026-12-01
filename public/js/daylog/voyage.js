@@ -1,0 +1,464 @@
+import { request } from './api.js';
+import { limits, imageTypes, voyagePhotoUrl } from './config.js';
+import { compress, uploadWebp } from './image.js';
+import { mapLink, renderMap } from './map.js';
+import { boatImage, voyageMap } from './voyage-map.js';
+import { addJournalPicture } from './journal-card.js';
+
+const escape = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[ch]);
+const fallback = '/assets/daylog/photo-fallback.svg';
+const badge = value => `<span class="badge">${escape(value)}</span>`;
+const labels = { pending: '방문 전', visited: '방문 완료', skipped: '건너뜀', in_progress: '진행 중', paused: '일시 중단', completed: '완료', abandoned: '종료' };
+const placeVerification = { verified: '위치 확인 완료', manual: '수동 방문 기록', unavailable: '위치 확인 불가' };
+const outcomeName = outcome => outcome === 'full' ? '전체 완주' : '부분 탐험';
+const dateText = value => value ? new Intl.DateTimeFormat('ko-KR', { timeZone:'Asia/Seoul', dateStyle:'long' }).format(new Date(value)) : '';
+const timeText = value => new Intl.DateTimeFormat('ko-KR', { timeZone:'Asia/Seoul', timeStyle:'short' }).format(new Date(value));
+const duration = seconds => seconds < 60 ? '1분 미만' : `${seconds >= 3600 ? Math.floor(seconds / 3600) + '시간 ' : ''}${Math.floor(seconds / 60) % 60}분`;
+const photo = (id, file, publicImage) => publicImage
+  ? `<img src="${voyagePhotoUrl(id, file, true)}" alt="항해에서 남긴 사진" loading="lazy">`
+  : `<img src="${fallback}" data-voyage-image="${escape(file)}" alt="항해에서 남긴 사진" loading="lazy">`;
+const button = (label, data, primary = false, disabled = false) =>
+  `<button type="button" class="button ${primary ? 'primary' : 'secondary'}" ${data}${disabled ? ' disabled' : ''}>${label}</button>`;
+
+export function boatPanel(account) {
+  return `<section class="boat-panel"><div class="boat-display">${boatImage(account.boat.design,account.boat.equipment)}</div><div><h2>나의 배</h2>
+    <p class="boat-title">${escape(account.boat.name)}</p><p>첫 출항 준비 · ${dateText(account.boat.createdAt)}</p>
+    <dl class="voyage-stats"><div><dt>전체 항해</dt><dd>${account.started}회</dd></div><div><dt>완주</dt><dd>${account.full}회</dd></div></dl>
+    <form id="boat-form" class="editor-fields"><label>배 이름<input name="name" maxlength="40" value="${escape(account.boat.name)}" required></label>
+    <label>디자인<select name="design"><option value="ocean">오션 블루</option><option value="white" ${account.boat.design === 'white' ? 'selected' : ''}>클라우드 화이트</option></select></label>
+    <button type="submit" class="button primary">배 저장</button></form></div></section>`;
+}
+export function voyageList(items, journals = false) {
+  return items.length ? `<ul class="log-list">${items.map(item => `<li><div>${badge(item.outcome ? outcomeName(item.outcome) : labels[item.status])}
+    <h2>${escape(item.title)}</h2><p>${item.visited}/${item.total}곳 · ${dateText(item.startedAt)}${journals ? ' · ' + (item.journalPublished ? '공개' : '비공개') : ''}</p></div>
+    <a class="button secondary" href="/voyages/${item.id}${journals ? '?view=journal' : ''}">${journals ? '항해일지 보기' : item.outcome ? '항해 결과 보기' : '항해 이어서 하기'}</a></li>`).join('')}</ul>`
+    : '<p class="voyage-blank">아직 해당하는 기록이 없어요.</p>';
+}
+
+async function shareJournal(id, title, native) {
+  const url = new URL('/journals/' + id, location.origin).href;
+  if (native && navigator.share) return navigator.share({ title, url });
+  if (navigator.clipboard) return navigator.clipboard.writeText(url);
+  window.prompt('공개 항해일지 URL', url);
+}
+function journalHtml(journal, regionName, publicImage) {
+  const stops = journal.stops;
+  const visited = stops.filter(stop => stop.status === 'visited').length;
+  const count = stops.reduce((sum, stop) => sum + stop.photos.length, 0);
+  return `<article class="journal-album">
+    <header class="journal-cover"><div class="journal-hero-image">${journal.cover ? photo(journal.id, journal.cover, publicImage) : boatImage(journal.boat.design,journal.boat.equipment)}</div>
+    <div class="journal-heading"><p class="eyebrow">DAYLOG 항해일지</p><h1>${escape(journal.title)}</h1>
+    <p class="subhead">${escape(regionName || '서울')} · ${dateText(journal.date)} · ${escape(journal.boat.name)}</p>
+    ${journal.introduction ? `<p class="journal-note">${escape(journal.introduction)}</p>` : ''}
+    <div class="journal-badges">${badge(outcomeName(journal.outcome))}${badge(`${visited}/${stops.length}곳 방문`)}${badge(duration(journal.activeSeconds))}${badge(`사진 ${count}장`)}</div>
+    <img class="journal-stamp" src="/assets/daylog/stamp.svg" alt="항해 완료 스탬프"></div></header>
+    <p class="journal-source">원본 코스 · ${journal.courseSlug ? `<a class="text-link" href="/courses/${encodeURIComponent(journal.courseSlug)}">${escape(journal.courseTitle)}</a>` : escape(journal.courseTitle)}</p>
+    <ol class="journal-stops">${stops.map(stop => `<li><header><span class="editor-marker">${stop.position}</span><h2>${escape(stop.name)}</h2>${badge(labels[stop.status])}</header>
+    ${stop.photos.length ? `<div class="journal-photos">${stop.photos.map(file => photo(journal.id, file, publicImage)).join('')}</div>` : ''}
+    ${stop.visitNote ? `<p class="journal-note">${escape(stop.visitNote)}</p>` : ''}</li>`).join('')}</ol></article>`;
+}
+
+export function mountPublicJournal(root, journal, regionName, toast) {
+  root.innerHTML = `<section class="frame voyage-page">${journalHtml(journal, regionName, true)}
+    <div class="editor-bottom">${button('URL 복사','data-journal-copy')}${navigator.share ? button('공유','data-journal-share') : ''}</div></section>`;
+  addJournalPicture(root.querySelector('.voyage-page'),journal,regionName,true);
+  for (const control of root.querySelectorAll('[data-journal-copy],[data-journal-share]')) control.addEventListener('click', async () => {
+    try { await shareJournal(journal.id, journal.title, 'journalShare' in control.dataset); toast('공유 링크를 준비했습니다.'); }
+    catch (error) { if (error.name !== 'AbortError') window.prompt('공개 항해일지 URL', new URL('/journals/' + journal.id, location.origin).href); }
+  });
+}
+
+const geo = () => new Promise(resolve => {
+  if (!navigator.geolocation) return resolve(null);
+  navigator.geolocation.getCurrentPosition(result => {
+    const { latitude, longitude, accuracy } = result.coords;
+    resolve({ latitude, longitude, accuracy });
+  }, () => resolve(null), { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 });
+});
+
+export async function mountVoyage({ root, id, userId, options, isCurrent, toast }) {
+  const lifetime = new AbortController();
+  const active = () => isCurrent() && !lifetime.signal.aborted;
+  const call = (path, settings) => request('/voyages/' + id + path, { ...settings, signal: lifetime.signal });
+  const localKey = 'daylog:voyage-visits:' + userId + ':' + id;
+  const urls = new Map(), pendingUrls = new Map(), coordinates = new Map();
+  let photoObserver;
+  let visits = {};
+  try {
+    const value = JSON.parse(localStorage.getItem(localKey) || '{}');
+    if (value && typeof value === 'object' && !Array.isArray(value)) visits = value;
+  } catch { /* Start from the server record. */ }
+  let voyage, selected, chartMode = 'story', previousBoat, route;
+  let flushing = false, conflicts = false, timer, loadingPhoto = false, failedPhoto, actionBusy = false;
+  let mode = new URLSearchParams(location.search).get('view') === 'journal' ? 'journal' : 'voyage';
+  let journalDraft, actionError = '', notice = '', rewards=[];
+  const saveNotice = text => { notice = text; const label = root.querySelector('#voyage-notice'); if (label && active()) label.textContent = text; };
+  const cleanup = () => {
+    lifetime.abort();
+    clearTimeout(timer);
+    photoObserver?.disconnect();
+    for (const value of urls.values()) URL.revokeObjectURL(value);
+  };
+  function persist() {
+    try {
+      if (Object.keys(visits).length) localStorage.setItem(localKey, JSON.stringify(visits));
+      else localStorage.removeItem(localKey);
+      return true;
+    } catch { return false; }
+  }
+  function loadPhoto(img) {
+    const file = img.dataset.voyageImage;
+    if (urls.has(file)) { img.src = urls.get(file); return; }
+    if (!pendingUrls.has(file)) pendingUrls.set(file, fetch(voyagePhotoUrl(id, file), {
+      headers: { Authorization: 'Bearer ' + window.daylogAuth.token() }, signal: lifetime.signal,
+    }).then(async response => {
+      if (!response.ok || !active()) return fallback;
+      const blob = await response.blob();
+      if (!active()) return fallback;
+      const url = URL.createObjectURL(blob);
+      urls.set(file, url);
+      return url;
+    }).catch(() => fallback).finally(() => pendingUrls.delete(file)));
+    pendingUrls.get(file).then(url => { if (active() && img.isConnected) img.src = url; });
+  }
+  function hydrate() {
+    photoObserver?.disconnect();
+    const images = root.querySelectorAll('[data-voyage-image]');
+    if (!window.IntersectionObserver) { for (const img of images) loadPhoto(img); return; }
+    photoObserver ??= new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        photoObserver.unobserve(entry.target);
+        loadPhoto(entry.target);
+      }
+    }, { rootMargin:'220px' });
+    for (const img of images) {
+      if (urls.has(img.dataset.voyageImage)) loadPhoto(img);
+      else photoObserver.observe(img);
+    }
+  }
+  const pickStop = (position = selected) => voyage.stops.find(stop => stop.position === position);
+  const next = () => voyage.stops.find(stop => stop.status === 'pending');
+  const regionName = () => options.regions.find(item => item.id === voyage.region)?.name;
+  const netStatus = () => Object.keys(visits).length > 0;
+  try {
+    voyage = await call('');
+    if (!active()) return cleanup;
+    selected = next()?.position || voyage.stops.at(-1).position;
+  } catch (error) {
+    if (active()) root.innerHTML = `<section class="frame simple-page"><h1>항해를 열 수 없어요</h1><p>${escape(error.message)}</p><a class="button secondary" href="/my-log?tab=voyages">마이로그</a></section>`;
+    return cleanup;
+  }
+  if (voyage.status !== 'completed') mode = 'voyage';
+
+  function journalData(fields = voyage.journal) {
+    const { startedAt, title, stops, ...rest } = voyage;
+    return { ...rest, date: startedAt, courseTitle: title, ...fields,
+      stops: [...stops].sort((a,b) => (a.visitedAt || 'z').localeCompare(b.visitedAt || 'z') || a.position - b.position) };
+  }
+
+  function uploadHtml(stop) {
+    const files = stop.photos;
+    return `<section class="voyage-photos"><h3>장소 사진</h3>
+      ${files.length ? `<div class="voyage-photo-grid">${files.map((file, index) => `<figure>${photo(id,file,false)}
+        <div>${button('↑',`data-photo-move="${index}:-1" aria-label="사진 앞으로"`,false,index===0)}
+        ${button('↓',`data-photo-move="${index}:1" aria-label="사진 뒤로"`,false,index===files.length-1)}
+        ${button('삭제',`data-photo-delete="${file}"`)}</div></figure>`).join('')}</div>` : ''}
+      ${stop.pendingPhotos.filter(file => file !== failedPhoto?.id).map(file => `<p class="voyage-pending">완료하지 못한 업로드 ${button('취소',`data-photo-delete="${file}"`)}</p>`).join('')}
+      ${files.length + stop.pendingPhotos.length < limits.voyageStopImages ? `<div class="voyage-upload"><label>사진 선택<input type="file" id="voyage-file" accept="${imageTypes.join(',')}" ${loadingPhoto ? 'disabled' : ''}></label>
+      <label>사진 찍기<input type="file" id="voyage-camera" accept="image/*" capture="environment" ${loadingPhoto ? 'disabled' : ''}></label></div>` : ''}
+      <p class="voyage-hint">장소당 최대 ${limits.voyageStopImages}장. 사진은 항해일지를 공개하기 전까지 비공개예요.</p>
+      ${failedPhoto ? `<div class="editor-actions">${button('사진 업로드 재시도','data-photo-retry')}${button('업로드 취소',`data-photo-delete="${failedPhoto.id}"`)}</div>` : ''}
+      <div id="voyage-photo-preview"></div><p id="voyage-upload-status" role="status"></p></section>`;
+  }
+
+  function progressHtml() {
+    const stop = pickStop();
+    const pending = visits[stop.position];
+    const editable = voyage.status === 'in_progress';
+    const analysisOnly = !editable && voyage.status !== 'paused';
+    const resolved = voyage.stops.filter(item => item.status !== 'pending').length;
+    const other = voyage.stops.find(item => item.position !== selected && item.status === 'pending');
+    const map = voyageMap(voyage.stops, voyage.boat, selected, previousBoat);
+    previousBoat = map.active;
+    const point = mapLink(stop.latitude, stop.longitude) || (stop.address ? 'https://www.openstreetmap.org/search?query=' + encodeURIComponent(stop.address) : '');
+    const reference = /^https?:\/\//i.test(stop.link || '') ? escape(stop.link) : '';
+    const chapter = `<section class="voyage-panel voyage-current"><p class="eyebrow">목적지 ${stop.position} / ${voyage.total}</p><h2>${escape(stop.name)}</h2>
+      <div class="tag-row">${badge(stop.kind)}${badge(labels[pending?.status || stop.status])}${stop.verification ? badge(placeVerification[stop.verification]) : ''}</div>
+      ${stop.address ? `<p>${escape(stop.address)}</p>` : ''}
+      ${stop.visitTime || stop.stayMinutes ? `<p class="voyage-hint">${escape(stop.visitTime || '시간 미정')}${stop.stayMinutes ? ' · 체류 ' + escape(stop.stayMinutes) + '분' : ''}</p>` : ''}${stop.note ? `<p class="voyage-hint">${escape(stop.note)}</p>` : ''}
+      ${point ? `<p><a class="text-link" href="${point}" target="_blank" rel="noopener noreferrer">외부 지도에서 확인</a></p>` : ''}
+      ${reference ? `<p><a class="text-link" href="${reference}" target="_blank" rel="noopener noreferrer">장소 참고 링크</a></p>` : ''}
+      ${stop.visitedAt ? `<p class="voyage-hint">방문 ${dateText(stop.visitedAt)} ${timeText(stop.visitedAt)}</p>` : ''}
+      <label class="voyage-note-label" for="visit-note">나의 기록<textarea id="visit-note" maxlength="1200" rows="3" ${editable ? '' : 'readonly'} placeholder="이 장소에서 기억하고 싶은 순간을 남겨보세요.">${escape(pending?.note ?? stop.visitNote)}</textarea></label>
+      ${editable ? `<div class="voyage-visit-actions">${button(stop.status === 'visited' ? '방문 기록 저장' : '방문 완료','data-visit="visited"',true)}
+      ${button('위치 확인 후 방문','data-gps')}${button('건너뛰기','data-visit="skipped"')}${stop.status !== 'pending' || pending ? button('방문 전으로 변경','data-visit="pending"') : ''}</div>` : ''}
+      ${analysisOnly ? '' : uploadHtml(stop)}
+      ${other ? `<button type="button" class="button secondary next-destination" data-stop="${other.position}">다음 목적지 · ${escape(other.name)}</button>` : ''}</section>`;
+    return `<div class="voyage-layout"><div class="voyage-left"><section class="voyage-panel">
+      <header class="voyage-map-head"><h2>나의 항로</h2><div class="editor-actions">${button('항해 지도','data-map="story" aria-pressed="' + (chartMode==='story') + '"')}${button('실제 지도','data-map="geo" aria-pressed="' + (chartMode==='geo') + '"')}</div></header>
+      ${chartMode==='geo' ? renderMap({stops:voyage.stops,route,tiles:options.tiles,selected}) : map.html}
+      <label class="voyage-progress">진행률 <progress value="${resolved}" max="${voyage.total}"></progress><span>${resolved}/${voyage.total}곳 기록</span></label></section>
+      <section class="voyage-panel"><h2>전체 목적지</h2><ol class="voyage-stop-list">${voyage.stops.map(item => `<li><button type="button" data-stop="${item.position}" aria-current="${item.position === selected}"><span class="editor-marker">${item.position}</span><strong>${escape(item.name)}</strong>${badge(labels[visits[item.position]?.status || item.status])}</button></li>`).join('')}</ol></section></div>
+      <div class="voyage-right">${chapter}<section class="voyage-panel voyage-controls"><h2>항해 관리</h2>
+      ${!analysisOnly ? `${button(voyage.status === 'paused' ? '항해 재개' : '일시 중단',`data-voyage-state="${voyage.status === 'paused' ? 'in_progress' : 'paused'}"`,voyage.status==='paused')}
+      ${button('항해 완료','data-voyage-state="completed"',true,voyage.status==='paused' || Boolean(next()) || netStatus())}
+      ${button('항해 종료','data-voyage-state="abandoned"')}` : '<p>종료된 항해입니다. 남긴 기록을 다시 볼 수 있어요.</p>'}
+      </section></div></div>`;
+  }
+
+  async function loadRewards() {
+    if (voyage.status!=='completed') return;
+    try {
+      const account=await request('/community/account',{signal:lifetime.signal});
+      if (!active())return;
+      const earned=new Date(voyage.finishedAt).getTime();
+      const fresh=item=>item.acquiredAt&&Math.abs(new Date(item.acquiredAt).getTime()-earned)<3000;
+      rewards=[
+        ...account.stamps.filter(item=>item.voyageId===id).map(item=>item.name+' 스탬프'),
+        ...account.achievements.filter(fresh).map(item=>item.name),
+        ...account.items.filter(item=>item.owned&&item.reason!=='기본 지급'&&fresh(item)).map(item=>item.name),
+      ];
+      if(rewards.length&&mode==='voyage') render();
+    } catch { /* Phase 3 remains available before the collection migration. */ }
+  }
+  function completeHtml() {
+    return `<section class="voyage-panel voyage-complete"><img src="/assets/daylog/stamp.svg" alt="항해 완료 스탬프">
+      <p class="eyebrow">${outcomeName(voyage.outcome)}</p><h2>한 번의 항해를 마쳤어요</h2>
+      <dl class="voyage-stats"><div><dt>방문</dt><dd>${voyage.visited}/${voyage.total}곳</dd></div><div><dt>항해 시간</dt><dd>${duration(voyage.activeSeconds)}</dd></div><div><dt>사진</dt><dd>${voyage.photos}장</dd></div></dl>
+      ${button('항해일지 열기','data-view="journal"',true)}</section>
+      ${rewards.length?`<section class="community-panel voyage-rewards" aria-live="polite"><h2>이번 항해의 보상</h2><div class="tag-row">${rewards.map(badge).join('')}</div>
+      <a class="text-link" href="/collection">탐험 도감과 업적 보기</a></section>`:''}
+      <section class="voyage-panel"><h2>방문 기록</h2><ul class="log-list">${voyage.stops.map(stop => `<li><div><strong>${escape(stop.name)}</strong>${stop.visitNote ? `<p>${escape(stop.visitNote)}</p>` : ''}</div>${badge(labels[stop.status])}</li>`).join('')}</ul></section>`;
+  }
+
+  function journalEditor() {
+    const saved = voyage.journal;
+    const draft = journalDraft || saved;
+    const list = voyage.stops.flatMap(stop => stop.photos.map((id,index) => ({ id, label: stop.name + ' · 사진 ' + (index + 1) })));
+    if (mode === 'preview') return `<div class="editor-bottom">${button('편집으로 돌아가기','data-view="journal"')}
+      ${button(saved.published ? '공개본에 반영' : '이 내용 공개','data-journal-publish',true)}</div>${journalHtml(journalData(draft), regionName(), false)}`;
+    return `<section class="voyage-panel"><header class="voyage-map-head"><h2>항해일지 편집</h2>${badge(saved.published ? '공개' : '비공개')}</header>
+      <form id="journal-form" class="editor-fields"><label>항해 제목<input name="title" value="${escape(draft.title)}" maxlength="100" required></label>
+      <label>소개<textarea name="introduction" rows="3" maxlength="2000">${escape(draft.introduction)}</textarea></label>
+      <label>대표 사진<select name="cover"><option value="">배 일러스트 사용</option>${list.map(file => `<option value="${file.id}" ${file.id===draft.cover ? 'selected' : ''}>${escape(file.label)}</option>`).join('')}</select></label>
+      <div class="editor-actions"><button class="button secondary" type="submit">변경 저장</button>${button('공개 전 미리보기','data-view="preview"',true)}
+      ${saved.published ? `${button('비공개로 전환','data-journal-private')} <a class="button secondary" href="/journals/${id}">공개 일지 보기</a>` : ''}</div></form></section>
+      ${journalHtml(journalData(saved), regionName(), false)}`;
+  }
+
+  function render() {
+    if (!active()) return;
+    const old = root.querySelector('#visit-note');
+    const selection = old && old === document.activeElement ? [old.selectionStart,old.selectionEnd] : null;
+    const album = mode !== 'voyage' && voyage.status === 'completed';
+    root.innerHTML = `<div class="frame voyage-page">
+      <header class="voyage-title"><div><p class="eyebrow">DAYLOG · 나의 항해</p><${album ? 'p' : 'h1'}${album ? ' class="voyage-album-caption"' : ''}>${escape(voyage.title)}</${album ? 'p' : 'h1'}>
+      <p>${escape(voyage.boat.name)} · ${badge(labels[voyage.status])}${voyage.scheduleDate ? ' · 일정 ' + escape(voyage.scheduleDate) : ''}${voyage.expectedMinutes ? ' · 예상 ' + voyage.expectedMinutes + '분' : ''}</p></div>${boatImage(voyage.boat.design,voyage.boat.equipment)}</header>
+      <div class="voyage-feedback"><p id="voyage-notice" role="status">${escape(notice)}</p>
+      ${netStatus() ? button('기록 다시 저장','data-visit-retry') : ''}
+      ${conflicts ? `${button('서버 기록 사용','data-conflict="server"')}${button('내 기록 다시 적용','data-conflict="local"')}` : ''}</div>
+      ${actionError ? `<p class="voyage-error" role="alert">${escape(actionError)}</p>` : ''}
+      ${album ? `${button('항해 결과로 돌아가기','data-view="voyage"')}${journalEditor()}` : voyage.status==='completed' ? completeHtml() : progressHtml()}</div>`;
+    hydrate();
+    if (album && mode === 'journal') addJournalPicture(root.querySelector('.voyage-page'),journalData(),regionName(),false);
+    if (selection) { const field = root.querySelector('#visit-note'); field?.focus({ preventScroll:true }); field?.setSelectionRange(...selection); }
+  }
+
+  function queueVisit(status, note, locate = false, measured = null, position = selected) {
+    const stop = pickStop(position);
+    const prior = visits[position];
+    if (prior) coordinates.delete(prior.write);
+    const write = crypto.randomUUID();
+    if (measured) coordinates.set(write, measured);
+    visits[position] = { status, note, revision: prior?.revision ?? stop.revision, write, locate };
+    saveNotice(persist() ? '이 기기에 저장됨 · 서버 동기화 대기 중' : '기기 저장 공간이 부족합니다. 페이지를 열어둔 채 다시 시도해주세요.');
+    clearTimeout(timer);
+    if (!conflicts) timer = setTimeout(() => void flushVisits(), 650);
+  }
+  async function flushVisits() {
+    if (flushing || loadingPhoto || conflicts || !active()) return;
+    if (!navigator.onLine) { saveNotice('오프라인 · 연결되면 방문 기록을 다시 저장합니다.'); return; }
+    flushing = true;
+    try {
+      while (active() && netStatus()) {
+        const [position, job] = Object.entries(visits)[0];
+        const measurement = coordinates.get(job.write);
+        coordinates.delete(job.write);
+        saveNotice('서버에 방문 기록을 저장하는 중입니다.');
+        voyage = await call('/stops/' + position, { method:'PUT', body:{ ...job, ...(measurement ? { location:measurement } : {}) } });
+        if (!active()) return;
+        if (visits[position]?.write === job.write) {
+          delete visits[position];
+          if (job.status !== 'pending' && Number(position) === selected) selected = next()?.position ?? selected;
+        } else visits[position].revision = pickStop(Number(position)).revision;
+        persist();
+      }
+      saveNotice('방문 기록이 서버에 저장됐습니다.');
+    } catch (error) {
+      if (!active()) return;
+      conflicts = error.status === 409;
+      saveNotice(conflicts ? '다른 화면에서 기록이 바뀌었어요. 보관할 기록을 선택해주세요.'
+        : '서버 저장에 실패했습니다. 기기에 남은 기록을 다시 저장할 수 있어요.');
+    } finally { flushing = false; if (active()) render(); }
+  }
+  async function reconcile(overwrite) {
+    voyage = await call('');
+    if (!active()) return;
+    if (overwrite && voyage.status === 'in_progress') {
+      for (const [position, pending] of Object.entries(visits)) {
+        pending.revision = pickStop(Number(position)).revision;
+        pending.write = crypto.randomUUID();
+      }
+    } else visits = {};
+    conflicts = false;
+    persist();
+    render();
+    if (overwrite) void flushVisits();
+  }
+  async function stateChange(status) {
+    if (flushing || netStatus()) {
+      await flushVisits();
+      if (flushing || netStatus()) return saveNotice('방문 기록을 먼저 동기화해주세요.');
+    }
+    if (status === 'abandoned' && !window.confirm('이 항해를 종료할까요? 남긴 기록은 마이로그에서 다시 볼 수 있어요.')) return;
+    voyage = await call('/status', { method:'PUT', body:{ status, revision:voyage.revision, write:crypto.randomUUID() } });
+    mode = 'voyage';
+    saveNotice('');
+    if (status==='completed') void loadRewards();
+  }
+  async function upload(job) {
+    loadingPhoto = true;
+    failedPhoto = undefined;
+    actionError = '';
+    render();
+    const progress = root.querySelector('#voyage-upload-status');
+    let localPhoto;
+    try {
+      progress.textContent = '사진을 변환하는 중입니다.';
+      job.blob ??= await compress(job.source);
+      if (!active()) return;
+      localPhoto = URL.createObjectURL(job.blob);
+      if (selected === job.position) {
+        const img = document.createElement('img');
+        img.src = localPhoto;
+        img.alt = '업로드할 사진 미리보기';
+        root.querySelector('#voyage-photo-preview')?.append(img);
+      }
+      voyage = await uploadWebp('/api/daylog/voyages/' + id + '/stops/' + job.position + '/photos/' + job.id,
+        job.blob, window.daylogAuth.token(), value => { progress.textContent = '사진 업로드 ' + value + '%'; });
+      if (!active()) return;
+      urls.set(job.id, localPhoto);
+      localPhoto = null;
+      toast('사진이 저장됐습니다.');
+    } catch (error) {
+      if (!active()) return;
+      if (job.blob) failedPhoto = job;
+      actionError = error.message;
+    } finally {
+      if (localPhoto) URL.revokeObjectURL(localPhoto);
+      loadingPhoto = false;
+      if (active()) { render(); if (netStatus()) void flushVisits(); }
+    }
+  }
+  function captureJournalFields() {
+    const form = root.querySelector('#journal-form');
+    if (!form) return;
+    if (!form.reportValidity()) throw new Error('항해일지 제목을 입력해주세요.');
+    const fields = new FormData(form);
+    journalDraft = { title: fields.get('title'), introduction: fields.get('introduction'), cover:fields.get('cover') || null };
+  }
+  async function saveJournal(published, useServerFields = false) {
+    if (!useServerFields) captureJournalFields();
+    voyage = await call('/journal', { method:'PUT', body:{ ...(useServerFields ? voyage.journal : journalDraft || voyage.journal),
+      published, revision:voyage.journal.revision, write:crypto.randomUUID() } });
+    if (!active()) return;
+    journalDraft = undefined;
+    mode = 'journal';
+    toast(published ? '공개 항해일지가 저장됐습니다.' : '비공개 항해일지가 저장됐습니다.');
+  }
+
+  const opts = { signal:lifetime.signal };
+  root.addEventListener('input', event => {
+    if (event.target.id === 'visit-note' && voyage.status === 'in_progress') {
+      queueVisit(visits[selected]?.status || pickStop().status, event.target.value);
+    }
+  }, opts);
+  root.addEventListener('change', event => {
+    if (!['voyage-file','voyage-camera'].includes(event.target.id) || loadingPhoto || failedPhoto) return;
+    if (flushing) { toast('방문 기록을 저장한 뒤 사진을 선택해주세요.'); event.target.value = ''; return; }
+    const source = event.target.files[0];
+    if (source) void upload({ source, position:selected, id:crypto.randomUUID() });
+  }, opts);
+  root.addEventListener('submit', async event => {
+    if (event.target.id !== 'journal-form') return;
+    event.preventDefault();
+    if (actionBusy) return;
+    actionBusy = true;
+    try { await saveJournal(voyage.journal.published); actionError = ''; }
+    catch (error) { actionError = error.message; }
+    finally { actionBusy = false; if (active()) render(); }
+  }, opts);
+  root.addEventListener('click', async event => {
+    const control = event.target.closest('button');
+    if (!control || !active()) return;
+    const d = control.dataset;
+    if (d.map) { chartMode = d.map; render(); return; }
+    if (d.stop) { selected = Number(d.stop); render(); root.querySelector('.voyage-current h2')?.scrollIntoView({ block:'nearest' }); return; }
+    if (d.visit) {
+      if (actionBusy) return;
+      queueVisit(d.visit, root.querySelector('#visit-note').value);
+      void flushVisits();
+      return;
+    }
+    if ('visitRetry' in d) { void flushVisits(); return; }
+    if ('photoRetry' in d && failedPhoto && !loadingPhoto) { void upload(failedPhoto); return; }
+    if (!('gps' in d) && !d.conflict && !d.voyageState && !d.photoDelete && !d.photoMove && !d.view
+      && !('journalPublish' in d) && !('journalPrivate' in d)) return;
+    if (actionBusy || loadingPhoto) return;
+    actionBusy = true;
+    control.disabled = true;
+    actionError = '';
+    try {
+      if ('gps' in d) {
+        const position = selected, note = root.querySelector('#visit-note').value;
+        saveNotice('이 방문의 위치를 확인하는 중입니다.');
+        const measured = await geo();
+        if (!active()) return;
+        queueVisit('visited', note, true, measured, position);
+        void flushVisits();
+        return;
+      }
+      if (d.conflict) await reconcile(d.conflict === 'local');
+      if (d.voyageState) await stateChange(d.voyageState);
+      if (d.photoDelete) {
+        voyage = await call('/photos/' + d.photoDelete, { method:'DELETE' });
+        if (failedPhoto?.id === d.photoDelete) failedPhoto = undefined;
+        if (urls.has(d.photoDelete)) { URL.revokeObjectURL(urls.get(d.photoDelete)); urls.delete(d.photoDelete); }
+      }
+      if (d.photoMove) {
+        const [index, delta] = d.photoMove.split(':').map(Number);
+        const photos = [...pickStop().photos], [item] = photos.splice(index,1);
+        photos.splice(index+delta,0,item);
+        voyage = await call('/stops/' + selected + '/order', { method:'PUT', body:{ photos } });
+      }
+      if (d.view) {
+        if (d.view==='preview') captureJournalFields();
+        mode = d.view;
+      }
+      if ('journalPublish' in d) await saveJournal(true);
+      if ('journalPrivate' in d) await saveJournal(false, true);
+    } catch (error) { actionError = error.message; }
+    finally { actionBusy = false; if (active()) render(); }
+  }, opts);
+  window.addEventListener('online', () => void flushVisits(), opts);
+  if (netStatus()) { saveNotice('이 기기의 방문 기록을 복구했습니다.'); void flushVisits(); }
+  render();
+  if(voyage.status==='completed') void loadRewards();
+  const points = voyage.stops.map(({ latitude, longitude }) => ({ latitude, longitude }));
+  if (points.every(point => Number.isFinite(point.latitude) && Number.isFinite(point.longitude))) {
+    request('/route', { method:'POST', body:{ stops:points }, signal:lifetime.signal })
+      .then(result => { if (active()) { route = result.route; if (chartMode === 'geo') render(); } }).catch(() => {});
+  }
+  return cleanup;
+}

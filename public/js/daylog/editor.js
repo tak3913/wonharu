@@ -1,0 +1,452 @@
+import { request } from './api.js';
+import { imageTypes, imageUrl, limits, uuidPattern } from './config.js';
+import { compress, uploadWebp } from './image.js';
+import { renderMap, mapLink } from './map.js';
+
+const blank = () => ({ title: '', description: '', region: '', themes: [], audience: '', cost: null, tags: [], cover: '', images: [], stops: [] });
+const stopDefaults = () => ({ name: '', kind: '', address: '', latitude: null, longitude: null, visitTime: '', stayMinutes: null, note: '', cost: null, reservation: false, link: '', images: [] });
+const steps = ['기본 정보', '목적지 및 일정', '미리보기 및 공개'];
+const money = (value, max) => !Number.isInteger(value) || value < 0 || value > max;
+const integer = value => value === '' ? null : Number(value);
+function sameDraft(left, right) {
+  if (left === right) return true;
+  if (!left || !right || typeof left !== 'object' || typeof right !== 'object') return false;
+  const keys = Object.keys(left);
+  return keys.length === Object.keys(right).length && keys.every(key => Object.hasOwn(right, key) && sameDraft(left[key], right[key]));
+}
+const fallback = '/assets/daylog/photo-fallback.svg';
+
+export async function mountEditor({ root, userId, options, escape, minutes, preview, toast, isCurrent }) {
+  const access = window.daylogAuth.token();
+  const call = (path, options) => request(path, { access: window.daylogAuth?.token() && isCurrent() ? window.daylogAuth.token() : access, ...options });
+  const params = new URLSearchParams(location.search);
+  const activeKey = 'daylog:active-draft:' + userId;
+  const read = key => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
+  const suppliedId = params.get('id') || (!params.has('new') && read(activeKey));
+  const id = uuidPattern.test(suppliedId || '') ? suppliedId : crypto.randomUUID();
+  const localKey = 'daylog:draft:' + userId + ':' + id;
+  const cache = read(localKey);
+  const endpoint = '/mine/' + id;
+  let data = blank();
+  let author = 'DAYLOG 여행자';
+  let revision = 0, liveRevision = null, version = 0, savedVersion = 0, current = 0;
+  let pending, timer, conflict = false, savingPublication = false, readyForDeletion = [], failedUpload, inflightUpload = false;
+  let dragIndex, placeResults = [], placeStatus = '', placeQuery = '', searchMode = 'places', mapOpen = !matchMedia('(max-width: 767px)').matches;
+  let route, routeRequest, searchRequest, coordsKey = '';
+  let note = '편집한 내용은 자동으로 저장됩니다.';
+  const urls = new Map(), fetching = new Map();
+  let mounted = true;
+
+  function dispose() {
+    mounted = false;
+    clearTimeout(timer);
+    routeRequest?.abort();
+    searchRequest?.abort();
+    for (const url of urls.values()) URL.revokeObjectURL(url);
+  }
+  const alive = () => mounted && isCurrent();
+  const mark = message => {
+    note = message;
+    const indicator = root.querySelector('#draft-status');
+    if (alive() && indicator) indicator.textContent = message;
+  };
+  const persist = () => {
+    try {
+      localStorage.setItem(localKey, JSON.stringify({ data, revision, liveRevision, dirty: version > savedVersion }));
+      localStorage.setItem(activeKey, JSON.stringify(id));
+      return true;
+    } catch { return false; }
+  };
+  const bindUrl = () => history.replaceState(null, '', '/create-course?id=' + id);
+  if (suppliedId) {
+    try {
+      const server = await call(endpoint);
+      if (!alive()) return dispose;
+      if (server.status === 'archived') throw Object.assign(new Error('보관된 코스입니다.'), { status: 410 });
+      author = server.author;
+      revision = server.revision;
+      liveRevision = server.liveRevision;
+      data = { ...blank(), ...server.data, stops: (server.data?.stops || []).map(stop => ({ ...stopDefaults(), ...stop })) };
+      if (cache?.dirty) {
+        conflict = cache.revision !== revision && !sameDraft(cache.data, server.data);
+        data = cache.data;
+        if (!sameDraft(cache.data, server.data)) version++;
+        if (!conflict) note = '이 브라우저에서 초안을 복구했습니다.';
+      } else note = '서버 초안을 불러왔습니다.';
+    } catch (error) {
+      if (!alive()) return dispose;
+      if (!cache || (error.status === 404 && cache.revision > 0) || error.status === 410) {
+        if (error.status !== 404 || suppliedId === params.get('id')) {
+          root.innerHTML = `<div class="frame simple-page"><h1>코스를 열 수 없어요</h1><p>${escape(error.message)}</p><a href="/my-log">마이로그</a> · <a href="/create-course?new=1">새 코스</a></div>`;
+          return dispose;
+        }
+      } else {
+        ({ data, revision, liveRevision } = cache);
+        version++;
+        note = '브라우저에서 초안을 복구했습니다. 서버 저장을 다시 시도합니다.';
+      }
+    }
+  }
+  if (!alive()) return dispose;
+  bindUrl();
+  if (conflict) note = '서버 초안이 변경되었습니다. 저장할 버전을 선택해주세요.';
+  else if (version) schedule();
+
+  function schedule() {
+    clearTimeout(timer);
+    if (!conflict && alive()) timer = setTimeout(() => { save().catch(() => {}); }, 850);
+  }
+  function changed() {
+    version++;
+    mark(persist() ? '브라우저에 저장됨 · 서버 저장 대기 중' : '브라우저 복구본을 저장하지 못했습니다. 서버 저장을 시도합니다.');
+    schedule();
+  }
+  async function cleanup() {
+    const paths = readyForDeletion;
+    readyForDeletion = [];
+    const results = await Promise.allSettled(paths.map(path => call('/images/' + id + '/' + path.split('/').pop().slice(0, -5), { method: 'DELETE' })));
+    readyForDeletion.push(...paths.filter((_, index) => results[index].status === 'rejected'));
+  }
+  async function save(publish = false) {
+    clearTimeout(timer);
+    if (!alive() || conflict) return;
+    if (pending) {
+      await pending;
+      if (!publish) { if (version > savedVersion) schedule(); return; }
+    }
+    if (!publish && version === savedVersion && revision) return;
+    const saved = version;
+    mark(publish ? '코스를 공개하는 중입니다.' : '서버에 저장하는 중입니다.');
+    pending = call(endpoint, { method: 'PUT', body: { revision, data, publish } }).then(result => {
+      revision = result.revision;
+      liveRevision = result.liveRevision;
+      savedVersion = saved;
+      persist();
+      if (alive()) mark(publish ? '공개되었습니다.' : '서버에 저장됨');
+      if (version > saved) schedule();
+      else if (alive() && !publish) void cleanup();
+      return result;
+    }).catch(error => {
+      conflict = error.status === 409;
+      const localSaved = persist();
+      mark(conflict ? error.message : (localSaved ? '서버 저장 실패 · 브라우저 복구본 보관 중' : '저장에 실패했습니다. 페이지를 닫기 전에 다시 시도해주세요.'));
+      if (conflict && alive()) render();
+      throw error;
+    }).finally(() => { pending = null; });
+    return pending;
+  }
+
+  function hydrate(container) {
+    for (const img of container.querySelectorAll('img[data-file]')) {
+      const path = img.dataset.file;
+      if (urls.has(path)) { img.src = urls.get(path); continue; }
+      if (!fetching.has(path)) fetching.set(path, fetch(imageUrl(path), { headers: { Authorization: 'Bearer ' + (window.daylogAuth.token() || access) } })
+        .then(response => { if (!response.ok) throw new Error(); return response.blob(); })
+        .then(blob => {
+          if (!alive()) return fallback;
+          const url = URL.createObjectURL(blob);
+          urls.set(path, url);
+          return url;
+        }).catch(() => fallback).finally(() => fetching.delete(path)));
+      fetching.get(path).then(url => { if (alive() && img.isConnected) img.src = url; });
+    }
+  }
+  const image = (path, alt) => `<img src="${urls.get(path) || fallback}" data-file="${escape(path)}" alt="${alt}">`;
+  function photos(type, index, paths, max) {
+    return `<div class="upload-box"><div class="upload-photos">${paths.map((path, ordinal) => `<figure>${image(path, ordinal + 1 + '번 사진')}
+      <button type="button" class="button secondary" data-remove-image="${type}:${index}:${ordinal}">사진 삭제</button></figure>`).join('')}</div>
+      ${paths.length < max || type === 'cover' ? `<label class="upload-label">${type === 'cover' && paths.length ? '대표 이미지 변경' : '사진 선택'}<input type="file" accept="${imageTypes.join(',')}" data-upload="${type}:${index}" ${inflightUpload ? 'disabled' : ''}></label>` : ''}
+      <small>${paths.length}/${max}장 · JPG, PNG, WebP</small></div>`;
+  }
+  function basic() {
+    return `<section class="editor-card editor-basic"><h2>코스 기본 정보</h2><div class="editor-fields">
+      <label>코스 제목 <span>*</span><input data-field="title" maxlength="100" value="${escape(data.title)}" placeholder="예: 성수에서 천천히 보내는 오후"></label>
+      <label>코스 소개<textarea data-field="description" maxlength="3000" rows="4" placeholder="이 하루를 어떻게 보내면 좋을까요?">${escape(data.description)}</textarea></label>
+      <div class="fields-pair"><label>지역 <span>*</span><select data-field="region"><option value="">서울 지역 선택</option>${options.regions.map(region => `<option value="${region.id}" ${region.id === data.region ? 'selected' : ''}>${escape(region.name)}</option>`).join('')}</select></label>
+      <label>추천 대상<input data-field="audience" maxlength="120" value="${escape(data.audience)}" placeholder="예: 전시를 좋아하는 친구"></label></div>
+      <fieldset><legend>테마 *</legend><div class="editor-chips">${options.categories.map(item => `<label><input type="checkbox" data-theme="${item.id}" ${data.themes.includes(item.id) ? 'checked' : ''}> ${item.name}</label>`).join('')}</div></fieldset>
+      <div class="fields-pair"><label>예상 비용 (원)<input type="number" min="0" max="100000000" data-field="cost" value="${escape(data.cost)}"></label>
+      <label>태그<input data-field="tags" maxlength="320" value="${escape(data.tags.join(', '))}" placeholder="산책, 전시, 커피"></label></div>
+    </div></section><section class="editor-card"><h2>대표 이미지 *</h2>${photos('cover', 0, data.cover ? [data.cover] : [], 1)}
+    <h2>추가 이미지</h2>${photos('course', 0, data.images, limits.additionalImages)}</section>`;
+  }
+  function stopField(stop, index, key, label, attrs = '') {
+    return `<label>${label}<input data-stop="${index}:${key}" ${attrs} value="${escape(stop[key])}"></label>`;
+  }
+  function stopCard(stop, index) {
+    return `<article class="editor-card stop-editor" data-stop-card="${index}"><header><h3><span class="editor-marker">${index + 1}</span> <span data-stop-name="${index}">${escape(stop.name || '직접 등록한 장소')}</span></h3>
+      <div class="editor-actions"><button class="button secondary drag-grip" type="button" draggable="true" data-drag="${index}" aria-label="${index + 1}번 장소 끌어서 이동">↕</button>
+      <button class="button secondary" type="button" data-order="${index}:-1" ${index === 0 ? 'disabled' : ''} aria-label="${index + 1}번 장소 위로">↑</button>
+      <button class="button secondary" type="button" data-order="${index}:1" ${index + 1 === data.stops.length ? 'disabled' : ''} aria-label="${index + 1}번 장소 아래로">↓</button>
+      <button class="button secondary" type="button" data-delete-stop="${index}">삭제</button></div></header>
+      <div class="editor-fields"><div class="fields-pair">${stopField(stop,index,'name','장소명 *','maxlength="160"')}${stopField(stop,index,'kind','카테고리 *','maxlength="60"')}</div>
+      ${stopField(stop,index,'address','주소 또는 좌표 *','maxlength="250"')}
+      <div class="fields-pair">${stopField(stop,index,'latitude','위도','type="number" min="-90" max="90" step="any"')}${stopField(stop,index,'longitude','경도','type="number" min="-180" max="180" step="any"')}</div>
+      <div class="fields-pair">${stopField(stop,index,'visitTime','방문 시간','type="time"')}${stopField(stop,index,'stayMinutes','예상 체류 (분)','type="number" min="1" max="720"')}</div>
+      <label>추천 설명<textarea data-stop="${index}:note" maxlength="1200" rows="2">${escape(stop.note)}</textarea></label>
+      <div class="fields-pair">${stopField(stop,index,'cost','예상 비용 (원)','type="number" min="0" max="100000000"')}${stopField(stop,index,'link','참고 링크','type="url" maxlength="500"')}</div>
+      <label class="reservation"><input type="checkbox" data-stop="${index}:reservation" ${stop.reservation ? 'checked' : ''}> 예약 필요</label>
+      <div class="editor-fields"><strong>장소 사진</strong>${photos('stop', index, stop.images, limits.stopImages)}</div></div></article>`;
+  }
+  function resultsHtml() {
+    return `<p role="status">${escape(placeStatus)}</p>${placeResults.length ? '<ul class="place-search-results">' + placeResults.map((place, index) => {
+      const link = mapLink(place.latitude, place.longitude);
+      return `<li><div><strong>${escape(place.name)}</strong><p>${escape([place.kind, place.address].filter(Boolean).join(' · '))}</p>
+        ${link ? `<small>${place.latitude}, ${place.longitude} · <a href="${link}" target="_blank" rel="noopener noreferrer">지도에서 보기</a></small>` : ''}</div>
+        <button class="button secondary" type="button" data-add-place="${index}">추가</button></li>`;
+    }).join('') + '</ul>' : ''}`;
+  }
+  const stay = () => data.stops.reduce((sum, stop) => sum + (stop.stayMinutes || 0), 0);
+  const routeHtml = () => renderMap({ stops: data.stops, route, tiles: options.tiles }) + `<p class="editor-map-time">예상 시간 <strong>${minutes(stay() + (route?.travelMinutes || 0))}</strong>${route ? ' · 체류 및 도보 이동' : ' · 체류 시간 합계'}</p>`;
+  function itinerary() {
+    return `<div class="editor-stops"><section class="editor-card"><header><h2>목적지 추가</h2><small>${data.stops.length}/${limits.stops}곳</small></header>
+      <form id="place-search"><label class="sr-only" for="place-mode">검색 대상</label><select id="place-mode" name="mode"><option value="places">장소 검색</option><option value="events" ${searchMode === 'events' ? 'selected' : ''}>공개 행사</option></select>
+      <label class="sr-only" for="place-query">장소 또는 행사 이름</label><input type="search" id="place-query" name="q" maxlength="80" value="${escape(placeQuery)}" placeholder="장소 또는 행사 이름" required>
+      <button class="button primary" type="submit">검색</button></form><div id="place-results">${resultsHtml()}</div>
+      <button class="button secondary" type="button" data-manual>장소 직접 등록</button></section>${data.stops.map(stopCard).join('')}</div>
+      <details class="editor-card editor-map" ${mapOpen ? 'open' : ''}><summary>항로 미리보기</summary><div id="editor-map">${routeHtml()}</div></details>`;
+  }
+  function issues() {
+    const errors = [];
+    if (!data.title.trim()) errors.push('코스 제목');
+    if (!data.region) errors.push('서울 지역');
+    if (!data.themes.length) errors.push('테마');
+    if (!data.cover) errors.push('대표 이미지');
+    if (data.cost !== null && money(data.cost, 100000000)) errors.push('예상 비용');
+    if (data.stops.length < limits.minimumStops) errors.push('목적지 2곳 이상');
+    const keys = new Set();
+    for (const [index, stop] of data.stops.entries()) {
+      const coordinates = stop.latitude !== null && stop.longitude !== null && Math.abs(stop.latitude) <= 90 && Math.abs(stop.longitude) <= 180;
+      const key = placeKey(stop);
+      if (!stop.name.trim() || !stop.kind.trim() || (!stop.address.trim() && !coordinates)
+        || ((stop.latitude === null || stop.longitude === null) && stop.latitude !== stop.longitude)
+        || (stop.latitude !== null && !coordinates)
+        || (stop.stayMinutes !== null && (money(stop.stayMinutes, 720) || !stop.stayMinutes))
+        || (stop.cost !== null && money(stop.cost, 100000000)) || (stop.link && !/^https?:\/\/[^\s]+$/.test(stop.link))
+        || keys.has(key) || stop.sourceRef === 'mock') errors.push(`${index + 1}번 목적지 정보 확인`);
+      keys.add(key);
+    }
+    return errors;
+  }
+  function renderPreview() {
+    const body = root.querySelector('#editor-preview');
+    if (!body) return;
+    const path = value => value ? (urls.get(value) || imageUrl(value)) : '';
+    preview(body, { ...data, title: data.title || '제목 없는 코스', author, image: path(data.cover), images: data.images.map(path),
+      route, distanceMeters: route?.distanceMeters, duration: stay() + (route?.travelMinutes || 0),
+      stops: data.stops.map(stop => ({ ...stop, image: path(stop.images[0]), images: stop.images.map(path) })),
+    }, hydrate);
+  }
+  function render() {
+    if (!alive()) return;
+    root.innerHTML = `<section class="frame editor"><header class="editor-heading"><div><p class="eyebrow"><img src="/assets/daylog/compass.svg" alt=""> DAYLOG 코스 만들기</p><h1>${steps[current]}</h1></div><p id="draft-status" role="status">${escape(note)}</p></header>
+      <nav class="editor-steps" aria-label="제작 단계">${steps.map((step, index) => `<button type="button" data-step="${index}" ${current === index ? 'aria-current="step"' : ''}><span>${index + 1}</span>${step}</button>`).join('')}</nav>
+      ${conflict ? '<div class="editor-notice"><button type="button" class="button secondary" data-resolve="server">서버 초안 사용</button><button type="button" class="button secondary" data-resolve="local">이 브라우저 초안으로 덮어쓰기</button></div>' : ''}
+      <div class="editor-layout ${current === 2 ? 'preview-layout' : ''}">${current === 0 ? basic() : current === 1 ? itinerary() : '<div id="editor-preview"></div>'}</div>
+      <p id="upload-progress" role="status"></p>${failedUpload ? '<button type="button" class="button secondary" data-retry-upload>사진 업로드 재시도</button>' : ''}
+      <div class="editor-bottom">${current ? '<button type="button" class="button secondary" data-back>이전</button>' : ''}
+      <button type="button" class="button secondary" data-save>임시 저장</button>
+      ${current < 2 ? '<button type="button" class="button primary" data-next>다음 단계</button>' : '<button type="button" class="button primary" data-publish>코스 공개</button>'}</div></section>`;
+    root.querySelector('.editor-map')?.addEventListener('toggle', event => { mapOpen = event.target.open; });
+    hydrate(root);
+    if (current === 2) renderPreview();
+  }
+  const placeKey = stop => [stop.name, stop.address || [stop.latitude?.toFixed(5), stop.longitude?.toFixed(5)].join(',')].join('|').replace(/\s/g, '').toLowerCase();
+  function addStop(place) {
+    if (data.stops.length >= limits.stops) return toast(`목적지는 최대 ${limits.stops}곳까지 추가할 수 있어요.`);
+    if (place && data.stops.some(stop => placeKey(stop) === placeKey(place))) return toast('이미 추가한 목적지입니다.');
+    data.stops.push({ ...stopDefaults(), ...place });
+    markStopChange();
+    root.querySelector(`[data-stop="${data.stops.length - 1}:name"]`)?.focus();
+  }
+  function markStopChange() { changed(); render(); updateMap(); }
+  function updateMap() {
+    const coords = data.stops.map(({ latitude, longitude }) => ({ latitude, longitude }));
+    const nextKey = JSON.stringify(coords);
+    if (coordsKey !== nextKey) {
+      coordsKey = nextKey;
+      route = null;
+      routeRequest?.abort();
+      const controller = new AbortController();
+      routeRequest = controller;
+      if (coords.length >= 2 && coords.every(stop => stop.latitude !== null && stop.longitude !== null)) {
+        call('/route', { method: 'POST', body: { stops: coords }, signal: controller.signal }).then(result => {
+          if (!alive() || controller.signal.aborted) return;
+          route = result.route;
+          if (root.querySelector('#editor-map')) root.querySelector('#editor-map').innerHTML = routeHtml();
+          if (current === 2) renderPreview();
+        }).catch(() => {});
+      }
+    }
+    const map = root.querySelector('#editor-map');
+    if (map) map.innerHTML = routeHtml();
+  }
+  function move(from, to, keyboard = false) {
+    if (inflightUpload) return toast('사진 업로드 후 순서를 바꿔주세요.');
+    if (from === to || to < 0 || to >= data.stops.length) return;
+    const [stop] = data.stops.splice(from, 1);
+    data.stops.splice(to, 0, stop);
+    markStopChange();
+    if (keyboard) {
+      const buttons = [...root.querySelectorAll(`[data-stop-card="${to}"] [data-order]:not(:disabled)`)];
+      (buttons.find(button => button.dataset.order.endsWith(':' + Math.sign(to - from))) || buttons[0])?.focus();
+    }
+  }
+  async function upload(job) {
+    inflightUpload = true;
+    failedUpload = undefined;
+    render();
+    const progress = root.querySelector('#upload-progress');
+    try {
+      progress.textContent = '사진을 변환하는 중입니다.';
+      job.blob ??= await compress(job.file);
+      if (!alive()) return;
+      const result = await uploadWebp('/api/daylog/images/' + id + '/' + job.fileId, job.blob,
+        window.daylogAuth.token() || access, value => { progress.textContent = `사진 업로드 ${value}%`; });
+      if (!alive()) return;
+      urls.set(result.path, URL.createObjectURL(job.blob));
+      if (job.type === 'cover') {
+        if (data.cover) readyForDeletion.push(data.cover);
+        data.cover = result.path;
+      } else (job.type === 'course' ? data.images : job.stop.images).push(result.path);
+      changed();
+      toast('사진을 추가했습니다.');
+    } catch (error) {
+      if (job.blob) failedUpload = job;
+      if (alive()) toast(error.message || '사진을 열 수 없습니다.');
+    } finally { inflightUpload = false; if (alive()) render(); }
+  }
+
+  const events = new AbortController();
+  const cleanupEditor = () => { events.abort(); dispose(); };
+  root.addEventListener('input', ({ target }) => {
+    if (target.name === 'q') placeQuery = target.value;
+    if (target.name === 'mode') searchMode = target.value;
+    const { field, theme, stop } = target.dataset;
+    const value = target.type === 'checkbox' ? target.checked : target.type === 'number' ? integer(target.value) : target.value;
+    if (field) data[field] = field === 'tags' ? value.split(',').map(tag => tag.trim().slice(0, 30)).filter(Boolean).slice(0, 12) : value;
+    else if (theme) data.themes = value ? [...data.themes, theme] : data.themes.filter(item => item !== theme);
+    else if (stop) {
+      const [index, key] = stop.split(':');
+      data.stops[index][key] = value;
+      if (key === 'name') root.querySelector(`[data-stop-name="${index}"]`).textContent = value || '직접 등록한 장소';
+      if (['latitude','longitude','stayMinutes'].includes(key)) updateMap();
+    } else return;
+    changed();
+  }, { signal: events.signal });
+  root.addEventListener('change', ({ target }) => {
+    if (!target.dataset.upload || !target.files[0] || inflightUpload) return;
+    const [type, index] = target.dataset.upload.split(':');
+    void upload({ type, stop: data.stops[index], file: target.files[0], fileId: crypto.randomUUID() });
+  }, { signal: events.signal });
+  root.addEventListener('submit', async event => {
+    if (event.target.id !== 'place-search') return;
+    event.preventDefault();
+    searchRequest?.abort();
+    const controller = new AbortController();
+    searchRequest = controller;
+    const out = root.querySelector('#place-results');
+    placeResults = [];
+    placeStatus = '검색 중입니다.';
+    out.innerHTML = resultsHtml();
+    try {
+      if (searchMode === 'events') {
+        const response = await fetch('/api/events?' + new URLSearchParams({ region: 'seoul', q: placeQuery.trim(), pageSize: '8', upcoming: '1' }), { signal: controller.signal });
+        if (!response.ok) throw new Error('공개 행사를 검색하지 못했습니다.');
+        const result = await response.json();
+        if (!alive() || controller.signal.aborted) return;
+        placeResults = result.events.map(item => ({ name: item.title, kind: '행사', address: item.address || '',
+          latitude: item.latitude ?? null, longitude: item.longitude ?? null,
+          sourceRef: item.id, link: new URL('/events/' + encodeURIComponent(item.id.replace(/^db:/, '')), location.origin).href }));
+        placeStatus = placeResults.length ? '' : '검색 결과가 없습니다.';
+      } else {
+        const result = await call('/places?' + new URLSearchParams({ q: placeQuery.trim() }), { signal: controller.signal });
+        if (!alive() || controller.signal.aborted) return;
+        placeResults = result.places;
+        placeStatus = result.source === 'mock' ? '장소 검색 미연결 · 실제 목적지는 직접 등록해주세요.'
+          : placeResults.length ? '' : '검색 결과가 없습니다.';
+      }
+    } catch (error) { if (!controller.signal.aborted) placeStatus = error.message; }
+    if (alive() && !controller.signal.aborted && current === 1) root.querySelector('#place-results').innerHTML = resultsHtml();
+  }, { signal: events.signal });
+  for (const type of ['dragstart','dragover','drop','dragend']) root.addEventListener(type, event => {
+    const target = event.target.closest('[data-stop-card]');
+    if (type === 'dragstart') {
+      if (!event.target.matches('[data-drag]') || inflightUpload) { event.preventDefault(); return; }
+      dragIndex = Number(event.target.dataset.drag);
+      event.dataTransfer.setData('text/plain', String(dragIndex));
+      event.dataTransfer.effectAllowed = 'move';
+    }
+    if (target && dragIndex !== undefined && type === 'dragover') event.preventDefault();
+    if (target && dragIndex !== undefined && type === 'drop') { event.preventDefault(); move(dragIndex, Number(target.dataset.stopCard)); dragIndex = undefined; }
+    if (type === 'dragend') dragIndex = undefined;
+  }, { signal: events.signal });
+  root.addEventListener('click', async event => {
+    const action = event.target.closest('button')?.dataset;
+    if (!action) return;
+    if ('step' in action || 'next' in action || 'back' in action) {
+      if (inflightUpload || savingPublication) return toast('현재 작업이 끝날 때까지 기다려주세요.');
+      current = Number(action.step ?? current + ('next' in action ? 1 : -1));
+      render(); updateMap();
+      root.querySelector('[aria-current="step"]')?.focus();
+    }
+    if ('save' in action) try { await save(); } catch (error) { toast(error.message); }
+    if ('manual' in action && !inflightUpload) addStop();
+    if ('addPlace' in action && !inflightUpload) {
+      const selected = placeResults[Number(action.addPlace)];
+      if (selected) addStop(selected);
+    }
+    if (action.order) { const [index, delta] = action.order.split(':').map(Number); move(index, index + delta, true); }
+    if ('deleteStop' in action && !inflightUpload) {
+      const [removed] = data.stops.splice(Number(action.deleteStop), 1);
+      if (failedUpload?.stop === removed) failedUpload = undefined;
+      readyForDeletion.push(...removed.images);
+      markStopChange();
+      root.querySelector('[data-manual]')?.focus();
+    }
+    if (action.removeImage && !inflightUpload) {
+      const [type, index, ordinal] = action.removeImage.split(':');
+      if (type === 'cover') { readyForDeletion.push(data.cover); data.cover = ''; }
+      else readyForDeletion.push(...(type === 'course' ? data.images : data.stops[index].images).splice(Number(ordinal), 1));
+      changed(); render();
+    }
+    if ('retryUpload' in action && failedUpload && !inflightUpload) void upload(failedUpload);
+    if (action.resolve) {
+      try {
+        const server = await call(endpoint);
+        if (!alive()) return;
+        revision = server.revision;
+        liveRevision = server.liveRevision;
+        if (action.resolve === 'server') {
+          data = { ...blank(), ...server.data, stops: (server.data?.stops || []).map(stop => ({ ...stopDefaults(), ...stop })) };
+          savedVersion = version;
+          mark('서버 초안을 불러왔습니다.');
+        } else changed();
+        conflict = false;
+        persist(); render(); updateMap();
+        if (action.resolve === 'local') await save();
+      } catch (error) { toast(error.message); }
+    }
+    if ('publish' in action && !savingPublication && !inflightUpload && !conflict) {
+      const errors = issues();
+      if (errors.length) return mark('공개 전 확인해주세요 · ' + errors.join(', '));
+      savingPublication = true;
+      event.target.closest('button').disabled = true;
+      try {
+        const result = await save(true);
+        if (alive() && result) {
+          await cleanup();
+          try {
+            if (read(activeKey) === id) localStorage.removeItem(activeKey);
+            localStorage.removeItem(localKey);
+          } catch { /* The server holds the published version. */ }
+          location.assign('/courses/' + result.slug);
+        }
+      } catch (error) { toast(error.message); }
+      finally { savingPublication = false; if (alive()) render(); }
+    }
+  }, { signal: events.signal });
+  render();
+  updateMap();
+  return cleanupEditor;
+}
