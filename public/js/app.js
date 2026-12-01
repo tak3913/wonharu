@@ -29,7 +29,7 @@ const state = {
 };
 
 // ---------- 저장(내 달력·찜) ----------
-const SAVED_KEY = 'duck-calendar:saved-events:v1';
+const SAVED_KEY = daylogCalendar.keyFor(null);
 const FAVORITE_KEY = 'duck-calendar:favorites:v1';
 let activeSavedKey = SAVED_KEY;
 let activeFavoriteKey = FAVORITE_KEY;
@@ -37,13 +37,13 @@ function readObject(key) {
   try { const value = JSON.parse(localStorage.getItem(key) || '{}'); return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; }
   catch { return {}; }
 }
-let savedEvents = readObject(activeSavedKey);
+let savedEvents = daylogCalendar.read(activeSavedKey);
 let favorites = readObject(activeFavoriteKey);
 function persist(key, value, failure) {
   try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { notify(failure, true); return false; }
 }
-const savedFor = key => Array.isArray(savedEvents[key]) ? savedEvents[key] : [];
-const canonicalKey = show => show.canonicalId || (/^PF\d+$/.test(show.id || '') ? `kopis:${show.id}` : show.id);
+const savedFor = key => daylogCalendar.onDate(savedEvents, key);
+const canonicalKey = daylogCalendar.identity;
 const favoriteKey = show => canonicalKey(show).startsWith('kopis:') ? canonicalKey(show).slice(6) : show.id;
 const occursOn = (show, key) => Boolean(show.startDate && show.endDate && show.startDate <= dotted(key) && dotted(key) <= show.endDate);
 const hasValidPeriod = show => /^\d{4}\.\d{2}\.\d{2}$/.test(show.startDate || '') && /^\d{4}\.\d{2}\.\d{2}$/.test(show.endDate || '');
@@ -57,24 +57,30 @@ function toggleFavorite(show) {
   refreshAll();
 }
 function addToDate(show, key) {
-  if (!key || savedFor(key).some(item => canonicalKey(item) === canonicalKey(show))) return false;
-  savedEvents[key] = [...savedFor(key), { id: show.id, canonicalId: show.canonicalId, kind: show.kind, genre: show.genre, title: show.title,
-    venue: show.venue, startDate: show.startDate, endDate: show.endDate, status: show.status }];
-  persist(activeSavedKey, savedEvents, '일정을 저장하지 못했습니다. 브라우저 저장 공간을 확인해주세요.');
-  return true;
+  if (!key) return false;
+  try {
+    const added = daylogCalendar.add(activeSavedKey, key, { id: show.id, canonicalId: show.canonicalId, kind: show.kind, genre: show.genre, title: show.title,
+      venue: show.venue, startDate: show.startDate, endDate: show.endDate, status: show.status });
+    savedEvents = daylogCalendar.read(activeSavedKey);
+    return added;
+  } catch {
+    notify('일정을 저장하지 못했습니다. 브라우저 저장 공간을 확인해주세요.', true);
+    return false;
+  }
 }
 function removeFromDate(key, id) {
-  savedEvents[key] = savedFor(key).filter(item => item.id !== id);
-  if (!savedEvents[key].length) delete savedEvents[key];
-  persist(activeSavedKey, savedEvents, '일정을 저장하지 못했습니다. 브라우저 저장 공간을 확인해주세요.');
-  refreshAll();
+  try {
+    daylogCalendar.remove(activeSavedKey, key, id);
+    savedEvents = daylogCalendar.read(activeSavedKey);
+    refreshAll();
+  } catch { notify('일정을 삭제하지 못했습니다. 브라우저 저장 공간을 확인해주세요.', true); }
 }
 window.addEventListener('duck-auth-changed', event => {
-  const nextKey = event.detail.userId ? `${SAVED_KEY}:user:${event.detail.userId}` : SAVED_KEY;
+  const nextKey = daylogCalendar.keyFor(event.detail.userId);
   if (nextKey === activeSavedKey) return;
   activeSavedKey = nextKey;
   activeFavoriteKey = event.detail.userId ? `${FAVORITE_KEY}:user:${event.detail.userId}` : FAVORITE_KEY;
-  savedEvents = readObject(activeSavedKey);
+  savedEvents = daylogCalendar.read(activeSavedKey);
   favorites = readObject(activeFavoriteKey);
   refreshAll();
 });
@@ -189,7 +195,7 @@ on('saveEventForm', 'submit', event => {
   const key = $('saveEventDate').value;
   if (!key || !occursOn(pendingShow, key)) { $('saveEventMessage').textContent = '행사 기간 안의 날짜를 선택해주세요.'; return; }
   if (savedFor(key).some(item => canonicalKey(item) === canonicalKey(pendingShow))) { $('saveEventMessage').textContent = '이미 이 날짜에 저장한 행사입니다.'; return; }
-  addToDate(pendingShow, key);
+  if (!addToDate(pendingShow, key)) return;
   $('saveEventModal').classList.remove('active');
   $('showDetailModal').classList.remove('active');
   const [year, month] = key.split('-').map(Number);
@@ -387,6 +393,11 @@ function selectDate(key) {
   renderCalendar(); renderDayPanel();
   if (window.matchMedia('(max-width: 900px)').matches) $('dayPanelTitle')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
+function openSavedDetail(show) {
+  if (show.kind === 'course' && /^course:[a-z0-9-]+$/.test(show.id)) {
+    location.assign('/courses/' + show.id.slice(7));
+  } else openDetail(show.id);
+}
 function renderDayPanel() {
   const list = $('dayPanelList'); if (!list) return;
   list.replaceChildren();
@@ -396,7 +407,7 @@ function renderDayPanel() {
   $('dayPanelTitle').textContent = `${Number(key.slice(5, 7))}월 ${Number(key.slice(8))}일 내 일정`;
   const items = savedFor(key);
   if (!items.length) list.append(emptyNote('이날 담은 일정이 없습니다. 아래에서 이날의 공연·전시를 찾아 담아보세요.'));
-  for (const show of items) list.append(savedRow(show, [['정보 보기', () => openDetail(show.id)], ['삭제', () => removeFromDate(key, show.id), 'date-remove']]));
+  for (const show of items) list.append(savedRow(show, [['정보 보기', () => openSavedDetail(show)], ['삭제', () => removeFromDate(key, show.id), 'date-remove']]));
 }
 function renderSavedSchedule() {
   const container = $('savedSchedule'); if (!container) return;
@@ -472,7 +483,7 @@ function renderDateModal() {
     retry.addEventListener('click', () => loadDateEvents(true)); list.append(retry);
   }
   if (!candidates.length && !lookup.loading) list.append(emptyNote(lookup.error ? '표시 가능한 결과가 없습니다.' : '이 날짜에 표시할 공연·전시가 없습니다.'));
-  for (const show of candidates) list.append(savedRow(show, [['정보 보기', () => openDetail(show.id)], ['이날 담기', () => { addToDate(show, key); refreshAll(); renderDateModal(); notify('내 달력에 담았습니다.'); }, 'date-add']]));
+  for (const show of candidates) list.append(savedRow(show, [['정보 보기', () => openDetail(show.id)], ['이날 담기', () => { if (!addToDate(show, key)) return; refreshAll(); renderDateModal(); notify('내 달력에 담았습니다.'); }, 'date-add']]));
   if (!lookup.loading && Object.values(lookup.hasMore).some(Boolean)) {
     const more = document.createElement('button'); more.className = 'user-btn'; more.type = 'button'; more.textContent = '이날의 공연·전시 더 보기';
     more.addEventListener('click', () => loadDateEvents(false)); list.append(more);
@@ -588,6 +599,8 @@ function syncExploreUrl() {
   if (state.range.preset !== 'month') params.set('period', state.range.preset);
   if (state.range.preset === 'custom') { params.set('from', state.range.from); params.set('to', state.range.to); }
   if (state.region !== 'all') params.set('region', state.region);
+  if (state.cityCode) params.set('cityCode', state.cityCode);
+  if (state.districtCode) params.set('districtCode', state.districtCode);
   if (state.sort !== 'start') params.set('sort', state.sort);
   const query = params.toString();
   history.replaceState(history.state, '', `/explore${query ? `?${query}` : ''}`);
@@ -603,6 +616,8 @@ function readExploreUrl() {
     && (new Date(`${to}T00:00:00`) - new Date(`${from}T00:00:00`)) / 86400000 < MAX_RANGE_DAYS) state.range = { preset: 'custom', from, to };
   else if (['weekend', 'week', 'next-month'].includes(period)) state.range = { preset: period, ...presetRange(period) };
   if (['seoul', 'gyeonggi', 'incheon'].includes(params.get('region'))) state.region = params.get('region');
+  if (state.region === 'gyeonggi' && /^\d{10}$/.test(params.get('cityCode'))) state.cityCode = params.get('cityCode');
+  if (state.region !== 'all' && /^\d{10}$/.test(params.get('districtCode'))) state.districtCode = params.get('districtCode');
   if (['start', 'end', 'title'].includes(params.get('sort'))) state.sort = params.get('sort');
   $('periodFilter').value = state.range.preset; $('periodFrom').value = state.range.from; $('periodTo').value = state.range.to;
   $('periodFromLabel').hidden = $('periodToLabel').hidden = state.range.preset !== 'custom';
@@ -720,7 +735,23 @@ function openLinkedDetail() {
 
 
 restoreOAuthView();
-if (PAGE === 'calendar' && !state.selectedDate) state.selectedDate = todayKey();
+if (PAGE === 'calendar') {
+  const date = new URLSearchParams(location.search).get('date');
+  if (/^[1-9]\d{3}-\d{2}-\d{2}$/.test(date || '') && Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date) {
+    [state.year, state.month] = date.split('-').map(Number);
+    state.selectedDate = date;
+  } else if (!state.selectedDate) state.selectedDate = todayKey();
+}
+window.addEventListener('storage', event => {
+  if (event.key !== activeSavedKey && event.key !== null) return;
+  savedEvents = daylogCalendar.read(activeSavedKey);
+  refreshAll();
+});
+window.addEventListener('pageshow', event => {
+  if (!event.persisted) return;
+  savedEvents = daylogCalendar.read(activeSavedKey);
+  refreshAll();
+});
 if (PAGE === 'explore') { readExploreUrl(); loadRegionOptions(); loadEvents(); }
 if (PAGE === 'home') {
   if (/^#category-/.test(location.hash)) history.replaceState(null, '', '/');

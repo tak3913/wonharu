@@ -8,7 +8,7 @@ const read = name => readFile(new URL(`../public/${name}`, import.meta.url), 'ut
 const shared = html => html.slice(html.indexOf('<!-- shared-modals:start -->'), html.indexOf('<!-- shared-modals:end -->'));
 
 test('홈은 헤더·배너·4개 카테고리·확대 달력·이번 달 공연 순서이고 중복 검색·목록이 없다', async () => {
-  const html = await read('index.html');
+  const html = await read('culture-calendar.html');
   const order = ['class="site-header app-header"', 'class="hero hero-compact"', 'id="categoryBar"', 'id="calendar"', 'id="monthlyShows"'].map(marker => html.indexOf(marker));
   assert.ok(order.every(index => index > 0), '모든 영역이 있어야 한다');
   assert.deepEqual([...order].sort((a, b) => a - b), order, '요구된 순서');
@@ -22,7 +22,7 @@ test('홈은 헤더·배너·4개 카테고리·확대 달력·이번 달 공연
 });
 
 test('탐색 페이지는 고유 메타·검색·유형 탭·필터를 갖고 홈과 같은 모달·인증 영역을 공유한다', async () => {
-  const [home, explore] = await Promise.all([read('index.html'), read('explore.html')]);
+  const [home, explore] = await Promise.all([read('culture-calendar.html'), read('explore.html')]);
   assert.match(explore, /<link rel="canonical" href="https:\/\/duck-calender\.vercel\.app\/explore">/);
   assert.match(explore, /<title>공연·전시 찾기 \|/);
   assert.match(explore, /<meta name="description" content="[^"]{30,}">/);
@@ -64,14 +64,15 @@ test('카테고리 모달용 upcoming 조회는 종료되지 않은 게시 행�
 });
 
 test('홈 스크립트는 저장 키·OAuth 복귀 키를 기존과 동일하게 유지한다', async () => {
-  const script = await read('js/app.js');
-  for (const key of ["'duck-calendar:saved-events:v1'", "'duck-calendar:favorites:v1'", "'duck-calendar:oauth-view:v1'", ':user:${event.detail.userId}']) assert.ok(script.includes(key), key);
+  const [script, store] = await Promise.all([read('js/app.js'), read('js/calendar-store.js')]);
+  for (const key of ["'duck-calendar:favorites:v1'", "'duck-calendar:oauth-view:v1'", ':user:${event.detail.userId}']) assert.ok(script.includes(key), key);
+  assert.ok(store.includes("'duck-calendar:saved-events:v1'") && store.includes(':user:${userId}'));
   assert.ok(script.includes("addEventListener('duck-auth-changed'") && script.includes("addEventListener('duck-before-oauth'"));
 });
 
 
 test('내 달력 탭은 홈 이동 없이 전용 달력·일정 관리 화면으로 연결한다', async () => {
-  const [home, explore, calendar] = await Promise.all([read('index.html'), read('explore.html'), read('calendar.html')]);
+  const [home, explore, calendar] = await Promise.all([read('culture-calendar.html'), read('explore.html'), read('calendar.html')]);
   for (const html of [home, explore, calendar]) {
     assert.match(html, /href="\/calendar" id="calendarNav"/);
     assert.doesNotMatch(html, /href="\/#calendar"/);

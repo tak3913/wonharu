@@ -58,20 +58,24 @@ async function withServer(service, run) {
 const ldBlocks = html => [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(match => JSON.parse(match[1]));
 const meta = (html, attr, name) => html.match(new RegExp(`<meta ${attr}="${name}" content="([^"]*)"`))?.[1];
 
-test('홈페이지는 대표 메타데이터·canonical·OG·Twitter·favicon·JSON-LD를 정적 HTML로 제공한다', async () => {
-  const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
-  assert.match(html, /<html lang="ko">/);
-  assert.match(html, /<title>덕질달력 \| 서울·경기·인천 공연·전시 일정과 문화생활 달력<\/title>/);
-  assert.equal(meta(html, 'name', 'description'), '서울·경기·인천의 공연과 전시 일정을 찾아보고 나만의 문화생활 달력에 담아보세요. 좋아하는 문화생활을, 내 달력에 담다.');
-  assert.match(html, new RegExp(`<link rel="canonical" href="${SITE}/">`));
-  assert.equal(meta(html, 'property', 'og:url'), `${SITE}/`);
-  assert.equal(meta(html, 'property', 'og:image'), `${SITE}/assets/og-image.jpg`);
-  assert.equal(meta(html, 'name', 'twitter:card'), 'summary_large_image');
-  assert.match(meta(html, 'name', 'robots'), /^index, follow/);
-  assert.equal((html.match(/<h1[\s>]/g) || []).length, 1);
-  assert.match(html, /<a href="\/events">/);
-  assert.equal(ldBlocks(html)[0]['@type'], 'WebSite');
-  for (const file of ['favicon.ico', 'favicon.svg', 'apple-touch-icon.png', 'assets/og-image.jpg', 'assets/seoul-hero-800.webp', 'assets/seoul-hero-1600.webp']) {
+test('DAYLOG 홈페이지는 메타데이터·canonical·OG·Twitter·favicon·JSON-LD를 초기 HTML로 제공한다', async () => {
+  await withServer(fakeService([]), async origin => {
+    const response = await fetch(origin);
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.match(html, /<html lang="ko">/);
+    assert.match(html, /<title>DAYLOG — 누군가의 항로, 나만의 모험\.<\/title>/);
+    assert.match(meta(html, 'name', 'description'), /서울의 골목/);
+    assert.match(html, new RegExp(`<link rel="canonical" href="${SITE}/">`));
+    assert.equal(meta(html, 'property', 'og:url'), `${SITE}/`);
+    assert.equal(meta(html, 'property', 'og:image'), `${SITE}/assets/daylog/og-image.jpg`);
+    assert.equal(meta(html, 'name', 'twitter:card'), 'summary_large_image');
+    assert.match(meta(html, 'name', 'robots'), /^index, follow/);
+    assert.equal((html.match(/<h1[\s>]/g) || []).length, 1);
+    assert.match(html, /<a href="\/events">/);
+    assert.equal(ldBlocks(html)[0].name, 'DAYLOG');
+  });
+  for (const file of ['favicon.ico', 'favicon.svg', 'apple-touch-icon.png', 'assets/daylog/og-image.jpg', 'assets/seoul-hero-800.webp', 'assets/seoul-hero-1600.webp']) {
     assert.ok((await stat(new URL(`../public/${file}`, import.meta.url))).size > 0, file);
   }
   for (const page of ['admin.html', 'auth-callback.html']) {
@@ -101,13 +105,13 @@ test('sitemap.xml은 게시·검증·정보가 충분한 행사만 정규 URL로
     const xml = await response.text();
     assert.equal(XMLValidator.validate(xml), true);
     const urls = [new XMLParser().parse(xml).urlset.url].flat().map(item => item.loc);
-    assert.deepEqual(urls, [`${SITE}/`, `${SITE}/explore`, `${SITE}/events`, `${SITE}/events/${ID}`], '종료된 행사와 정보 부족 행사는 사이트맵에서 제외');
+    assert.deepEqual(urls, [`${SITE}/`, `${SITE}/discover`, `${SITE}/explore`, `${SITE}/events`, `${SITE}/events/${ID}`], '종료된 행사와 정보 부족 행사는 사이트맵에서 제외');
     assert.ok(!xml.includes(THIN_ID) && !xml.includes('admin') && urls.every(url => !url.includes('?')));
     for (const url of urls.slice(2)) assert.equal((await fetch(url.replace(SITE, origin))).status, 200, url);
   });
   await withServer(fakeService([]), async origin => {
     const urls = [new XMLParser().parse(await (await fetch(`${origin}/sitemap.xml`)).text()).urlset.url].flat().map(item => item.loc);
-    assert.deepEqual(urls, [`${SITE}/`, `${SITE}/explore`], '데이터가 없으면 가짜 행사 URL을 만들지 않는다');
+    assert.deepEqual(urls, [`${SITE}/`, `${SITE}/discover`, `${SITE}/explore`], '데이터가 없으면 가짜 행사 URL을 만들지 않는다');
   });
   await withServer(fakeService([], { fail: true }), async origin => {
     const response = await fetch(`${origin}/sitemap.xml`);
@@ -220,7 +224,7 @@ test('구조화 데이터와 색인 판단은 검증된 값만 사용하고 리�
   assert.equal(siteUrl('javascript:alert(1)'), SITE);
   assert.equal(siteUrl('https://example.com/path'), SITE);
   assert.equal(siteUrl('https://www.example.com'), 'https://www.example.com');
-  assert.deepEqual(sitemapEntries([past], SITE, '2026-11-11').map(entry => entry.loc), [`${SITE}/`, `${SITE}/explore`]);
+  assert.deepEqual(sitemapEntries([past], SITE, '2026-11-11').map(entry => entry.loc), [`${SITE}/`, `${SITE}/discover`, `${SITE}/explore`]);
   assert.deepEqual(indexability(past, '2026-11-11').missing, ['expired'], '종료 30일이 지나면 색인하지 않는다');
   assert.equal(indexability({ ...past, endDate: '2026.10.20' }, '2026-11-11').indexable, true, '종료 직후 30일은 유지');
   assert.equal(richResultCheck(run).eventMarkup, false);

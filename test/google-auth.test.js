@@ -98,7 +98,7 @@ test('브라우저에 제공하는 인증 파일에는 서버 비밀값이 없�
   await import('dotenv/config');
   const { readFile } = await import('node:fs/promises');
   const secrets = Object.entries(process.env).filter(([name, value]) => /(?:SERVICE_ROLE|SECRET|KOPIS_API_KEY|CULTURE_API_KEY)/.test(name) && value && value.length >= 12);
-  for (const file of ['index.html', 'admin.html', 'auth-callback.html', 'js/app.js', 'js/auth-client.js', 'js/auth.js', 'js/admin.js', 'js/auth-callback.js', 'js/auth.bundle.js', 'js/admin.bundle.js', 'js/auth-callback.bundle.js']) {
+  for (const file of ['culture-calendar.html', 'admin.html', 'auth-callback.html', 'js/app.js', 'js/auth-client.js', 'js/auth.js', 'js/admin.js', 'js/auth-callback.js', 'js/auth.bundle.js', 'js/admin.bundle.js', 'js/auth-callback.bundle.js']) {
     const source = await readFile(new URL('../public/' + file, import.meta.url), 'utf8');
     for (const [name, secret] of secrets) assert.equal(source.includes(secret), false, `${file}: ${name} must remain server-side`);
   }

@@ -6,6 +6,7 @@ import { showsRouter } from './routes/shows.js';
 import { exhibitionsRouter } from './routes/exhibitions.js';
 import { eventsRouter } from './routes/events.js';
 import { regionsRouter } from './routes/regions.js';
+import { daylogRouter } from './routes/daylog.js';
 import { seoRouter } from './routes/seo.js';
 import { renderStatusPage, siteUrl } from './lib/seo.js';
 
@@ -34,6 +35,7 @@ app.use('/api/exhibitions', exhibitionsRouter);
 app.use('/api/events', eventsRouter);
 app.use('/api/regions', regionsRouter);
 app.use(seoRouter);
+app.use(daylogRouter);
 app.use(express.static(publicDir));
 app.use('/api', (_req, res) => res.status(404).json({ error: '요청한 API가 없습니다.' }));
 app.use((req, res) => {
@@ -43,7 +45,7 @@ app.use((req, res) => {
 
 if (fileURLToPath(import.meta.url) === path.resolve(process.argv[1] || '')) {
   const port = Number(process.env.PORT) || 3000;
-  app.listen(port, () => console.log(`덕캘린더: http://localhost:${port}`));
+  app.listen(port, () => console.log(`DAYLOG: http://localhost:${port}`));
 }
 
 export default app;

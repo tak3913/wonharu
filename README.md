@@ -1,10 +1,14 @@
-# 덕캘린더 · 공연·전시 일정 확인
+# DAYLOG · 데이로그
 
-기존 덕캘린더의 보라색 화면 디자인을 유지하면서 KOPIS 공연과 문화포털 전시 목록·상세, Supabase 로그인을 연결했습니다. 달력에는 직접 추가한 일정만 표시합니다.
+누군가의 항로, 나만의 모험.
+
+DAYLOG에서 서울의 하루 코스를 탐험하고 마음에 드는 코스를 내 일정에 담을 수 있습니다. 코스는 현재 샘플 데이터로 제공됩니다. 기존 공연·전시 검색과 공개 행사 목록은 각각 `/explore`와 `/events`에서 열 수 있습니다.
+
+[Phase 1 결과와 DB 적용 절차](docs/daylog-phase1/README.md)
 
 ## 실행
 
-Node.js 20 이상이 필요합니다.
+저장소의 `package.json`에 맞춰 Node.js 26을 사용합니다.
 
 ```bash
 npm install
@@ -43,7 +47,7 @@ npm test
 
 목록과 상세 XML 변환, 빈 결과, 잘못된 응답, 입력 검증을 테스트합니다. 실제 API 호출은 각각의 키가 필요하므로 키를 설정한 뒤 브라우저에서 월 이동, 공연·전시 카드, 상세와 원문 링크를 확인합니다.
 
-## 이번 단계의 범위
+## 기존 공연·전시 API
 
 - `GET /api/shows?month=YYYY-MM&page=1`: 해당 월과 기간이 겹치는 공연을 KOPIS 목록에서 30개씩 가져옵니다.
 - `GET /api/shows?date=YYYY-MM-DD&page=1`: 해당 날짜에 진행 중인 공연을 100개씩 조회합니다.
@@ -53,7 +57,7 @@ npm test
 - `GET /api/exhibitions/:id`: 전시 상세를 가져옵니다.
 - 달력은 처음에는 비어 있고 선택한 날짜에 추가한 항목만 표시합니다. 날짜별 후보는 별도 API 요청으로 찾고 시작일과 종료일을 다시 확인합니다. 공연 회차는 `dtguidance`(공연 시간)로 상세 화면에서 확인합니다.
 - 공연 상태는 KOPIS의 `prfstate`를 사용합니다. 실시간 티켓팅 상태는 이 API에서 제공하지 않아 예매처 링크에서 확인해야 합니다. 전시 휴관일도 전시관에서 확인해야 합니다.
-- 로그인·회원가입 화면과 Supabase Auth 연동을 추가했습니다. Supabase 데이터베이스 일정 동기화, 여행계획, 알림, 후기, 좌석 안내는 후속 단계입니다.
+- 로그인과 회원가입은 Supabase Auth를 사용합니다. 내 일정은 브라우저에 저장됩니다.
 
 [KOPIS 공식 Open API 개발가이드](https://kopis.or.kr/upload/openApi/%EA%B3%B5%EC%97%B0%EC%98%88%EC%88%A0%ED%86%B5%ED%95%A9%EC%A0%84%EC%82%B0%EB%A7%9DOpenAPI%EA%B0%9C%EB%B0%9C%EA%B0%80%EC%9D%B4%EB%93%9C.pdf)와 [문화포털 공식 개발가이드](https://www.culture.go.kr/portal/main/contents.do?menuNo=200155)를 기준으로 합니다.
 

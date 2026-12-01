@@ -1,0 +1,17 @@
+:root {
+  --deep: #153c59;
+  --ocean-active: color-mix(in srgb, var(--ocean) 94%, var(--deep));
+  --ocean: #367fa8;
+  --sky: #87c9e5;
+  --mist: #e5f1f7;
+  --cloud: #f8fafc;
+  --gold: #e9bc79;
+  --ink: #173247;
+  --muted: #718696;
+  --body-muted: #536b7e;
+  --border: #dce7ef;
+  --like: #dc7c75;
+  --white: #fff;
+  --pale: #eff7fb;
+  --shadow: 0 6px 24px #153c5910;
+}

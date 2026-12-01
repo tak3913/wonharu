@@ -1,0 +1,35 @@
+@import url("/css/daylog-tokens.css");
+
+:root {
+  --primary: var(--ocean);
+  --primary-dark: var(--deep);
+  --background: var(--cloud);
+  --surface: var(--white);
+  --secondary: var(--mist);
+  --text: var(--ink);
+  --accent: var(--like);
+  --muted: #536b7e;
+  --line: var(--border);
+  --shadow: 0 6px 24px #153c5910;
+}
+body { font-family: Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+.brand .daylog-logo { width: clamp(114px, 15vw, 150px); height: auto; }
+.app-header, .panel, .day-cell { border-color: var(--border); }
+.eyebrow, .day-header, .media-badge { color: var(--deep); }
+.icon-action, .profile-action, .text-button, .calendar-panel .empty-note, .auth-tabs, .modal-head button {
+  color: var(--deep); background: var(--mist);
+}
+.icon-action:hover, .profile-action:hover, .primary-button:hover { color: var(--white); background: var(--deep); }
+.day-cell { color: var(--deep); background: var(--white); }
+.day-cell.other-month { color: #667d90; background: var(--cloud); }
+.day-cell:not(.other-month):not(.selected):hover { background: var(--mist); }
+.day-cell.today, .auth-form input, .outline-button { border-color: var(--sky); }
+.calendar-panel .day-cell.selected, .calendar-panel .day-cell.selected:hover { color: var(--white); background: var(--deep); }
+.daylog-mobile-links { display: none; }
+@media (max-width: 767px) {
+  body:has(.daylog-mobile-links) { padding-bottom: calc(65px + env(safe-area-inset-bottom)); }
+  .daylog-mobile-links { position: fixed; z-index: 10; inset: auto 0 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); background: var(--white); }
+  .daylog-mobile-links a { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 52px; font-size: .71rem; color: var(--deep); text-decoration: none; border-radius: 8px; }
+  .daylog-mobile-links [aria-current] { background: var(--mist); font-weight: 800; }
+  .daylog-mobile-links .icon { width: 21px; height: 21px; }
+}

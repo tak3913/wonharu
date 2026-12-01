@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><g id="flag"><path fill="#E9BC79" d="M33 4v7l10-3.5z"/></g>
+<g id="sails"><path d="M31 7 12 35h19z" fill="#367FA8"/><path d="M35 13v22h16z" fill="#87C9E5"/></g>
+<g id="hull"><path d="M8 39h48l-9 11H19z" fill="#153C59"/></g>
+<path id="wave" d="M8 55c5-4 10-4 15 0s10 4 15 0 10-4 15 0" fill="none" stroke="#87C9E5" stroke-width="2.7" stroke-linecap="round"/><path fill="#E9BC79" d="m55 5 2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></svg>

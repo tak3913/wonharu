@@ -3,35 +3,35 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#F7F3FF">
-  <title>공연·전시 찾기 | 서울·경기·인천 축제·플리마켓·공연 일정 - 덕질달력</title>
+  <meta name="theme-color" content="#F8FAFC">
+  <title>공연·전시 찾기 | 서울·경기·인천 축제·플리마켓·공연 일정 - DAYLOG</title>
   <meta name="description" content="서울·경기·인천의 공연, 전시, 축제, 플리마켓, 길거리 공연을 기간·지역·장르별로 찾아보고 내 달력에 담아보세요.">
   <meta name="robots" content="index, follow, max-image-preview:large">
   <link rel="canonical" href="https://duck-calender.vercel.app/explore">
   <link rel="icon" href="/favicon.ico" sizes="32x32">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <meta property="og:site_name" content="덕질달력">
+  <meta property="og:site_name" content="DAYLOG">
   <meta property="og:locale" content="ko_KR">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="공연·전시 찾기 - 덕질달력">
+  <meta property="og:title" content="공연·전시 찾기 - DAYLOG">
   <meta property="og:description" content="서울·경기·인천의 공연, 전시, 축제, 플리마켓, 길거리 공연을 기간·지역·장르별로 찾아보세요.">
   <meta property="og:url" content="https://duck-calender.vercel.app/explore">
-  <meta property="og:image" content="https://duck-calender.vercel.app/assets/og-image.jpg">
+  <meta property="og:image" content="https://duck-calender.vercel.app/assets/daylog/og-image.jpg">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="공연·전시 찾기 - 덕질달력">
+  <meta name="twitter:title" content="공연·전시 찾기 - DAYLOG">
   <meta name="twitter:description" content="서울·경기·인천의 공연, 전시, 축제, 플리마켓, 길거리 공연을 기간·지역·장르별로 찾아보세요.">
-  <meta name="twitter:image" content="https://duck-calender.vercel.app/assets/og-image.jpg">
+  <meta name="twitter:image" content="https://duck-calender.vercel.app/assets/daylog/og-image.jpg">
   <link rel="stylesheet" href="/css/style.css">
   <link rel="stylesheet" href="/css/refinements.css">
   <link rel="stylesheet" href="/css/layout.css">
+  <link rel="stylesheet" href="/css/daylog-legacy.css">
 </head>
 <body>
   <div class="site-shell">
     <header class="site-header app-header">
-      <a class="brand" href="/" aria-label="덕질달력 홈">
-        <span class="brand-mark" aria-hidden="true">▣</span>
-        <span><strong>덕질달력</strong><small>공연·전시 문화생활 캘린더</small></span>
+      <a class="brand" href="/" aria-label="DAYLOG 홈">
+        <img class="daylog-logo" src="/assets/daylog/logo-horizontal.svg" alt="DAYLOG" width="150" height="39">
       </a>
       <nav class="main-nav" aria-label="주요 메뉴"><a href="/">홈</a><a href="/explore" aria-current="page">공연·전시 찾기</a><a href="/calendar" id="calendarNav">내 달력</a></nav>
       <div class="header-actions">
@@ -74,7 +74,7 @@
         <div class="more-wrap"><button id="loadMore" class="outline-button" type="button" hidden>행사 더 보기</button></div>
       </section>
     </main>
-    <footer class="site-footer"><strong>덕질달력</strong><span>공연 정보는 공연예술통합전산망(KOPIS), 전시 정보는 문화포털, 축제·행사 정보는 한국관광공사 TourAPI에서 제공받습니다. 내 일정과 찜은 이 브라우저에 저장됩니다.</span><nav aria-label="사이트 링크"><a href="/explore">공연·전시 찾기</a> · <a href="/events">공개 행사 일정 모아보기</a></nav></footer>
+    <footer class="site-footer"><strong>DAYLOG</strong><span>공연 정보는 공연예술통합전산망(KOPIS), 전시 정보는 문화포털, 축제·행사 정보는 한국관광공사 TourAPI에서 제공받습니다. 내 일정과 찜은 이 브라우저에 저장됩니다.</span><nav aria-label="사이트 링크"><a href="/explore">공연·전시 찾기</a> · <a href="/events">공개 행사 일정 모아보기</a></nav></footer>
   </div>
 
   <!-- shared-modals:start -->
@@ -99,6 +99,7 @@
   </div>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <!-- shared-modals:end -->
+  <script src="/js/calendar-store.js" defer></script>
   <script src="/js/app.js" defer></script>
   <script src="/js/auth.bundle.js" defer></script>
 </body>

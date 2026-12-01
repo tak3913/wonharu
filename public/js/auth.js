@@ -9,6 +9,12 @@ let naverProvider = 'custom:naver';
 let recovering = false;
 let currentUserId = null;
 
+function openAuth() {
+  if (modal instanceof HTMLDialogElement) {
+    if (!modal.open) modal.showModal();
+  } else modal.classList.add('active');
+}
+
 function showMessage(text, success = false) {
   message.textContent = text;
   message.classList.toggle('success', success);
@@ -61,7 +67,7 @@ async function init() {
     const params = new URLSearchParams(location.search);
     const oauthError = params.get('error_description') || params.get('error');
     if (oauthError) {
-      modal.classList.add('active');
+      openAuth();
       showMessage(`간편 로그인에 실패했습니다: ${oauthError}`);
       history.replaceState({}, '', location.pathname);
     }
@@ -73,7 +79,7 @@ async function init() {
     client.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY') {
         recovering = true;
-        modal.classList.add('active');
+        openAuth();
         $('authTitle').textContent = '비밀번호 변경';
       }
       if (event === 'SIGNED_OUT') recovering = false;
@@ -85,7 +91,7 @@ async function init() {
 }
 
 $('authButton').addEventListener('click', () => {
-  modal.classList.add('active');
+  openAuth();
   if (!client) showMessage('로그인 기능을 불러오지 못했습니다. 잠시 후 페이지를 새로고침해주세요.');
 });
 
