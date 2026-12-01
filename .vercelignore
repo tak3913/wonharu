@@ -9,9 +9,6 @@ node_modules/
 .DS_Store
 **/.DS_Store
 docs/
-test/
-scripts/
-supabase/
 README.md
 AGENTS.md
 backups/

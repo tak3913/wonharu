@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 
 const secret = /^(SUPABASE_|KOPIS_|CULTURE_|TOUR_|TOURAPI_|SEOUL_|DAYLOG_|NAVER_|SITE_URL$|VERCEL_URL$)/;
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !secret.test(key)));
+env.NODE_ENV = 'test';
 env.DOTENV_CONFIG_PATH = '/dev/null';
-const child = spawn(process.execPath, ['--test'], { stdio: 'inherit', env });
+const child = spawn(process.execPath, ['--test', 'test/**/*.test.js'], { stdio: 'inherit', env });
 child.on('exit', code => { process.exitCode = code ?? 1; });
