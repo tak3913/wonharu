@@ -2,9 +2,10 @@ import { BRAND } from '../brand.js';
 import { request } from './api.js';
 import { limits, imageTypes, voyagePhotoUrl } from './config.js';
 import { compress, uploadWebp } from './image.js';
-import { directionsLink, renderMap } from './map.js';
+import { directionsLink, mountMap } from './map.js';
 import { boatImage, replayVoyageMap, voyageMap } from './voyage-map.js';
 import { addJournalPicture } from './journal-card.js';
+import { closeStory, playStory } from './story-launch.js';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[ch]);
 const fallback = '/assets/daylog/photo-fallback.svg';
@@ -63,8 +64,40 @@ function journalHtml(journal, regionName, publicImage) {
 function journalRoute(stops, boat, previous, destination = stops.length) {
   const ordered = [...stops].sort((a,b) => a.position-b.position);
   return `<section class="voyage-panel journal-route"><header class="voyage-map-head"><h2>항해 경로</h2>
-    ${button('항해 다시보기','data-replay')}</header>${voyageMap(ordered,boat,destination,previous,destination).html}
+    <div class="editor-actions">${button('나의 항해 다시보기','data-sail-replay',true)}
+    ${button('항로 재생','data-replay')}</div></header>${voyageMap(ordered,boat,destination,previous,destination).html}
     <p class="voyage-hint" role="status" data-replay-status></p></section>`;
+}
+
+function playJournalStory(trigger, journal, region, publicImage, options = {}) {
+  const routePositions = new Map(journal.plan?.map(point => [point.position, point.coords]));
+  const stops = [...journal.stops].sort((a,b) => a.position-b.position).map(stop => {
+    const coordinates = routePositions.get(stop.position);
+    return coordinates ? { ...stop, longitude:coordinates[0], latitude:coordinates[1] } : stop;
+  });
+  return playStory(trigger,{
+    source:'voyage', title:journal.title, stops, region, boat:journal.boat, route:options.route, tiles:options.tiles,
+    loadRoute:publicImage && stops.length>1 && stops.every(stop => Number.isFinite(stop.latitude) && Number.isFinite(stop.longitude))
+      ? signal => request('/journals/' + encodeURIComponent(journal.id) + '/route', {
+        signal:AbortSignal.any([signal,AbortSignal.timeout(2500)]) }).then(data => data.route).catch(() => null)
+      : undefined,
+    mediaUrl:async (item, _stop, { signal } = {}) => {
+      const file = typeof item === 'string' ? item : item.url;
+      if (!/^[0-9a-f-]{36}$/i.test(file || '')) return null;
+      const path = voyagePhotoUrl(journal.id,file,publicImage);
+      if (publicImage) return path;
+      const token = window.daylogAuth?.token();
+      if (!token) return null;
+      const response = await fetch(path,{ headers:{ Authorization:'Bearer '+token }, signal });
+      if (!response.ok) return null;
+      const blob = await response.blob();
+      if (signal?.aborted) return null;
+      const url = URL.createObjectURL(blob);
+      return { url, cleanup:() => URL.revokeObjectURL(url) };
+    },
+    onAction:options.onAction || (() => trigger.closest('.journal-route')?.scrollIntoView({block:'start'})),
+    onShare:publicImage ? () => shareJournal(journal.id,journal.title,Boolean(navigator.share)).catch(() => {}) : undefined,
+  });
 }
 
 export function mountPublicJournal(root, journal, regionName, toast) {
@@ -72,6 +105,9 @@ export function mountPublicJournal(root, journal, regionName, toast) {
     <div class="editor-bottom">${button('URL 복사','data-journal-copy')}${navigator.share ? button('공유','data-journal-share') : ''}</div></section>`;
   addJournalPicture(root.querySelector('.voyage-page'),journal,regionName,true);
   root.querySelector('[data-replay]').addEventListener('click', event => replayVoyageMap(event.currentTarget));
+  const story = root.querySelector('[data-sail-replay]');
+  story.textContent = '공개 항해 스토리 보기';
+  story.addEventListener('click', () => playJournalStory(story,journal,regionName,true));
   for (const control of root.querySelectorAll('[data-journal-copy],[data-journal-share]')) control.addEventListener('click', async () => {
     try { await shareJournal(journal.id, journal.title, 'journalShare' in control.dataset); toast('공유 링크를 준비했습니다.'); }
     catch (error) { if (error.name !== 'AbortError') window.prompt('공개 항해일지 URL', new URL('/journals/' + journal.id, location.origin).href); }
@@ -98,13 +134,16 @@ export async function mountVoyage({ root, id, userId, options, isCurrent, toast 
     const value = JSON.parse(localStorage.getItem(localKey) || '{}');
     if (value && typeof value === 'object' && !Array.isArray(value)) visits = value;
   } catch { /* Start from the server record. */ }
-  let voyage, selected, chartMode = 'story', previousBoat, photoDestination, route;
+  let voyage, selected, chartMode = options.kakaoMapKey ? 'geo' : 'story', previousBoat, photoDestination, route;
+  let mapHost, geographicMap;
   const failedUploads = new Map();
   let flushing = false, conflicts = false, timer, loadingPhoto = false, actionBusy = false;
   let mode = new URLSearchParams(location.search).get('view') === 'journal' ? 'journal' : 'voyage';
   let journalDraft, actionError = '', notice = '', rewards=[];
   const saveNotice = text => { notice = text; const label = root.querySelector('#voyage-notice'); if (label && active()) label.textContent = text; };
   const cleanup = () => {
+    closeStory();
+    geographicMap?.dispose();
     lifetime.abort();
     clearTimeout(timer);
     photoObserver?.disconnect();
@@ -214,7 +253,7 @@ export async function mountVoyage({ root, id, userId, options, isCurrent, toast 
       ${other ? `<button type="button" class="button secondary next-destination" data-stop="${other.position}">다음 목적지 · ${escape(other.name)}</button>` : ''}</section>`;
     return `<div class="voyage-layout"><div class="voyage-left"><section class="voyage-panel">
       <header class="voyage-map-head"><h2>나의 항로</h2><div class="editor-actions">${button('항해 지도','data-map="story" aria-pressed="' + (chartMode==='story') + '"')}${button('실제 지도','data-map="geo" aria-pressed="' + (chartMode==='geo') + '"')}</div></header>
-      ${chartMode==='geo' ? renderMap({stops:voyage.stops,route,tiles:options.tiles,selected}) : map.html}
+      ${chartMode==='geo' ? '<div data-voyage-geo></div>' : map.html}
       <label class="voyage-progress">진행률 <progress value="${resolved}" max="${voyage.total}"></progress><span>${resolved}/${voyage.total}곳 기록</span></label></section>
       <section class="voyage-panel"><h2>전체 목적지</h2><ol class="voyage-stop-list">${voyage.stops.map(item => `<li><button type="button" data-stop="${item.position}" aria-current="${item.position === selected}"><span class="editor-marker">${item.position}</span><strong>${escape(item.name)}</strong>${badge(labels[visits[item.position]?.status || item.status])}</button></li>`).join('')}</ol></section></div>
       <div class="voyage-right">${chapter}<section class="voyage-panel voyage-controls"><h2>항해 관리</h2>
@@ -279,6 +318,17 @@ export async function mountVoyage({ root, id, userId, options, isCurrent, toast 
       ${conflicts ? `${button('서버 기록 사용','data-conflict="server"')}${button('내 기록 다시 적용','data-conflict="local"')}` : ''}</div>
       ${actionError ? `<p class="voyage-error" role="alert">${escape(actionError)}</p>` : ''}
       ${album ? `${button('항해 결과로 돌아가기','data-view="voyage"')}${journalEditor()}` : voyage.status==='completed' && mode !== 'photos' ? completeHtml() : progressHtml()}</div>`;
+    const target = root.querySelector('[data-voyage-geo]');
+    if (target) {
+      if (!mapHost) mapHost = document.createElement('div');
+      target.append(mapHost);
+      geographicMap ??= mountMap(mapHost,{
+        kakaoMapKey:options.kakaoMapKey,tiles:options.tiles,onSelect:index => {
+          if (voyage.stops[index]) { selected = voyage.stops[index].position; render(); }
+        },
+      });
+      geographicMap.update({ stops:voyage.stops,route,selected:selected-1 });
+    }
     hydrate();
     if (album && mode === 'journal') addJournalPicture(root.querySelector('.voyage-page'),journalData(),regionName(),false);
     if (selection) { const field = root.querySelector('#visit-note'); field?.focus({ preventScroll:true }); field?.setSelectionRange(...selection); }
@@ -457,6 +507,12 @@ export async function mountVoyage({ root, id, userId, options, isCurrent, toast 
     const control = event.target.closest('button');
     if (!control || !active()) return;
     const d = control.dataset;
+    if ('sailReplay' in d && voyage.journal) {
+      void playJournalStory(control,journalData(),regionName(),false,{
+        route, tiles:options.tiles, onAction:() => { mode = 'journal'; render(); root.querySelector('#journal-form input')?.focus(); },
+      });
+      return;
+    }
     if ('replay' in d) { replayVoyageMap(control); return; }
     if (d.map) { chartMode = d.map; render(); return; }
     if (d.stop) { selected = Number(d.stop); render(); root.querySelector('.voyage-current h2')?.scrollIntoView({ block:'nearest' }); return; }

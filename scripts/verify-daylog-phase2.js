@@ -70,8 +70,7 @@ await withDaylogBrowser(2, async ({ checks, origin, query, ids, users, fixtures,
   await navigate(editPath, '[data-field=title]');
   await checkWidth(390, 'mobile editor');
   await click('[data-next]');
-  assert.equal(await evaluate('document.querySelector(".editor-map").open'), false);
-  await click('.editor-map summary');
+  assert.equal(await evaluate('document.querySelector(".editor-map").open'), true);
   await waitText('#editor-map figcaption', /OSRM 도보 경로/);
   await click('[data-order="1:-1"]');
   await waitText('[data-stop-name="0"]', /공개 전시/);

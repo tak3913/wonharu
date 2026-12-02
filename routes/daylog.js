@@ -77,6 +77,9 @@ ${page === 'home' ? `<script type="application/ld+json">${JSON.stringify(homeJso
 <link rel="stylesheet" href="/css/daylog-voyage.css">
 <link rel="stylesheet" href="/css/daylog-community.css">
 <link rel="stylesheet" href="/css/daylog-member.css">
+<link rel="stylesheet" href="/css/daylog-editor.css">
+<link rel="stylesheet" href="/css/daylog-story.css">
+<link rel="stylesheet" href="/css/story.css">
 <script>try{const k=/^sb-.+-auth-token$/;if([localStorage,sessionStorage].some(s=>Object.keys(s).some(n=>k.test(n))))document.documentElement.dataset.auth='in'}catch(e){}</script>
 <script type="module" src="/js/daylog/app.js"></script><script src="/js/calendar-store.js" defer></script><script src="/js/auth.bundle.js" defer></script>
 </head><body>
@@ -91,7 +94,7 @@ ${page === 'home' ? `<script type="application/ld+json">${JSON.stringify(homeJso
 <span class="auth-in"><a class="icon-button saved-link" href="/my-log?tab=saved" aria-label="저장 목록">${icon('bookmark')}</a>
 <a class="icon-button notification-link" href="/notifications" aria-label="알림">${icon('bell')}</a>${memberMenu}</span>
 </div></div></header>
-<main id="main" tabindex="-1" data-page="${page}" data-slug="${escapeHtml(course?.slug || '')}">${body || `<div class="frame initial"><h1 class="sr-only">${escapeHtml(title)}</h1><p role="status">${page === 'not-found' ? '코스를 찾을 수 없습니다.' : `${BRAND.name} 콘텐츠를 불러오는 중입니다.`}</p></div>
+<main id="main" tabindex="-1" data-page="${page}" data-slug="${escapeHtml(course?.slug || '')}" data-story-video="${process.env.DAYLOG_STORY_VIDEO_ENABLED === '1'}">${body || `<div class="frame initial"><h1 class="sr-only">${escapeHtml(title)}</h1><p role="status">${page === 'not-found' ? '코스를 찾을 수 없습니다.' : `${BRAND.name} 콘텐츠를 불러오는 중입니다.`}</p></div>
 <noscript><p class="frame">코스를 보려면 JavaScript를 켜주세요.</p></noscript>`}</main>
 <footer class="day-footer"><div class="frame footer-inner"><div>${brand(true)}<p>${BRAND.introduction}</p></div><nav aria-label="하단 메뉴"><a href="/discover">코스 탐험</a><a href="/calendar">나의 일정</a><a href="/explore">공연·전시 검색</a><a href="/events">공개 행사</a></nav>
 <nav class="footer-policies" aria-label="정책"><a href="/terms">이용약관</a><a href="/privacy"><strong>개인정보 처리방침</strong></a><a href="/community-policy">커뮤니티 정책</a><a href="/location">위치 정보 안내</a><a href="/report-guide">신고 안내</a><a href="/contact">문의하기</a></nav></div></footer>

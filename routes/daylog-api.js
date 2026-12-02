@@ -1,7 +1,7 @@
 import express, { Router } from 'express';
 import { requireUser, supabaseFor, serviceClient, daylogResult as db } from '../lib/supabase.js';
 import { categories, demoCourses, regions } from '../lib/daylog-catalog.js';
-import { searchPlaces, lookupRoute, geocodeAddress } from '../lib/daylog-places.js';
+import { searchPlaces, lookupRoute, geocodeAddress, routeModes, routeUsage } from '../lib/daylog-places.js';
 import { validWebp } from '../lib/daylog-image.js';
 import { limits, uuidPattern } from '../public/js/daylog/config.js';
 
@@ -25,6 +25,26 @@ const messages = {
   413: '파일 또는 입력 데이터가 너무 큽니다.', 429: '요청이 많습니다. 잠시 뒤 다시 시도해주세요.', 503: '코스 서비스에 연결하지 못했습니다. 잠시 후 다시 시도해주세요.',
 };
 function fail(res, status) { return res.status(status).json({ error: messages[status] }); }
+const mapLimits = new Map();
+const mapUsage = { places: 0, geocode: 0, route: 0, limited: 0 };
+function mapBudget(kind, limit) {
+  return (req, res, next) => {
+    const minute = Math.floor(Date.now() / 60_000);
+    const key = kind + ':' + req.user.id;
+    for (const [entry, window] of mapLimits) {
+      if (window.minute < minute) mapLimits.delete(entry);
+    }
+    const count = mapLimits.get(key)?.count || 0;
+    if (count >= limit || (!count && mapLimits.size >= 2048)) {
+      mapUsage.limited++;
+      res.set('Retry-After', String(60 - Math.floor(Date.now() % 60_000 / 1000)));
+      return fail(res, 429);
+    }
+    mapLimits.set(key, { minute, count: count + 1 });
+    mapUsage[kind]++;
+    next();
+  };
+}
 const requestClient = req => supabaseFor(req.get('authorization')?.match(/^Bearer (.+)$/i)?.[1]);
 function client() {
   const value = supabaseFor();
@@ -55,7 +75,9 @@ export async function publicCourse(slug, withRoute = false, reader) {
   if (!validSlug(slug)) return null;
   if (mock()) return demoCourses.find(course => course.slug === slug) || null;
   const [item] = await db((reader || client()).rpc('daylog_public_courses', { p_slug: slug }));
-  return item ? present(item, withRoute ? await lookupRoute(item.stops) : null) : null;
+  if (!item) return null;
+  const walk = item.stops.slice(0,-1).every(stop => !stop.travelMode || stop.travelMode === 'walk');
+  return present(item, withRoute && walk ? await lookupRoute(item.stops) : null);
 }
 
 daylogApi.use((_req, res, next) => { res.set('Cache-Control', 'no-store').vary('Authorization'); next(); });
@@ -75,7 +97,12 @@ daylogApi.get('/courses/:slug', api(async (req, res) => {
   if (!course) return fail(res, 404);
   res.json(course);
 }));
-daylogApi.get('/options', (_req, res) => res.json({ regions, categories, tiles: tileTemplate(), kakaoMapKey: kakaoMapKey() }));
+daylogApi.get('/options', (_req, res) => res.json({ regions, categories, tiles: tileTemplate(), kakaoMapKey: kakaoMapKey(),
+  routingModes: process.env.DAYLOG_OSRM_URL ? ['walk'] : [] }));
+daylogApi.get('/map/usage', requireUser, api(async (req, res) => {
+  if (await db(req.supabase.rpc('is_seoul_event_admin')) !== true) return fail(res, 403);
+  res.json({ scope: 'instance', endpoints: mapUsage, osrm: routeUsage() });
+}));
 daylogApi.get('/mine', requireUser, api(async (req, res) => res.json(await db(req.supabase.rpc('daylog_owner_courses')))));
 daylogApi.get('/mine/:id', requireUser, api(async (req, res) => {
   if (!uuidPattern.test(req.params.id)) return fail(res, 404);
@@ -129,7 +156,7 @@ daylogApi.delete('/schedule/:id/:date', requireUser, api(async (req, res) => {
   await db(req.supabase.from('scheduled_courses').delete().eq('course_id', id).eq('schedule_date', date));
   res.status(204).end();
 }));
-daylogApi.get('/places', requireUser, api(async (req, res) => {
+daylogApi.get('/places', requireUser, mapBudget('places', 30), api(async (req, res) => {
   const q = String(req.query.q || '').trim();
   if (!q || q.length > 80) return fail(res, 400);
   const catalog = async query => {
@@ -138,15 +165,17 @@ daylogApi.get('/places', requireUser, api(async (req, res) => {
   };
   res.json(await searchPlaces(q, { catalog: mock() ? undefined : catalog }));
 }));
-daylogApi.get('/places/geocode', requireUser, api(async (req, res) => {
+daylogApi.get('/places/geocode', requireUser, mapBudget('geocode', 15), api(async (req, res) => {
   const address = String(req.query.address || '').trim();
   if (!address || address.length > 200) return fail(res, 400);
   try { res.json(await geocodeAddress(address)); }
   catch { fail(res, 503); }
 }));
-daylogApi.post('/route', requireUser, json, api(async (req, res) => {
-  if (!Array.isArray(req.body?.stops)) return fail(res, 400);
-  res.json({ route: await lookupRoute(req.body.stops) });
+daylogApi.post('/route', requireUser, mapBudget('route', 40), json, api(async (req, res) => {
+  const { stops, mode = 'walk' } = req.body || {};
+  if (!Array.isArray(stops) || stops.length > 12 || !routeModes.includes(mode)) return fail(res, 400);
+  const route = await lookupRoute(stops, { mode });
+  res.json({ route, ...(route ? {} : { reason: mode === 'walk' ? 'unavailable' : 'unsupported-mode' }) });
 }));
 
 daylogApi.put('/images/:course/:file', requireUser, express.raw({ type: 'image/webp', limit: limits.imageBytes }), api(async (req, res) => {

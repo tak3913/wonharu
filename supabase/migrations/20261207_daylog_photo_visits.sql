@@ -1,7 +1,7 @@
 begin;
 
 -- Existing voyages keep their original visit and completion rules.
-alter table public.voyages add column visit_policy text not null default 'legacy'
+alter table public.voyages add column if not exists visit_policy text not null default 'legacy'
   check (visit_policy in ('legacy','photo'));
 alter table public.voyages alter column visit_policy set default 'photo';
 alter table public.voyage_stops drop constraint voyage_stops_verification_check;

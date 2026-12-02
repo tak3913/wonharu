@@ -29,9 +29,20 @@ const get = (req,name,args) => rpc(viewerClient(req),name,args);
 const own = (req,name,args) => rpc(req.supabase,name,args);
 const booleans = (...values) => values.every(value => typeof value === 'boolean');
 const validFilter = value => typeof value === 'string' && /^[a-z0-9-]{1,32}$/.test(value);
+const storySlug = value => value.length <= 96 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
 const reply = (res,result) => result == null ? fail(res,404) : res.json(result);
 export const avatarUrl = (profile,file) => '/api/daylog/community/avatars/' + profile + '/' + file + '.webp';
 export const publicExplorer = (profile,client = supabaseFor()) => id(profile) ? rpc(client,'daylog_profile',{ p_id:profile }) : null;
+
+communityApi.get('/community/courses/:slug/story',route(async(req,res)=>{
+  if (!storySlug(req.params.slug)) return fail(res,404);
+  reply(res,await get(req,'daylog_course_story_journals',{p_slug:req.params.slug}));
+}));
+communityApi.put('/community/courses/:slug/story/rating',requireUser,json,route(async(req,res)=>{
+  const { score } = req.body || {};
+  if (!storySlug(req.params.slug) || (score !== null && (!Number.isInteger(score) || score < 1 || score > 5))) return fail(res,400);
+  reply(res,await own(req,'daylog_course_story_rate',{p_slug:req.params.slug,p_score:score}));
+}));
 
 communityApi.get('/community/feed',route(async(req,res)=>{
   const { mode = 'recommended', region, theme } = req.query;

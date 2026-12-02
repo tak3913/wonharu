@@ -2,6 +2,7 @@ import express, { Router } from 'express';
 import { createHash } from 'node:crypto';
 import { requireUser, serviceClient, supabaseFor, daylogResult as db } from '../lib/supabase.js';
 import { validWebp } from '../lib/daylog-image.js';
+import { lookupRoute } from '../lib/daylog-places.js';
 import { limits, uuidPattern } from '../public/js/daylog/config.js';
 
 export const voyageApi = Router();
@@ -96,6 +97,12 @@ voyageApi.get('/journals/:id', handle(async (req, res) => {
   const journal = await publicJournal(req.params.id,viewer(req));
   if (!journal) return fail(res, 404);
   res.json(journal);
+}));
+voyageApi.get('/journals/:id/route', handle(async (req, res) => {
+  const journal = await publicJournal(req.params.id,viewer(req));
+  if (!journal) return fail(res,404);
+  const stops = journal.plan?.map(({ coords }) => ({ longitude:coords[0], latitude:coords[1] }));
+  res.json({ route:stops?.length === journal.stops.length ? await lookupRoute(stops) : null });
 }));
 voyageApi.put('/voyages/:id/stops/:position/photos/:file', requireUser,
   express.raw({ type: 'image/webp', limit: limits.imageBytes }), handle(async (req, res) => {

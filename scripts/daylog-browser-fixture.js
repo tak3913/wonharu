@@ -9,7 +9,7 @@ import { isolatedDatabase } from './daylog-test-database.js';
 
 // The isolated backend: PGlite database, a fake Supabase (Auth, REST RPC, Storage) and the real Express app.
 // Shared by the Chrome E2E scripts and the local design-review server (scripts/daylog-review-server.js).
-export async function startDaylogBackend(phase, { port = 0, host = '127.0.0.1', extraUsers = [], intercept } = {}) {
+export async function startDaylogBackend(phase, { port = 0, host = '127.0.0.1', extraUsers = [], intercept, storyCourses = false } = {}) {
   const ids = [1,2,...(phase >= 3 ? [3] : [])].map(number => 'aaaaaaaa-0000-4000-a000-' + String(number).padStart(12,'0'));
   const users = ids.map((id, index) => ({ id, email: `voyager${index + 1}@example.test`, app_metadata: {},
     user_metadata: { name: ['소금', '물결', '하루'][index] }, aud: 'authenticated', identities: [{ provider: 'email' }],
@@ -24,11 +24,11 @@ export async function startDaylogBackend(phase, { port = 0, host = '127.0.0.1', 
     const jwt = Buffer.from(JSON.stringify({ sub: user.id, exp: Math.floor(Date.now() / 1000) + 86400 })).toString('base64url');
     return ['eyJhbGciOiJIUzI1NiJ9.' + jwt + '.fixture', user];
   }));
-  const db = await isolatedDatabase({ voyages:phase >= 3, community:phase === 4, operations:phase === 5, members:phase >= 6, photoVisits:phase === 7 });
+  const db = await isolatedDatabase({ voyages:phase >= 3, community:phase === 4, operations:phase === 5, members:phase >= 6, photoVisits:phase >= 7, storyCourses });
   for (const id of ids.slice(2)) await db.query('insert into auth.users values ($1)',[id]);
   const objects = new Map();
   const flags = { uploadFailure:phase === 2, writeFailure:phase === 2, reactionFailure:phase === 2, routeFailure:phase === 2,
-    voyageUploadFailure:phase === 3 || phase === 7 };
+    voyageUploadFailure:phase === 3 || (phase === 7 && !storyCourses) };
   let queue = Promise.resolve(), app;
   const queries = {
     daylog_public_courses: ['p_slug'],
@@ -66,6 +66,8 @@ export async function startDaylogBackend(phase, { port = 0, host = '127.0.0.1', 
     daylog_avatar_upload_allowed: [],
     daylog_avatar_path: ['p_id','p_file','p_viewer'],
     daylog_community_feed: ['p_mode','p_region','p_theme','p_offset'],
+    daylog_course_story_journals: ['p_slug'],
+    daylog_course_story_rate: ['p_slug','p_score'],
     daylog_journal_social: ['p_id','p_offset'],
     daylog_journal_react: ['p_id','p_kind','p_active'],
     daylog_journal_comment: ['p_id','p_comment','p_action','p_body'],
@@ -252,8 +254,8 @@ export async function startDaylogBackend(phase, { port = 0, host = '127.0.0.1', 
   return { origin, server, db, query, ids, users, fixtures, flags, objects, close };
 }
 
-export async function withDaylogBrowser(phase, verify) {
-  const { origin, db, query, ids, users, fixtures, flags, objects, close } = await startDaylogBackend(phase);
+export async function withDaylogBrowser(phase, verify, options) {
+  const { origin, db, query, ids, users, fixtures, flags, objects, close } = await startDaylogBackend(phase,options);
   const profile = await mkdtemp('/tmp/daylog-e2e-chrome-');
   const browser = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
   const chrome = spawn(browser, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
