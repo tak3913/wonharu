@@ -48,6 +48,7 @@ export async function startDaylogBackend(phase, { port = 0, host = '127.0.0.1', 
     daylog_visit_save: ['p_id','p_position','p_revision','p_write','p_status','p_note','p_locate','p_lat','p_lon','p_accuracy'],
     daylog_voyage_status: ['p_id','p_revision','p_write','p_status'],
     daylog_voyage_photo_reserve: ['p_user','p_id','p_position','p_photo','p_size','p_digest'],
+    daylog_voyage_photo_reserve_deduplicated: ['p_user','p_id','p_position','p_photo','p_size','p_digest'],
     daylog_voyage_photo_ready: ['p_user','p_id','p_photo'],
     daylog_voyage_photo_delete: ['p_user','p_id','p_photo','p_finish'],
     daylog_voyage_photo_order: ['p_id','p_position','p_ids'],
@@ -186,6 +187,11 @@ export async function startDaylogBackend(phase, { port = 0, host = '127.0.0.1', 
       if (path.startsWith('/rest/v1/rpc/')) {
         const name = path.split('/').pop();
         if (!Object.hasOwn(queries, name)) return send(404, {});
+        if (name === 'daylog_voyage_photo_reserve_deduplicated' && phase < 7) return send(404, { code:'PGRST202' });
+        if (name === 'daylog_course_story_journals' && flags.storyFailure) {
+          flags.storyFailure = false;
+          return send(503, { code:'PGRST202' });
+        }
         if (name === 'daylog_save_course' && flags.writeFailure) { flags.writeFailure = false; return send(503, {}); }
         if (name === 'daylog_react' && flags.reactionFailure) { flags.reactionFailure = false; return send(503, {}); }
         const body = await parse();

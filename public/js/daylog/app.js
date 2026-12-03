@@ -552,15 +552,32 @@ async function mountCourseReviews(surface,item,signal) {
     catch (error) { if (!signal.aborted) toast(error.message); }
     finally { saving = false; }
   };
-  try {
-    show(await request(endpoint,{signal}));
-    section.addEventListener('submit', event => {
-      if (!event.target.matches('[data-course-rating]')) return;
-      event.preventDefault();
-      void rate(Number(new FormData(event.target).get('score')));
-    },{signal});
-    section.addEventListener('click',event => { if (event.target.closest('[data-rating-remove]')) void rate(null); },{signal});
-  } catch { /* Older deployments can still show the course while the story migration is pending. */ }
+  const load = async () => {
+    try {
+      const data = await request(endpoint,{signal});
+      if (!signal.aborted) show(data);
+    } catch {
+      if (signal.aborted) return;
+      section.hidden = false;
+      section.innerHTML = `<div class="section-heading"><div><h2>이 코스의 항해 후기</h2>
+        <p role="status">항해 후기와 평점을 불러오지 못했어요.</p></div></div>
+        <button type="button" class="button secondary" data-review-retry>다시 불러오기</button>`;
+    }
+  };
+  section.addEventListener('submit', event => {
+    if (!event.target.matches('[data-course-rating]')) return;
+    event.preventDefault();
+    void rate(Number(new FormData(event.target).get('score')));
+  },{signal});
+  section.addEventListener('click', event => {
+    if (event.target.closest('[data-rating-remove]')) void rate(null);
+    const retry = event.target.closest('[data-review-retry]');
+    if (retry && !retry.disabled) {
+      retry.disabled = true;
+      void load();
+    }
+  },{signal});
+  await load();
 }
 const logTabs = { boat: '나의 배', voyages: '진행 중인 항해', schedule: '예정된 항해', completed: '완료한 항해',
   journals: '나의 항해일지', created: '제작 코스', saved: '저장한 코스', savedJournals: '저장한 항해일지', drafts: '작성 중인 초안' };

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Restore test for a DAYLOG production logical backup (backups/*.json, made from the Supabase SQL editor).
 //
-//   node scripts/restore-daylog-backup.js backups/daylog-prod-backup-YYYYMMDD.json [--migrate] [--sql out.sql]
+//   node scripts/restore-daylog-backup.js backups/daylog-prod-backup-YYYYMMDD.json [--migrate | --presentation] [--sql out.sql]
 //
 // 1. Rebuilds the production public schema (functions, tables, constraints, indexes, triggers, RLS policies,
 //    grants) in an in-memory PGlite database from the backup, loads every row, and compares it with the backup.
@@ -16,7 +16,7 @@ import { uuid_ossp } from '@electric-sql/pglite/contrib/uuid_ossp';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 
 const [file, ...flags] = process.argv.slice(2);
-if (!file) { console.error('usage: node scripts/restore-daylog-backup.js <backup.json> [--migrate] [--sql out.sql]'); process.exit(2); }
+if (!file) { console.error('usage: node scripts/restore-daylog-backup.js <backup.json> [--migrate | --presentation] [--sql out.sql]'); process.exit(2); }
 const backup = JSON.parse(await readFile(file, 'utf8'));
 const ident = name => '"' + name.replaceAll('"', '""') + '"';
 const typeOf = column => column.type === 'ARRAY' ? column.udt.slice(1) + '[]' : column.type === 'USER-DEFINED' ? column.udt : column.type;
@@ -134,7 +134,7 @@ log(`restore: ${tables.length} tables, ${Object.values(counts).reduce((a, b) => 
 log(diff.length ? 'data: DIFFERENT\n  ' + diff.join('\n  ') : 'data: identical to backup');
 failed ||= diff.length > 0;
 
-if (flags.includes('--migrate')) {
+if (flags.some(flag => flag === '--migrate' || flag === '--presentation')) {
   const before = await fingerprint(db);
   const migration = name => readFile(new URL('../supabase/' + name, import.meta.url), 'utf8');
   await db.exec(await migration('migrations/20261205_daylog_operations.sql'));
@@ -150,13 +150,40 @@ if (flags.includes('--migrate')) {
     && Number(after.venues) === counts.venues && Number(after.boats) === counts.user_boats && Number(after.not_onboarded) === 0 && Number(after.profiles) >= counts.explorer_profiles;
   log(intact ? 'migrate: existing users, admins, events, venues and boats intact; every existing user is marked onboarded' : 'migrate: UNEXPECTED CHANGE');
   failed ||= !intact;
-  await db.exec(await migration('rollback/20261206_daylog_members_rollback.sql'));
-  await db.exec(await migration('rollback/20261205_daylog_operations_rollback.sql'));
-  const schemaDiff = compare(before, await fingerprint(db));
-  const rollbackData = await dataDiff(db);
-  log(schemaDiff.length ? 'rollback schema: DIFFERENT\n  ' + schemaDiff.join('\n  ') : 'rollback schema: identical to backup');
-  log(rollbackData.length ? 'rollback data: DIFFERENT\n  ' + rollbackData.join('\n  ') : 'rollback data: identical to backup');
-  failed ||= schemaDiff.length > 0 || rollbackData.length > 0;
+  if (flags.includes('--presentation')) {
+    const snapshots = async () => {
+      const preserved = [
+        ...tables.map(table => 'public.' + ident(table)),
+        'auth.users', 'storage.buckets', 'storage.objects',
+      ];
+      return Promise.all(preserved.map(async table => {
+        const { rows } = await db.query(`select coalesce(json_agg(item), '[]') as data from ${table} item`);
+        const data = rows[0].data.map(({ visit_policy, ...row }) => row);
+        return JSON.stringify(canonical(data));
+      }));
+    };
+    const baseline = JSON.stringify(await snapshots());
+    const files = ['20261207_daylog_photo_visits.sql', '20261208_daylog_course_story.sql', '20261209_daylog_photo_retry.sql'];
+    const apply = async (directory, names) => {
+      for (const name of names) await db.exec(await migration(directory + '/' + name));
+    };
+    await apply('migrations', files);
+    const forward = baseline === JSON.stringify(await snapshots());
+    await apply('rollback', files.toReversed());
+    const rollback = baseline === JSON.stringify(await snapshots());
+    await apply('migrations', files);
+    const reapplied = baseline === JSON.stringify(await snapshots());
+    log('Phase B preserved rows:', JSON.stringify({ forward, rollback, reapplied }));
+    failed ||= !forward || !rollback || !reapplied;
+  } else {
+    await db.exec(await migration('rollback/20261206_daylog_members_rollback.sql'));
+    await db.exec(await migration('rollback/20261205_daylog_operations_rollback.sql'));
+    const schemaDiff = compare(before, await fingerprint(db));
+    const rollbackData = await dataDiff(db);
+    log(schemaDiff.length ? 'rollback schema: DIFFERENT\n  ' + schemaDiff.join('\n  ') : 'rollback schema: identical to backup');
+    log(rollbackData.length ? 'rollback data: DIFFERENT\n  ' + rollbackData.join('\n  ') : 'rollback data: identical to backup');
+    failed ||= schemaDiff.length > 0 || rollbackData.length > 0;
+  }
 }
 
 const sqlIndex = flags.indexOf('--sql');

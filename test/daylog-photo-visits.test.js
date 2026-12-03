@@ -15,7 +15,7 @@ test('photo visits upgrade without changing legacy records and keep evidence, co
   const detail = () => call('voyage_detail',[voyage]);
   const visit = (vid, position, revision, status, locate = false) => call('visit_save',
     [vid,position,revision,crypto.randomUUID(),status,'창가 사진',locate,37.544,127.056,10], {1:'::smallint'});
-  const reserve = (position, photo, user = traveler) => call('voyage_photo_reserve',[user,voyage,position,photo,100,'a'.repeat(64)],{2:'::smallint'});
+  const reserve = (position, photo, user = traveler, digest = 'a') => call('voyage_photo_reserve_deduplicated',[user,voyage,position,photo,100,digest.repeat(64)],{2:'::smallint'});
   const ready = photo => call('voyage_photo_ready',[traveler,voyage,photo]);
   const store = path => db.query("insert into storage.objects values ('daylog-voyage-photos',$1)",[path]);
   const remove = async photo => {
@@ -36,6 +36,12 @@ test('photo visits upgrade without changing legacy records and keep evidence, co
     await visit(legacy,1,0,'visited',true);
     await as('postgres');
     await db.exec(await readFile(new URL('../supabase/migrations/20261207_daylog_photo_visits.sql',import.meta.url),'utf8'));
+    const migration = await readFile(new URL('../supabase/migrations/20261209_daylog_photo_retry.sql',import.meta.url),'utf8');
+    await db.exec(migration);
+    const rollback = await readFile(new URL('../supabase/rollback/20261209_daylog_photo_retry.sql',import.meta.url),'utf8');
+    await db.exec(rollback);
+    await db.exec(migration);
+    await db.exec(migration);
     await as('authenticated',traveler);
     const old = await call('voyage_detail',[legacy]);
     assert.equal(old.visitPolicy,'legacy');
@@ -58,7 +64,8 @@ test('photo visits upgrade without changing legacy records and keep evidence, co
     await as('service_role');
     await store(second);
     assert.equal(await ready(id(31)),true);
-    await store(await reserve(2,id(32)));
+    assert.equal(await reserve(2,id(35)),second);
+    await store(await reserve(2,id(32),traveler,'b'));
     assert.equal(await ready(id(32)),true);
     await remove(id(31));
     await as('authenticated',traveler);
@@ -84,6 +91,20 @@ test('photo visits upgrade without changing legacy records and keep evidence, co
     assert.equal(done.outcome,'full');
     assert.equal(done.journal.published,false);
     assert.equal(done.journal.cover,id(33));
+    const awardState = async () => {
+      const account = await call('community_account',[]);
+      return [account.stamps.filter(item=>item.acquiredAt),account.achievements.filter(item=>item.acquiredAt),
+        account.items.filter(item=>item.owned)];
+    };
+    const earned = await awardState();
+    assert.ok(earned[0].some(item=>item.voyageId===voyage));
+    assert.ok(earned[1].length > 0);
+    await as('service_role');
+    assert.equal(await reserve(1,id(37)),first);
+    assert.equal(await ready(id(33)),true);
+    await as('authenticated',traveler);
+    assert.deepEqual(await awardState(),earned);
+    assert.equal((await detail()).finishedAt,done.finishedAt);
     await start(nextVoyage);
 
     await as('service_role');
@@ -110,5 +131,11 @@ test('photo visits upgrade without changing legacy records and keep evidence, co
     assert.equal(await detail(),null);
     await assert.rejects(visit(voyage,1,4,'visited'),{code:'P0002'});
     await assert.rejects(ready(id(34)),{code:'42501'});
+    await assert.rejects(reserve(1,id(36)),{code:'42501'});
+    await as('postgres');
+    await db.exec(rollback);
+    await as('authenticated',traveler);
+    assert.equal((await detail()).visited,2);
+    assert.equal((await detail()).journal.published,false);
   } finally { await db.close(); }
 });

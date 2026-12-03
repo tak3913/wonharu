@@ -113,9 +113,11 @@ voyageApi.put('/voyages/:id/stops/:position/photos/:file', requireUser,
     const service = serviceClient();
     if (!service) return fail(res, 503);
     const input = { p_user: req.user.id, p_id: id, p_photo: file };
-    const path = await db(service.rpc('daylog_voyage_photo_reserve', {
-      ...input, p_position: position, p_size: body.length, p_digest: createHash('sha256').update(body).digest('hex'),
-    }));
+    const metadata = { ...input, p_position: position, p_size: body.length, p_digest: createHash('sha256').update(body).digest('hex') };
+    const reservation = await service.rpc('daylog_voyage_photo_reserve_deduplicated', metadata);
+    const path = await db(reservation.error?.code === 'PGRST202'
+      ? service.rpc('daylog_voyage_photo_reserve', metadata) : reservation);
+    const reserved = { ...input, p_photo: path.split('/').at(-1).slice(0, -'.webp'.length) };
     const storage = service.storage.from(bucket);
     const uploaded = await storage.upload(path, body, { upsert: false, contentType: 'image/webp', cacheControl: '0' });
     if (uploaded.error) {
@@ -123,7 +125,7 @@ voyageApi.put('/voyages/:id/stops/:position/photos/:file', requireUser,
       if (previous.error || !Buffer.from(await previous.data.arrayBuffer()).equals(body)) return fail(res, 503);
     }
     try {
-      if (!await db(service.rpc('daylog_voyage_photo_ready', input))) {
+      if (!await db(service.rpc('daylog_voyage_photo_ready', reserved))) {
         await storage.remove([path]);
         return fail(res, 409);
       }

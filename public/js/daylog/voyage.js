@@ -434,7 +434,9 @@ export async function mountVoyage({ root, id, userId, options, isCurrent, toast 
           job.blob, window.daylogAuth.token(), value => progress('사진 업로드 ' + value + '%'));
         if (!active()) return;
         jobs.shift();
-        urls.set(job.id, previewURL);
+        if (voyage.stops.find(stop => stop.position === position)?.photos.includes(job.id)) {
+          urls.set(job.id, previewURL);
+        } else URL.revokeObjectURL(previewURL);
         previewURL = undefined;
         if (photoPolicy) photoDestination = position;
       }

@@ -31,7 +31,7 @@ export async function isolatedDatabase({ voyages = false, community = false, ope
   `);
   if (storyCourses) photoVisits = true;
   if (photoVisits) members = true;
-  for (const file of [...migrations, ...(voyages || community || operations || members ? ['20261203_daylog_voyages.sql'] : []), ...(community || operations || members ? ['20261204_daylog_community.sql'] : []), ...(operations || members ? ['20261205_daylog_operations.sql'] : []), ...(members ? ['20261206_daylog_members.sql'] : []), ...(photoVisits ? ['20261207_daylog_photo_visits.sql'] : []), ...(storyCourses ? ['20261208_daylog_course_story.sql'] : [])]) await db.exec(await readFile(new URL('../supabase/migrations/' + file, import.meta.url), 'utf8'));
+  for (const file of [...migrations, ...(voyages || community || operations || members ? ['20261203_daylog_voyages.sql'] : []), ...(community || operations || members ? ['20261204_daylog_community.sql'] : []), ...(operations || members ? ['20261205_daylog_operations.sql'] : []), ...(members ? ['20261206_daylog_members.sql'] : []), ...(photoVisits ? ['20261207_daylog_photo_visits.sql'] : []), ...(storyCourses ? ['20261208_daylog_course_story.sql'] : []), ...(photoVisits ? ['20261209_daylog_photo_retry.sql'] : [])]) await db.exec(await readFile(new URL('../supabase/migrations/' + file, import.meta.url), 'utf8'));
   return db;
 }
 
