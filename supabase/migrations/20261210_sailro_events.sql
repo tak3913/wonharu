@@ -1,5 +1,5 @@
 -- 세일로 2주 검증: 익명 행동 기록 테이블 1개 + 코스별 퍼널 뷰 1개.
--- 상태: 작성만 함(운영 미적용). 적용은 사용자 승인 후 Supabase SQL Editor에서 실행한다.
+-- 상태: 2026-12-04 운영 적용 완료(사용자가 Supabase SQL Editor에서 실행, "Success. No rows returned").
 -- 되돌리기: supabase/rollback/20261210_sailro_events.sql
 -- 개인정보: 브라우저에서 만든 무작위 ID(anon_id)만 저장한다. 계정 ID, 이메일, IP, 위치는 저장하지 않는다.
 begin;

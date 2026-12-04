@@ -140,6 +140,6 @@ SAILRO_FLAGS=validationHome:off            # 기존 코스 홈으로 되돌리�
 ## 8. 사용자가 직접 해야 하는 원격 작업 (Claude 작업 환경에서는 막힘)
 
 - **GitHub push**: 이 작업 환경에서는 push가 막혀 있다. 맥 터미널에서 `cd ~/Desktop/project/Sailro && git push origin main`. 아직 push하지 않은 사용자 커밋 ee01231(Stabilize SAILro story…)도 함께 올라간다.
-- **Supabase SQL**: 대시보드 → SQL Editor에 `supabase/migrations/20261210_sailro_events.sql` 내용을 붙여 실행. 확인 쿼리: `select count(*) from public.sailro_events;`(0이면 정상), 배포 후 흐름을 한 번 따라간 뒤 `select * from public.sailro_course_funnel;`
+- ~~Supabase SQL~~ (2026-12-04 적용 완료): 대시보드 → SQL Editor에 `supabase/migrations/20261210_sailro_events.sql` 내용을 붙여 실행. 확인 쿼리: `select count(*) from public.sailro_events;`(0이면 정상), 배포 후 흐름을 한 번 따라간 뒤 `select * from public.sailro_course_funnel;`
 - **Vercel 환경변수**: 카카오 키를 받으면 `DAYLOG_KAKAO_JS_KEY` 추가 후 재배포. `DAYLOG_VOYAGE_GPS`가 없는지 확인.
 - **배포 후 확인**: 홈 첫 화면, `/explore` → 홈 이동, 코스 링크를 카카오톡으로 보내 미리보기.
