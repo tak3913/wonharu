@@ -81,7 +81,7 @@ SAILRO_FLAGS=validationHome:off            # 기존 코스 홈으로 되돌리�
 ## 5. 배포 전에 필요한 일
 
 1. **행동 기록 SQL 적용 승인**: `supabase/migrations/20261210_sailro_events.sql`(테이블 1개 + 퍼널 뷰 1개, RLS 켬, 브라우저 키 권한 없음). 되돌리기는 `supabase/rollback/20261210_sailro_events.sql`. 적용 전 배포해도 화면은 정상이고 기록만 남지 않는다(서버 로그에 오류가 찍힘).
-2. **카카오 JS 키**: 카카오 디벨로퍼스 → 앱 → 플랫폼 Web에 `https://duck-calender.vercel.app` 등록 → JavaScript 키를 Vercel `DAYLOG_KAKAO_JS_KEY`(또는 `SAILRO_KAKAO_JS_KEY`)에 넣는다. 키가 없으면 링크 복사로 동작한다.
+2. **카카오 JS 키**: 카카오 디벨로퍼스 → 앱 → 플랫폼 Web에 `https://sailro.vercel.app` 등록 → JavaScript 키를 Vercel `DAYLOG_KAKAO_JS_KEY`(또는 `SAILRO_KAKAO_JS_KEY`)에 넣는다. 키가 없으면 링크 복사로 동작한다.
 3. **실제 코스 20~30개 입력**(운영자).
 4. **개인정보 처리방침 보완**: 익명 행동 기록과 브라우저 저장(내 일정·사진) 내용이 아직 없다(아래 질문 4).
 5. push와 Vercel 배포(사용자). 배포 뒤 카카오톡에 코스 링크를 보내 미리보기(제목·시간표 요약·사진)를 확인한다. OG 검사는 카카오 [공유 디버거](https://developers.kakao.com/tool/debugger/sharing)에서 할 수 있다.

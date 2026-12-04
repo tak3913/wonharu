@@ -23,7 +23,7 @@ test('홈은 헤더·배너·4개 카테고리·확대 달력·이번 달 공연
 
 test('탐색 페이지는 고유 메타·검색·유형 탭·필터를 갖고 홈과 같은 모달·인증 영역을 공유한다', async () => {
   const [home, explore] = await Promise.all([read('culture-calendar.html'), read('explore.html')]);
-  assert.match(explore, /<link rel="canonical" href="https:\/\/duck-calender\.vercel\.app\/explore">/);
+  assert.match(explore, /<link rel="canonical" href="https:\/\/sailro\.vercel\.app\/explore">/);
   assert.match(explore, /<title>공연·전시 찾기 \|/);
   assert.match(explore, /<meta name="description" content="[^"]{30,}">/);
   assert.equal((explore.match(/<h1[\s>]/g) || []).length, 1);

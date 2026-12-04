@@ -1,4 +1,4 @@
-// Read-only SEO check for a deployed origin: npm run verify:seo -- https://duck-calender.vercel.app
+// Read-only SEO check for a deployed origin: npm run verify:seo -- https://sailro.vercel.app
 import { pathToFileURL } from 'node:url';
 
 const META = (html, attr, name) => html.match(new RegExp(`<meta ${attr}="${name}" content="([^"]*)"`))?.[1] || null;
@@ -96,7 +96,7 @@ export async function verifySeo(origin, { fetcher = fetch, maxDetails = 20 } = {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
-  const origin = process.argv[2] || 'https://duck-calender.vercel.app';
+  const origin = process.argv[2] || 'https://sailro.vercel.app';
   const results = await verifySeo(origin);
   const passed = results.filter(row => row.passed).length;
   console.log(JSON.stringify({ origin, passed, total: results.length, results }, null, 2));

@@ -6,7 +6,7 @@ import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { createPublicEventsService, mapPublicEvent } from '../lib/public-events.js';
 import { eventJsonLd, eventMarkupAllowed, indexability, richResultCheck, robotsTxt, siteUrl, sitemapEntries } from '../lib/seo.js';
 
-const SITE = 'https://duck-calender.vercel.app';
+const SITE = 'https://sailro.vercel.app';
 const ID = '11111111-1111-1111-1111-111111111111';
 const THIN_ID = '33333333-3333-3333-3333-333333333333';
 const PAST_ID = '44444444-4444-4444-4444-444444444444';
