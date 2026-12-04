@@ -4,6 +4,10 @@ import { categories, demoCourses, regions } from '../lib/daylog-catalog.js';
 import { searchPlaces, lookupRoute, geocodeAddress, routeModes, routeUsage } from '../lib/daylog-places.js';
 import { validWebp } from '../lib/daylog-image.js';
 import { limits, uuidPattern } from '../public/js/daylog/config.js';
+import { toCatalogCourse, visibleCourses } from '../lib/curated-courses.js';
+
+// 세일로 운영 코스(JSON)는 기존 코스 찾기 목록 앞에 붙는다. 종료된 기간 한정 코스는 빠진다.
+const curatedCatalog = () => visibleCourses().map(toCatalogCourse);
 
 export const daylogApi = Router();
 const bucket = 'daylog-course-images';
@@ -82,13 +86,18 @@ export async function publicCourse(slug, withRoute = false, reader) {
 
 daylogApi.use((_req, res, next) => { res.set('Cache-Control', 'no-store').vary('Authorization'); next(); });
 daylogApi.get('/courses', api(async (req, res) => {
-  if (mock()) return res.json({ source: 'mock', regions, categories, featuredSlug: 'seongsu-slow-day', courses: demoCourses });
-  const courses = [];
-  const connection = requestClient(req) || client();
-  for (let offset = 0; ; offset += 100) {
-    const batch = await db(connection.rpc('daylog_public_courses').range(offset, offset + 99));
-    courses.push(...batch.map(item => present(item)));
-    if (batch.length < 100) break;
+  if (mock()) return res.json({ source: 'mock', regions, categories, featuredSlug: 'seongsu-slow-day', courses: [...curatedCatalog(), ...demoCourses] });
+  const courses = curatedCatalog();
+  try {
+    const connection = requestClient(req) || client();
+    for (let offset = 0; ; offset += 100) {
+      const batch = await db(connection.rpc('daylog_public_courses').range(offset, offset + 99));
+      courses.push(...batch.map(item => present(item)));
+      if (batch.length < 100) break;
+    }
+  } catch (error) {
+    // DB 코스를 못 불러와도 운영 코스는 보여준다.
+    if (!courses.length) throw error;
   }
   res.json({ source: 'database', regions, categories, courses, kakaoMapKey: kakaoMapKey() });
 }));
