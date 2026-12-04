@@ -25,7 +25,8 @@
     "review": "node scripts/daylog-review-server.js",
     "capture:screens": "node scripts/capture-daylog-screens.js",
     "backup:verify": "node scripts/restore-daylog-backup.js",
-    "courses:check": "node scripts/check-courses.js"
+    "courses:check": "node scripts/check-courses.js",
+    "funnel": "node scripts/sailro-funnel.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.3",
