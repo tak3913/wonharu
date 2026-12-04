@@ -13,7 +13,7 @@ function card(item) {
   <img src="${escape(item.image || '/assets/daylog/photo-fallback.svg')}" alt="" width="88" height="118" loading="lazy" decoding="async" referrerpolicy="no-referrer">
   <div class="sl-event-body"><p class="sl-event-tags">${label ? `<span class="sl-chip">${escape(label)}</span>` : ''}<span class="sl-price ${priceClass}">${price}</span></p>
   <h3>${title}</h3><p class="sl-event-when">${escape(dateRange(item.startDate, item.endDate))}${item.time ? ` · ${escape(item.time)}` : ''}</p>
-  <p class="sl-event-where">${escape(item.venue)}</p>
+  <p class="sl-event-where">${escape(item.venue)}</p>${item.credit ? `<p class="sl-event-credit">정보·포스터: ${escape(item.credit)}</p>` : ''}
   ${item.courseCount ? `<button type="button" class="sl-course-toggle" aria-expanded="false" data-courses="${escape(item.id)}">이 행사로 만든 코스 ${item.courseCount}개</button>
   <ul class="sl-event-courses" hidden>${item.courses.map(course => `<li><a href="/courses/${escape(course.slug)}?from=event"><strong>${escape(course.title)}</strong><small>${escape(course.summary)}</small></a></li>`).join('')}</ul>`
     : '<p class="sl-no-course">이 행사로 만든 코스 0개</p>'}</div></article>`;

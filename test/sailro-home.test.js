@@ -36,6 +36,7 @@ test('세 출처를 합쳐 동네·무료/유료·코스 수를 붙이고, 한 �
     assert.equal(market.hood, 'seongsu'); assert.equal(market.price, 'free'); assert.equal(market.courseCount, 1);
     assert.equal(market.href, '/events/11111111-1111-4111-8111-111111111111');
     assert.equal(show.hood, 'yeonnam-mangwon'); assert.equal(show.price, null); assert.equal(show.courseCount, 0);
+    assert.equal(show.credit, 'KOPIS');
   } finally { if (previous === undefined) delete process.env.SAILRO_COURSES_FILE; else process.env.SAILRO_COURSES_FILE = previous; }
 });
 

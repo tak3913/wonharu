@@ -178,3 +178,4 @@ body:has(main[data-page="sailro-course"]) .day-footer { padding-bottom: 76px; }
 .sl-survey-options [aria-pressed="true"] { background: var(--deep); color: var(--white); border-color: var(--deep); }
 .sl-survey-memo { display: grid; gap: 8px; }
 .sl-survey-memo label { font-weight: 700; color: var(--ink); font-size: .9rem; }
+.sl-event-credit { font-size: .72rem !important; color: var(--muted) !important; }
