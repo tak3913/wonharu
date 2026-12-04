@@ -37,5 +37,12 @@
       "source": "/calendar",
       "destination": "/calendar.html"
     }
+  ],
+  "redirects": [
+    {
+      "source": "/explore.html",
+      "destination": "/explore",
+      "permanent": false
+    }
   ]
 }

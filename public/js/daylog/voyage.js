@@ -196,7 +196,7 @@ export async function mountVoyage({ root, id, userId, options, isCurrent, toast 
     if (!active()) return cleanup;
     selected = next()?.position || voyage.stops.at(-1).position;
   } catch (error) {
-    if (active()) root.innerHTML = `<section class="frame simple-page"><h1>항해를 열 수 없어요</h1><p>${escape(error.message)}</p><a class="button secondary" href="/my-log?tab=voyages">마이로그</a></section>`;
+    if (active()) root.innerHTML = `<section class="frame simple-page"><h1>코스 진행을 열 수 없어요</h1><p>${escape(error.message)}</p><a class="button secondary" href="/my-log?tab=voyages">마이로그</a></section>`;
     return cleanup;
   }
   if (voyage.status !== 'completed') mode = 'voyage';
@@ -252,14 +252,14 @@ export async function mountVoyage({ root, id, userId, options, isCurrent, toast 
       ${analysisOnly ? '' : uploadHtml(stop)}
       ${other ? `<button type="button" class="button secondary next-destination" data-stop="${other.position}">다음 목적지 · ${escape(other.name)}</button>` : ''}</section>`;
     return `<div class="voyage-layout"><div class="voyage-left"><section class="voyage-panel">
-      <header class="voyage-map-head"><h2>나의 항로</h2><div class="editor-actions">${button('항해 지도','data-map="story" aria-pressed="' + (chartMode==='story') + '"')}${button('실제 지도','data-map="geo" aria-pressed="' + (chartMode==='geo') + '"')}</div></header>
+      <header class="voyage-map-head"><h2>코스 진행</h2><div class="editor-actions">${button('코스 지도','data-map="story" aria-pressed="' + (chartMode==='story') + '"')}${button('실제 지도','data-map="geo" aria-pressed="' + (chartMode==='geo') + '"')}</div></header>
       ${chartMode==='geo' ? '<div data-voyage-geo></div>' : map.html}
       <label class="voyage-progress">진행률 <progress value="${resolved}" max="${voyage.total}"></progress><span>${resolved}/${voyage.total}곳 기록</span></label></section>
       <section class="voyage-panel"><h2>전체 목적지</h2><ol class="voyage-stop-list">${voyage.stops.map(item => `<li><button type="button" data-stop="${item.position}" aria-current="${item.position === selected}"><span class="editor-marker">${item.position}</span><strong>${escape(item.name)}</strong>${badge(labels[visits[item.position]?.status || item.status])}</button></li>`).join('')}</ol></section></div>
-      <div class="voyage-right">${chapter}<section class="voyage-panel voyage-controls"><h2>항해 관리</h2>
-      ${mode === 'photos' ? button('항해 결과로 돌아가기','data-view="voyage"') : !analysisOnly ? `${button(voyage.status === 'paused' ? '항해 재개' : '일시 중단',`data-voyage-state="${voyage.status === 'paused' ? 'in_progress' : 'paused'}"`,voyage.status==='paused')}
-      ${photoPolicy ? '<p>모든 장소의 방문 사진이 저장되면 항해가 자동으로 완료돼요.</p>' : button('항해 완료','data-voyage-state="completed"',true,voyage.status==='paused' || Boolean(next()) || netStatus())}
-      ${button('항해 종료','data-voyage-state="abandoned"')}` : '<p>종료된 항해입니다. 남긴 기록을 다시 볼 수 있어요.</p>'}
+      <div class="voyage-right">${chapter}<section class="voyage-panel voyage-controls"><h2>진행 관리</h2>
+      ${mode === 'photos' ? button('결과로 돌아가기','data-view="voyage"') : !analysisOnly ? `${button(voyage.status === 'paused' ? '다시 진행하기' : '일시 중단',`data-voyage-state="${voyage.status === 'paused' ? 'in_progress' : 'paused'}"`,voyage.status==='paused')}
+      ${photoPolicy ? '<p>모든 장소의 방문 사진이 저장되면 항해가 자동으로 완료돼요.</p>' : button('코스 완료','data-voyage-state="completed"',true,voyage.status==='paused' || Boolean(next()) || netStatus())}
+      ${button('코스 끝내기','data-voyage-state="abandoned"')}` : '<p>종료된 항해입니다. 남긴 기록을 다시 볼 수 있어요.</p>'}
       </section></div></div>`;
   }
 
@@ -282,7 +282,7 @@ export async function mountVoyage({ root, id, userId, options, isCurrent, toast 
     return `<section class="voyage-panel voyage-complete"><img src="/assets/daylog/stamp.svg" alt="항해 완료 스탬프">
       <p class="eyebrow">${outcomeName(voyage.outcome)}</p><h2>한 번의 항해를 마쳤어요</h2>
       <dl class="voyage-stats"><div><dt>방문</dt><dd>${voyage.visited}/${voyage.total}곳</dd></div><div><dt>항해 시간</dt><dd>${duration(voyage.activeSeconds)}</dd></div><div><dt>사진</dt><dd>${voyage.photos}장</dd></div></dl>
-      ${button('항해일지 열기','data-view="journal"',true)}
+      ${button('기록 열기','data-view="journal"',true)}
       ${photoPolicy ? button('방문 사진 편집','data-view="photos"') : ''}</section>
       ${journalRoute(voyage.stops,voyage.boat,previousBoat,photoDestination)}
       ${rewards.length?`<section class="community-panel voyage-rewards" aria-live="polite"><h2>이번 항해의 보상</h2><div class="tag-row">${rewards.map(badge).join('')}</div>
@@ -317,7 +317,7 @@ export async function mountVoyage({ root, id, userId, options, isCurrent, toast 
       ${netStatus() ? button('기록 다시 저장','data-visit-retry') : ''}
       ${conflicts ? `${button('서버 기록 사용','data-conflict="server"')}${button('내 기록 다시 적용','data-conflict="local"')}` : ''}</div>
       ${actionError ? `<p class="voyage-error" role="alert">${escape(actionError)}</p>` : ''}
-      ${album ? `${button('항해 결과로 돌아가기','data-view="voyage"')}${journalEditor()}` : voyage.status==='completed' && mode !== 'photos' ? completeHtml() : progressHtml()}</div>`;
+      ${album ? `${button('결과로 돌아가기','data-view="voyage"')}${journalEditor()}` : voyage.status==='completed' && mode !== 'photos' ? completeHtml() : progressHtml()}</div>`;
     const target = root.querySelector('[data-voyage-geo]');
     if (target) {
       if (!mapHost) mapHost = document.createElement('div');
@@ -392,7 +392,7 @@ export async function mountVoyage({ root, id, userId, options, isCurrent, toast 
       await flushVisits();
       if (flushing || netStatus()) return saveNotice('방문 기록을 먼저 동기화해주세요.');
     }
-    if (status === 'abandoned' && !window.confirm('이 항해를 종료할까요? 남긴 기록은 마이로그에서 다시 볼 수 있어요.')) return;
+    if (status === 'abandoned' && !window.confirm('이 코스를 끝낼까요? 남긴 기록은 내 활동에서 다시 볼 수 있어요.')) return;
     voyage = await call('/status', { method:'PUT', body:{ status, revision:voyage.revision, write:crypto.randomUUID() } });
     mode = 'voyage';
     saveNotice('');
