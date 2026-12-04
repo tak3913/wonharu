@@ -14,6 +14,7 @@ import { icon } from '../public/js/daylog/icons.js';
 
 import { reviewEnabled, reviewBody } from '../lib/daylog-review.js';
 import { enabled, flagGuard, offList } from '../lib/sailro-flags.js';
+import { recommendation } from '../lib/sailro-recommendations.js';
 import { expired, findCourse, seoulToday } from '../lib/curated-courses.js';
 import { courseBody, courseMeta, homeBody, plansBody, tripBody, HOME_DESCRIPTION as SAILRO_HOME_DESCRIPTION, HOME_TITLE as SAILRO_HOME_TITLE } from '../lib/sailro-views.js';
 import { weekRange } from '../lib/sailro-weekend.js';
@@ -150,19 +151,33 @@ daylogRouter.get(Object.keys(pages), (req, res) => {
 daylogRouter.get('/courses/:slug', async (req, res, next) => {
   // 세일로 운영 코스(data/courses/courses.json)는 서버에서 완성된 HTML과 코스별 공유 미리보기 태그를 만든다.
   const curated = findCourse(req.params.slug);
-  if (curated) {
+  const planned = recommendation(req.params.slug);
+  if (planned) {
+    try {
+      const published = await publicCourse(req.params.slug);
+      if (published?.official) {
+        const path = '/courses/' + published.slug;
+        res.set('Cache-Control', 'no-store');
+        return res.type('html').send(renderPage(path, 'detail', brandTitle(published.title), {
+          ...published, image: courseMeta(planned).image,
+        }));
+      }
+    } catch { /* Keep the existing recommendation while database content is unavailable. */ }
+  }
+  if (curated || planned) {
+    const item = curated || planned;
     res.set('Cache-Control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=600');
     const today = seoulToday();
     let departureUrl;
-    if (curated.voyageSlug && !expired(curated, today) && !(curated.event?.startDate > today)) {
+    if (item.voyageSlug && !expired(item, today) && !(item.event?.startDate > today)) {
       try {
-        const linked = await publicCourse(curated.voyageSlug);
+        const linked = await publicCourse(item.voyageSlug);
         if (linked?.source === 'database') departureUrl = '/courses/' + encodeURIComponent(linked.slug) + '#course-departure';
       } catch {
         res.set('Cache-Control', 'no-store');
       }
     }
-    return res.type('html').send(renderPage('/courses/' + curated.slug, 'sailro-course', brandTitle(curated.title), courseMeta(curated), courseBody(curated, { today, departureUrl })));
+    return res.type('html').send(renderPage('/courses/' + item.slug, 'sailro-course', brandTitle(item.title), courseMeta(item), courseBody(item, { today, departureUrl })));
   }
   res.set('Cache-Control', 'no-store');
   try {
@@ -177,7 +192,7 @@ daylogRouter.get('/courses/:slug', async (req, res, next) => {
 
 // 세일로 운영 코스 출발(체크리스트). 진행 상태는 브라우저에 저장되므로 색인하지 않는다.
 daylogRouter.get('/trip/:slug', (req, res) => {
-  const course = findCourse(req.params.slug);
+  const course = findCourse(req.params.slug) || recommendation(req.params.slug);
   res.set('Cache-Control', 'no-store');
   if (!course) return res.status(404).type('html').send(renderPage('/plans', 'not-found', brandTitle('코스를 찾을 수 없습니다')));
   res.type('html').send(renderPage('/trip/' + course.slug, 'sailro-trip', brandTitle(course.title + ' 출발'), { slug: course.slug, description: course.summary }, tripBody(course)));

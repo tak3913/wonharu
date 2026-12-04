@@ -39,11 +39,13 @@ function renderPopular() {
   const target = $('#sl-popular');
   target.removeAttribute('aria-busy');
   const popular = courses.filter(course => !course.upcoming);
-  target.innerHTML = popular.length ? popular.slice(0, 3).map(bigCard).join('')
+  const registered = popular.some(course => course.source === 'database' && course.recommendation);
+  const displayed = registered ? popular.filter(course => course.recommendation) : popular.slice(0, 3);
+  target.innerHTML = displayed.length ? displayed.map(bigCard).join('')
     : '<div class="sl-empty"><p>아직 추천 항로가 없어요.</p></div>';
 }
 function renderMemberCourses() {
-  const list = courses.filter(course => course.source === 'database').slice(0, 4);
+  const list = courses.filter(course => course.source === 'database' && !course.recommendation).slice(0, 4);
   document.querySelector('[data-member-courses]').hidden = !list.length;
   $('#sl-member-courses').innerHTML = list.map(smallCard).join('');
 }
@@ -69,7 +71,7 @@ function open(trigger, course) {
   void playStory(trigger, {
     source: 'course', title: course.title, stops: course.stops, cover: course.image,
     region: [course.area, course.author].filter(Boolean).join(' · '),
-    actionLabel: course.source === 'database' ? '내 배로 출항 준비' : '코스 상세 보기',
+    actionLabel: course.source === 'database' && !course.upcoming ? '내 배로 출항 준비' : '코스 상세 보기',
     onAction: () => location.assign(course.experienceUrl),
     onSave: () => location.assign(course.detailUrl + '?from=home&action=save'),
     onShare: () => share(course),

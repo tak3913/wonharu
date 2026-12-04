@@ -1,10 +1,11 @@
+import { permitsRecommendationDate, recommendation, recommendationDates } from '../lib/sailro-recommendations.js';
 import express, { Router } from 'express';
 import { requireUser, supabaseFor, serviceClient, daylogResult as db } from '../lib/supabase.js';
 import { categories, demoCourses, regions } from '../lib/daylog-catalog.js';
 import { searchPlaces, lookupRoute, geocodeAddress, routeModes, routeUsage } from '../lib/daylog-places.js';
 import { validWebp } from '../lib/daylog-image.js';
 import { limits, uuidPattern } from '../public/js/daylog/config.js';
-import { toCatalogCourse, visibleCourses } from '../lib/curated-courses.js';
+import { seoulToday, toCatalogCourse, visibleCourses } from '../lib/curated-courses.js';
 
 // 세일로 운영 코스(JSON)는 기존 코스 찾기 목록 앞에 붙는다. 종료된 기간 한정 코스는 빠진다.
 const curatedCatalog = () => visibleCourses().map(toCatalogCourse);
@@ -65,7 +66,9 @@ const storagePath = (owner, course, file) => [owner, course, file].every(value =
 function present(item, route = null) {
   const { cover, legacyImage, ...course } = item;
   const photoUrl = file => '/api/daylog/photos/' + course.id + '/' + file;
-  return { ...course, image: cover ? photoUrl(cover) : legacyImage, source: 'database',
+  const recommended = course.official ? recommendation(course.slug) : null;
+  return { ...course, ...(recommended ? { event: recommended.event || null, visitDates: recommendationDates(recommended), estimatedCost: true } : {}),
+    image: cover ? photoUrl(cover) : legacyImage, source: 'database',
     images: course.images.map(photoUrl), route,
     duration: route ? (course.duration || 0) + route.travelMinutes : course.duration,
     distanceMeters: route?.distanceMeters ?? course.distanceMeters,
@@ -99,7 +102,10 @@ daylogApi.get('/courses', api(async (req, res) => {
     // DB 코스를 못 불러와도 운영 코스는 보여준다.
     if (!courses.length) throw error;
   }
-  res.json({ source: 'database', regions, categories, courses, kakaoMapKey: kakaoMapKey() });
+  const databaseSlugs = new Set(courses.filter(item => item.source === 'database').map(item => item.slug));
+  const visible = courses.filter(item => (item.source !== 'curated' || !databaseSlugs.has(item.slug))
+    && (!item.visitDates || seoulToday() <= item.visitDates.to));
+  res.json({ source: 'database', regions, categories, courses:visible, kakaoMapKey: kakaoMapKey() });
 }));
 daylogApi.get('/courses/:slug', api(async (req, res) => {
   const course = await publicCourse(req.params.slug, true, requestClient(req));
@@ -145,6 +151,9 @@ daylogApi.get('/schedule', requireUser, api(async (req, res) => {
 daylogApi.put('/courses/:slug/schedule', requireUser, json, api(async (req, res) => {
   const { date } = req.body || {};
   if (!validSlug(req.params.slug) || typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return fail(res, 400);
+  if (!permitsRecommendationDate(recommendation(req.params.slug), date)) {
+    return res.status(400).json({ error:'행사 운영 기간의 날짜를 선택해주세요.' });
+  }
   const args = { p_slug: req.params.slug, p_date: date };
   const service = process.env.DAYLOG_OSRM_URL && serviceClient();
   if (service) {

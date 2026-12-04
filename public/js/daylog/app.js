@@ -412,7 +412,7 @@ function detail(item, target = main, isPreview = false, hydrate) {
     item.estimatedMinutes ? metric('clock', minutes(item.estimatedMinutes), '제작자 추천 소요 시간') : '',
     item.duration ? metric('clock', minutes(item.duration), item.route ? '체류 및 예상 이동' : '체류 시간 합계') : '',
     routeDistance != null ? metric('pin', distanceText(routeDistance), '계획 경로 거리') : '',
-    item.cost != null ? metric('bookmark', won(item.cost), '예상 비용') : '',
+    item.cost != null ? metric('bookmark', (item.estimatedCost ? '약 ' : '') + won(item.cost), '1인 예상 비용') : '',
     travelModes.length ? metric('compass', travelModes.join(' · '), '추천 이동수단') : '',
     difficultyNames[item.difficulty] ? metric('flag', difficultyNames[item.difficulty], '난이도') : '',
   ].join('');
@@ -421,6 +421,7 @@ function detail(item, target = main, isPreview = false, hydrate) {
   ${gallery.length > 1 ? `<div class="gallery-thumbs" aria-label="코스 갤러리">${gallery.map((url, index) => `<button type="button" data-gallery="${index}" aria-pressed="${!index}" aria-label="코스 사진 ${index + 1} 보기">${filePhoto(url)}</button>`).join('')}</div>` : ''}</div>
   <div class="detail-heading"><div class="tag-row">${sourceBadge(item)}${region(item.region) ? badge(region(item.region).name) : ''}${item.themes.map(id => badge(theme(id)?.name)).join('')}</div>
   <${isPreview ? 'h2' : 'h1'}>${escape(item.title)}</${isPreview ? 'h2' : 'h1'}><p>${escape(item.description)}</p>
+  ${item.event ? `<p class="inline-note">${item.visitDates?.from > localDate() ? '오픈 예정 · ' : ''}${escape(item.event.title)} · ${escape(item.event.startDate)} ~ ${escape(item.event.endDate)}</p>` : ''}
   ${item.audience ? `<p>추천 대상 · ${escape(item.audience)}</p>` : ''}
   ${item.tags?.length ? `<div class="tag-row">${item.tags.map(tag => badge('#' + tag)).join('')}</div>` : ''}
   <div class="creator" data-course-creator><img src="${asset('default-boat.svg')}" alt="" width="44" height="44"><div><small>코스 제작자</small><strong>${escape(displayBrandName(item.author))}</strong></div></div>
@@ -457,7 +458,7 @@ function detail(item, target = main, isPreview = false, hydrate) {
   <button class="button secondary" type="button" data-course-story>항해 스토리 보기</button>
   <button class="button secondary" type="button" data-schedule="${escape(item.slug)}">${icon('calendar')} 일정에 추가</button>${reactionButton('bookmark', item)}
   <button type="button" class="button secondary" data-copy>코스 공유</button>
-  ${item.source === 'database' ? `<button class="button primary course-start" type="button" data-start-course="${item.id}"><img src="${asset('sailboat.svg')}" alt=""> 내 배로 출항하기</button><button class="button secondary" type="button" data-report="course:${item.id}">코스 신고</button>` : ''}</div></section>
+  ${item.source === 'database' ? `<button class="button primary course-start" type="button" data-start-course="${item.id}"${item.visitDates && (localDate() < item.visitDates.from || localDate() > item.visitDates.to) ? ' disabled' : ''}><img src="${asset('sailboat.svg')}" alt=""> 내 배로 출항하기</button><button class="button secondary" type="button" data-report="course:${item.id}">코스 신고</button>` : ''}</div></section>
   ${item.source === 'database' ? '<section class="course-community" data-course-community hidden></section>' : ''}`}</div>`;
 
   const controller = isPreview ? null : new AbortController();
@@ -863,7 +864,10 @@ function openSchedule(item) {
   $('schedule-course').textContent = item.title;
   $('schedule-message').textContent = '';
   $('schedule-link').hidden = true;
-  $('course-schedule').elements.date.value = localDate();
+  const date = $('course-schedule').elements.date;
+  date.min = item.visitDates?.from || '';
+  date.max = item.visitDates?.to || '';
+  date.value = date.min > localDate() ? date.min : localDate();
   $('schedule').showModal();
 }
 $('course-schedule').addEventListener('submit', async event => {

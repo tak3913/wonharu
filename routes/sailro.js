@@ -1,7 +1,8 @@
+import { recommendation } from '../lib/sailro-recommendations.js';
 import express, { Router } from 'express';
 import { normalizeEvent, recordEvent } from '../lib/sailro-events.js';
 import { weekendEvents } from '../lib/sailro-weekend.js';
-import { seoulToday, toStoryCourse, visibleCourses } from '../lib/curated-courses.js';
+import { expired, seoulToday, toStoryCourse, visibleCourses } from '../lib/curated-courses.js';
 import { supabaseFor, daylogResult } from '../lib/supabase.js';
 import { regions } from '../lib/daylog-catalog.js';
 
@@ -50,12 +51,16 @@ const regionName = id => regions.find(item => item.id === id)?.name || '';
 const popularity = course => (course.likes || 0) + (course.bookmarks || 0) * 2 + (course.completions || 0) * 3;
 function fromDatabase(item) {
   const photo = file => '/api/daylog/photos/' + item.id + '/' + file;
+  const curated = item.official ? recommendation(item.slug) : null;
+  const metadata = curated ? toStoryCourse(curated) : null;
   const image = item.cover ? photo(item.cover) : item.legacyImage || item.image || null;
   return {
     slug: item.slug, title: item.title, summary: item.description, source: 'database', author: (typeof item.author === 'string' ? item.author : item.author?.nickname) || item.authorName || '',
-    authorIntro: '', image, area: regionName(item.region), neighborhood: item.region, duration: item.duration || null, budget: null,
-    stopCount: item.stops?.length || 0, featured: item.featured ? (item.featurePriority ? 10 - Math.min(item.featurePriority, 9) : 5) : null,
-    likes: item.likes || 0, bookmarks: item.bookmarks || 0, completions: item.completions || 0, event: null,
+    authorIntro: '', image, area: regionName(item.region), neighborhood: metadata?.neighborhood || item.region,
+    duration: item.estimatedMinutes || item.duration || null, budget: item.cost ?? null,
+    upcoming: metadata?.upcoming, opensOn: metadata?.opensOn, opensInDays: metadata?.opensInDays, recommendation: Boolean(metadata),
+    stopCount: item.stops?.length || 0, featured: metadata?.featured ?? (item.featured ? (item.featurePriority ? 10 - Math.min(item.featurePriority, 9) : 5) : null),
+    likes: item.likes || 0, bookmarks: item.bookmarks || 0, completions: item.completions || 0, event: metadata?.event || null,
     experienceUrl: '/courses/' + item.slug + '?from=home-preview#course-departure', detailUrl: '/courses/' + item.slug,
     stops: (item.stops || []).map(stop => {
       const images = (stop.images || []).map(photo);
@@ -66,18 +71,20 @@ function fromDatabase(item) {
   };
 }
 sailroApi.get('/courses', async (_req, res) => {
-  const courses = visibleCourses().map(course => toStoryCourse(course));
+  const courses = visibleCourses().map(course => ({ ...toStoryCourse(course), recommendation: Boolean(recommendation(course.slug)) }));
   const client = supabaseFor();
   if (client) {
     try {
       for (let offset = 0; offset < 1000; offset += 100) {
         const batch = await daylogResult(client.rpc('daylog_public_courses').range(offset, offset + 99));
-        courses.push(...batch.map(fromDatabase));
+        courses.push(...batch.filter(item => !item.official || !recommendation(item.slug) || !expired(recommendation(item.slug))).map(fromDatabase));
         if (batch.length < 100) break;
       }
     } catch (error) { console.error('[sailro courses] DB 코스 조회 실패:', error?.message || error); }
   }
   // 인기순: 운영자가 정한 featured(작을수록 위) → 반응 점수
   courses.sort((a, b) => (a.featured ?? 99) - (b.featured ?? 99) || popularity(b) - popularity(a));
-  res.set('Cache-Control', 'public, max-age=0, s-maxage=120, stale-while-revalidate=600').json({ courses });
+  const databaseSlugs = new Set(courses.filter(course => course.source === 'database').map(course => course.slug));
+  const visible = courses.filter(course => course.source === 'database' || !databaseSlugs.has(course.slug));
+  res.set('Cache-Control', 'public, max-age=0, s-maxage=120, stale-while-revalidate=600').json({ courses: visible });
 });

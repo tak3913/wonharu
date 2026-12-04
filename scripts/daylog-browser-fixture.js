@@ -202,7 +202,7 @@ export async function startDaylogBackend(phase, { port = 0, host = '127.0.0.1', 
       }
       if (path === '/rest/v1/courses') {
         const course=url.searchParams.get('id')?.slice(3);
-        return send(200,(await query(role,user,'select id from public.courses where id=$1',[course])).rows);
+        return send(200,(await query(role,user,url.searchParams.get('select') === 'slug' ? 'select slug from public.courses where id=$1' : 'select id from public.courses where id=$1',[course])).rows);
       }
       if (path === '/rest/v1/scheduled_courses') {
         const sql = req.method === 'DELETE' ? 'delete from public.scheduled_courses where course_id=$1 and schedule_date=$2' : 'select course_id,schedule_date::text,snapshot from public.scheduled_courses order by schedule_date';

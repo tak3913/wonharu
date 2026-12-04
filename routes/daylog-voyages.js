@@ -1,3 +1,4 @@
+import { permitsRecommendationDate, recommendation } from '../lib/sailro-recommendations.js';
 import express, { Router } from 'express';
 import { createHash } from 'node:crypto';
 import { requireUser, serviceClient, supabaseFor, daylogResult as db } from '../lib/supabase.js';
@@ -50,6 +51,10 @@ voyageApi.put('/voyages/boat', requireUser, json, handle(async (req, res) => {
 voyageApi.post('/voyages', requireUser, json, handle(async (req, res) => {
   const { id, courseId, date = null } = req.body || {};
   if (!validId(id) || !validId(courseId) || (date !== null && !validDate(date))) return fail(res, 400);
+  const rows = await db(req.supabase.from('courses').select('slug').eq('id',courseId));
+  if (!permitsRecommendationDate(recommendation(rows[0]?.slug))) {
+    return res.status(400).json({ error:'이 항로는 행사 운영 기간에 출항할 수 있어요.' });
+  }
   res.json(await rpc(req, 'daylog_voyage_start', { p_id: id, p_course: courseId, p_date: date }));
 }));
 voyageApi.get('/voyages/:id', requireUser, handle(async (req, res) => {
