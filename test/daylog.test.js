@@ -45,7 +45,8 @@ test('DAYLOG 코스와 기존 행사·달력 경로를 함께 제공한다', asy
     assert.equal(catalog.regions.filter(item => item.type === 'neighborhood').length, 14);
     assert.ok(catalog.courses.some(item => item.slug === catalog.featuredSlug));
     for (const category of catalog.categories) assert.ok(catalog.courses.some(item => item.themes.includes(category.id)));
-    for (const { image, stops, source, distanceMeters } of catalog.courses) {
+    // 세일로 운영 코스(source: curated)는 앞에 붙고, 여기서는 기존 예시 코스만 검사한다.
+    for (const { image, stops, source, distanceMeters } of catalog.courses.filter(item => item.source !== 'curated')) {
       assert.equal(source, 'mock');
       assert.equal(distanceMeters, undefined);
       for (const path of new Set([image, ...stops.map(item => item.image)])) {

@@ -137,6 +137,366 @@
           "note": "노을 시간에 맞춰 강 쪽으로 걸어가요."
         }
       ]
+    },
+    {
+      "slug": "seongsu-forest-night-view",
+      "published": true,
+      "featured": 1,
+      "title": "서울숲 산책하고 응봉산 야경까지",
+      "summary": "서울숲 근처에서 점심을 먹고 숲길을 천천히 걸은 뒤, 커피 한 잔 하고 응봉산에서 야경으로 마무리하는 코스",
+      "author": {
+        "name": "세일로 에디터"
+      },
+      "type": "permanent",
+      "neighborhood": "seongsu",
+      "themes": [
+        "date"
+      ],
+      "totalDuration": 390,
+      "budgetPerPerson": 35000,
+      "stops": [
+        {
+          "order": 1,
+          "name": "난포",
+          "kind": "점심",
+          "arriveAt": "12:00",
+          "kakaoPlaceUrl": "https://place.map.kakao.com/2025402668",
+          "walkMinutesToNext": 5,
+          "lastVerifiedAt": "2026-12-04",
+          "note": "서울숲 바로 앞이라 점심 먹고 바로 걸으러 가기 좋아요."
+        },
+        {
+          "order": 2,
+          "name": "서울숲",
+          "kind": "산책",
+          "arriveAt": "13:20",
+          "kakaoPlaceUrl": "https://place.map.kakao.com/11331488",
+          "walkMinutesToNext": 10,
+          "lastVerifiedAt": "2026-12-04",
+          "note": "서울숲역 쪽으로 들어가 중앙 산책로 → 잔디광장 → 사슴우리 순서로 1시간 반쯤 걸어요."
+        },
+        {
+          "order": 3,
+          "name": "블루보틀 성수 카페",
+          "kind": "카페",
+          "arriveAt": "15:30",
+          "kakaoPlaceUrl": "https://place.map.kakao.com/1492599844",
+          "walkMinutesToNext": 35,
+          "lastVerifiedAt": "2026-12-04",
+          "note": "걷고 나서 몸 녹이기 좋은 곳. 해 지기 전까지 여유 있게 쉬어요."
+        },
+        {
+          "order": 4,
+          "name": "응봉산 팔각정",
+          "kind": "야경",
+          "arriveAt": "17:30",
+          "kakaoPlaceUrl": "https://place.map.kakao.com/24876765",
+          "walkMinutesToNext": null,
+          "lastVerifiedAt": "2026-12-04",
+          "note": "서울숲과 성수대교 야경이 한눈에. 걸어서 30분 넘게 걸리니 버스나 택시도 괜찮아요."
+        }
+      ]
+    },
+    {
+      "slug": "seongsu-yeonmujang-walk",
+      "published": true,
+      "featured": 3,
+      "title": "연무장길 빵·편집숍·창고 카페",
+      "summary": "성수역 앞 빵집에서 시작해 연무장길 편집숍과 팝업을 둘러보고, 창고를 개조한 카페에서 쉬는 성수 대표 코스",
+      "author": {
+        "name": "세일로 에디터"
+      },
+      "type": "permanent",
+      "neighborhood": "seongsu",
+      "themes": [
+        "date",
+        "friends"
+      ],
+      "totalDuration": 300,
+      "budgetPerPerson": 30000,
+      "stops": [
+        {
+          "order": 1,
+          "name": "어니언 성수",
+          "kind": "빵·커피",
+          "arriveAt": "11:30",
+          "kakaoPlaceUrl": "https://place.map.kakao.com/145791269",
+          "walkMinutesToNext": 8,
+          "lastVerifiedAt": "2026-12-04",
+          "note": "오래된 건물 느낌 그대로라 사진이 잘 나와요. 빵은 일찍 갈수록 고를 게 많아요."
+        },
+        {
+          "order": 2,
+          "name": "LCDC SEOUL",
+          "kind": "편집숍",
+          "arriveAt": "13:00",
+          "kakaoPlaceUrl": "https://place.map.kakao.com/1565540182",
+          "walkMinutesToNext": 7,
+          "lastVerifiedAt": "2026-12-04",
+          "note": "층마다 분위기가 달라서 천천히 둘러보세요. 근처 연무장길 팝업도 같이 들르기 좋아요."
+        },
+        {
+          "order": 3,
+          "name": "성수동대림창고갤러리",
+          "kind": "카페",
+          "arriveAt": "15:00",
+          "kakaoPlaceUrl": "https://place.map.kakao.com/1128989913",
+          "walkMinutesToNext": null,
+          "lastVerifiedAt": "2026-12-04",
+          "note": "넓은 창고 공간이라 오래 앉아 이야기하기 좋아요."
+        }
+      ]
+    },
+    {
+      "slug": "seongsu-winter-indoor",
+      "published": true,
+      "featured": 4,
+      "title": "추운 날 성수 실내 데이트",
+      "summary": "따뜻한 점심 뒤 서울숲 곤충식물원, 둘만의 향수 만들기, 셀프사진관까지 실내 위주로 보내는 겨울 코스",
+      "author": {
+        "name": "세일로 에디터"
+      },
+      "type": "permanent",
+      "neighborhood": "seongsu",
+      "themes": [
+        "date"
+      ],
+      "totalDuration": 360,
+      "budgetPerPerson": 55000,
+      "stops": [
+        {
+          "order": 1,
+          "name": "온량",
+          "kind": "점심",
+          "arriveAt": "12:00",
+          "kakaoPlaceUrl": "https://place.map.kakao.com/1493852185",
+          "walkMinutesToNext": 10,
+          "lastVerifiedAt": "2026-12-04",
+          "note": "12시에 문을 열어요. 따뜻한 파스타로 시작해요."
+        },
+        {
+          "order": 2,
+          "name": "서울숲 곤충식물원",
+          "kind": "실내 식물원",
+          "arriveAt": "13:30",
+          "kakaoPlaceUrl": "https://place.map.kakao.com/13127878",
+          "walkMinutesToNext": 20,
+          "lastVerifiedAt": "2026-12-04",
+          "note": "월요일은 쉬고 오후 4시에 닫아요. 겨울에도 안은 초록초록해요."
+        },
+        {
+          "order": 3,
+          "name": "성수향수공방 뤼미에르퍼퓸 성수",
+          "kind": "향수 만들기",
+          "arriveAt": "15:00",
+          "kakaoPlaceUrl": "https://place.map.kakao.com/2097388605",
+          "walkMinutesToNext": 12,
+          "lastVerifiedAt": "2026-12-04",
+          "note": "서로에게 어울리는 향을 골라 주는 시간. 오후 1시부터 열어요."
+        },
+        {
+          "order": 4,
+          "name": "커스텀필름 성수 셀프사진관",
+          "kind": "셀프사진관",
+          "arriveAt": "17:00",
+          "kakaoPlaceUrl": "https://place.map.kakao.com/1856859237",
+          "walkMinutesToNext": null,
+          "lastVerifiedAt": "2026-12-04",
+          "note": "네이버 예약 후 방문할 수 있어요. 오늘 만든 향수 들고 한 컷."
+        }
+      ]
+    },
+    {
+      "slug": "seongsu-harry-potter-hogwarts",
+      "published": true,
+      "featured": 2,
+      "title": "해리포터 호그와트 특별전과 서울숲",
+      "summary": "12월 17일 문을 여는 해리포터 호그와트 특별전을 보고 서울숲을 걷는 코스. 점심과 저녁 모두 서울숲 근처에서 해결해요.",
+      "author": {
+        "name": "세일로 에디터"
+      },
+      "type": "limited",
+      "event": {
+        "title": "해리포터 호그와트 특별전",
+        "startDate": "2026-12-17",
+        "endDate": "2027-06-20",
+        "venue": "더서울라이티움(서울숲 갤러리아포레 B2)"
+      },
+      "validUntil": "2027-06-20",
+      "neighborhood": "seongsu",
+      "themes": [
+        "date",
+        "fandom"
+      ],
+      "totalDuration": 450,
+      "budgetPerPerson": 70000,
+      "stops": [
+        {
+          "order": 1,
+          "name": "쵸리상경 성수점",
+          "kind": "점심",
+          "arriveAt": "11:30",
+          "kakaoPlaceUrl": "https://place.map.kakao.com/2024664789",
+          "walkMinutesToNext": 7,
+          "lastVerifiedAt": "2026-12-04",
+          "note": "점심 라스트오더가 2시 반이에요. 든든하게 먹고 전시로."
+        },
+        {
+          "order": 2,
+          "name": "더서울라이티움 · 해리포터 호그와트 특별전",
+          "kind": "전시",
+          "arriveAt": "13:00",
+          "kakaoPlaceUrl": "https://place.map.kakao.com/66485696",
+          "walkMinutesToNext": 5,
+          "lastVerifiedAt": "2026-12-04",
+          "note": "날짜 지정 없이 선착순 입장이라 기다릴 수 있어요. 입장 마감은 오후 6시."
+        },
+        {
+          "order": 3,
+          "name": "서울숲",
+          "kind": "산책",
+          "arriveAt": "16:00",
+          "kakaoPlaceUrl": "https://place.map.kakao.com/11331488",
+          "walkMinutesToNext": 10,
+          "lastVerifiedAt": "2026-12-04",
+          "note": "전시 여운을 안고 잔디광장 쪽으로 한 바퀴."
+        },
+        {
+          "order": 4,
+          "name": "미쁘동 서울숲",
+          "kind": "저녁",
+          "arriveAt": "17:30",
+          "kakaoPlaceUrl": "https://place.map.kakao.com/1906472133",
+          "walkMinutesToNext": null,
+          "lastVerifiedAt": "2026-12-04",
+          "note": "서울숲 바로 옆이라 걷다가 들르기 편해요."
+        }
+      ]
+    },
+    {
+      "slug": "mangwon-market-river-sunset",
+      "published": true,
+      "featured": 2,
+      "title": "망원시장 간식에서 한강 노을까지",
+      "summary": "망원시장에서 간식을 사고 산장 같은 카페에서 쉰 뒤, 서울함공원을 들러 망원한강공원 노을을 보는 코스",
+      "author": {
+        "name": "세일로 에디터"
+      },
+      "type": "permanent",
+      "neighborhood": "yeonnam-mangwon",
+      "region": "mangwon",
+      "themes": [
+        "date"
+      ],
+      "totalDuration": 240,
+      "budgetPerPerson": 30000,
+      "stops": [
+        {
+          "order": 1,
+          "name": "망원시장",
+          "kind": "시장 간식",
+          "arriveAt": "14:00",
+          "kakaoPlaceUrl": "https://place.map.kakao.com/18526234",
+          "walkMinutesToNext": 7,
+          "lastVerifiedAt": "2026-12-04",
+          "note": "닭강정이나 고로케 하나씩 사서 한강까지 들고 가요."
+        },
+        {
+          "order": 2,
+          "name": "Uig",
+          "kind": "카페",
+          "arriveAt": "15:00",
+          "kakaoPlaceUrl": "https://place.map.kakao.com/659749618",
+          "walkMinutesToNext": 15,
+          "lastVerifiedAt": "2026-12-04",
+          "note": "주택을 고친 아늑한 카페. 창가 자리에서 마당 보며 쉬어요."
+        },
+        {
+          "order": 3,
+          "name": "서울함공원",
+          "kind": "군함 전시",
+          "arriveAt": "16:15",
+          "kakaoPlaceUrl": "https://place.map.kakao.com/2057900176",
+          "walkMinutesToNext": 5,
+          "lastVerifiedAt": "2026-12-04",
+          "note": "겨울엔 '얼음왕국으로의 초대' 특별전(1월 31일까지). 월요일 휴관, 입장 마감 5시 반."
+        },
+        {
+          "order": 4,
+          "name": "망원한강공원",
+          "kind": "한강 노을",
+          "arriveAt": "17:15",
+          "kakaoPlaceUrl": "https://place.map.kakao.com/8126939",
+          "walkMinutesToNext": null,
+          "lastVerifiedAt": "2026-12-04",
+          "note": "해 지는 시간에 맞춰 강가로. 겨울엔 5시 조금 넘어 노을이 져요."
+        }
+      ]
+    },
+    {
+      "slug": "mangwon-zakka-bread-walk",
+      "published": true,
+      "featured": 5,
+      "title": "망원 일식 점심과 소품샵 골목",
+      "summary": "후토마끼로 점심을 먹고 망원 골목 소품샵 두 곳을 구경한 뒤 소금빵으로 마무리하는 실내 위주 코스",
+      "author": {
+        "name": "세일로 에디터"
+      },
+      "type": "permanent",
+      "neighborhood": "yeonnam-mangwon",
+      "region": "mangwon",
+      "themes": [
+        "date",
+        "friends"
+      ],
+      "totalDuration": 280,
+      "budgetPerPerson": 30000,
+      "stops": [
+        {
+          "order": 1,
+          "name": "파동",
+          "kind": "점심",
+          "arriveAt": "12:00",
+          "kakaoPlaceUrl": "https://place.map.kakao.com/524925693",
+          "walkMinutesToNext": 10,
+          "lastVerifiedAt": "2026-12-04",
+          "note": "월요일은 쉬어요. 점심 피크 전 도착 추천."
+        },
+        {
+          "order": 2,
+          "name": "프레젠트모먼트 망원본점",
+          "kind": "소품샵",
+          "arriveAt": "13:30",
+          "kakaoPlaceUrl": "https://place.map.kakao.com/1349015886",
+          "walkMinutesToNext": 12,
+          "lastVerifiedAt": "2026-12-04",
+          "note": "레트로 소품이 가득. 서로에게 작은 선물 하나 골라 주기.",
+          "alternative": {
+            "name": "호코리상점(1인 운영이라 오픈 시간 유동적)",
+            "url": "https://place.map.kakao.com/666778474"
+          }
+        },
+        {
+          "order": 3,
+          "name": "제로스페이스 망원",
+          "kind": "디자인 문구",
+          "arriveAt": "14:40",
+          "kakaoPlaceUrl": "https://place.map.kakao.com/24480907",
+          "walkMinutesToNext": 10,
+          "lastVerifiedAt": "2026-12-04",
+          "note": "귀여운 문구와 굿즈 구경하다 보면 시간 순삭."
+        },
+        {
+          "order": 4,
+          "name": "구미가당",
+          "kind": "소금빵",
+          "arriveAt": "15:40",
+          "kakaoPlaceUrl": "https://place.map.kakao.com/105760760",
+          "walkMinutesToNext": null,
+          "lastVerifiedAt": "2026-12-04",
+          "note": "정오부터 오후 7시까지. 소금빵 들고 한강 쪽으로 걸어도 좋아요."
+        }
+      ]
     }
   ]
 }

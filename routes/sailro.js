@@ -66,7 +66,7 @@ function fromDatabase(item) {
   };
 }
 sailroApi.get('/courses', async (_req, res) => {
-  const courses = visibleCourses().map(toStoryCourse);
+  const courses = visibleCourses().map(course => toStoryCourse(course));
   const client = supabaseFor();
   if (client) {
     try {

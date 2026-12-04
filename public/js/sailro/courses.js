@@ -7,25 +7,39 @@ import { playStory } from '../daylog/story-launch.js';
 let courses = [], hood = '';
 const minutes = value => !value ? '' : `${value >= 60 ? Math.floor(value / 60) + '시간' : ''}${value % 60 ? ' ' + value % 60 + '분' : ''}`.trim();
 const meta = course => [course.area, minutes(course.duration), course.stopCount ? `${course.stopCount}곳` : ''].filter(Boolean).join(' · ');
-const image = value => escape(value || '/assets/daylog/photo-fallback.svg');
+const cover = (course, extra = '') => course.image ? `<img src="${escape(course.image)}" alt="" ${extra} decoding="async">`
+  : `<span class="sl-cover-text" aria-hidden="true"><b>${escape(course.area || '서울')}</b>${escape(course.stops.map(stop => stop.kind).filter(Boolean).slice(0, 3).join(' · '))}</span>`;
 
 function bigCard(course, index) {
   return `<button type="button" class="sl-big-card" data-story="${escape(course.slug)}" aria-label="${escape(course.title)} 코스 영상처럼 보기">
-  <img src="${image(course.image)}" alt="" loading="${index ? 'lazy' : 'eager'}" decoding="async">
+  ${cover(course, `loading="${index ? 'lazy' : 'eager'}"`)}
   <span class="sl-play" aria-hidden="true">▶</span>
   <span class="sl-big-copy">${course.event ? `<span class="sl-chip sl-chip-event">${escape(course.event.title)} · ${escape(dateRange(course.event.startDate, course.event.endDate))}</span>` : ''}
   <strong>${escape(course.title)}</strong><small>${escape(course.author)} · ${escape(meta(course))}</small></span></button>`;
 }
 function smallCard(course) {
   return `<button type="button" class="sl-small-card" data-story="${escape(course.slug)}" aria-label="${escape(course.title)} 코스 영상처럼 보기">
-  <img src="${image(course.image)}" alt="" loading="lazy" decoding="async"><span class="sl-play small" aria-hidden="true">▶</span>
+  <span class="sl-small-cover">${cover(course, 'loading="lazy"')}</span><span class="sl-play small" aria-hidden="true">▶</span>
   <span><strong>${escape(course.title)}</strong><small>${escape(meta(course))}</small></span></button>`;
 }
 
+function upcomingCard(course) {
+  return `<button type="button" class="sl-upcoming-card" data-story="${escape(course.slug)}" aria-label="${escape(course.title)} 코스 영상처럼 보기">
+  <span class="sl-dday">D-${course.opensInDays}</span>
+  <span class="sl-upcoming-copy"><small>${escape(course.event?.title || '')} · ${escape(dateRange(course.opensOn, course.event?.endDate || course.opensOn))}</small>
+  <strong>${escape(course.title)}</strong><small>${escape(meta(course))}</small></span><span class="sl-play" aria-hidden="true">▶</span></button>`;
+}
+function renderUpcoming() {
+  const list = courses.filter(course => course.upcoming).sort((a, b) => a.opensInDays - b.opensInDays);
+  const section = document.querySelector('.sl-upcoming');
+  section.hidden = !list.length;
+  $('#sl-upcoming').innerHTML = list.map(upcomingCard).join('');
+}
 function renderPopular() {
   const target = $('#sl-popular');
   target.removeAttribute('aria-busy');
-  target.innerHTML = courses.length ? courses.slice(0, 3).map(bigCard).join('')
+  const popular = courses.filter(course => !course.upcoming);
+  target.innerHTML = popular.length ? popular.slice(0, 3).map(bigCard).join('')
     : '<div class="sl-empty"><p>곧 첫 데이트 코스가 올라와요.</p></div>';
 }
 function renderRegions() {
@@ -76,6 +90,7 @@ export async function mountCourses() {
     ({ courses } = await response.json());
   } catch { courses = []; }
   renderPopular();
+  renderUpcoming();
   renderRegions();
 }
 export const courseEventLabel = course => course.event ? `${course.event.title} · ${dateRange(course.event.startDate, course.event.endDate)}` : '';

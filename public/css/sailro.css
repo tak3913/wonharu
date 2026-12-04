@@ -195,7 +195,7 @@ body:has(main[data-page="sailro-course"]) .day-footer { padding-bottom: 76px; }
 .sl-big-copy small { opacity: .9; font-size: .8rem; }
 .sl-chip-event { justify-self: start; background: var(--gold); color: var(--ink); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sl-play { position: absolute; z-index: 1; top: 12px; right: 12px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #ffffffd9; color: var(--deep); font-size: .9rem; }
-.sl-play.small { width: 26px; height: 26px; top: 8px; right: auto; left: 8px; font-size: .7rem; }
+.sl-play.small { width: 26px; height: 26px; top: 8px; right: 8px; left: auto; font-size: .7rem; }
 .sl-regions { padding-block: 14px 6px; }
 .sl-regions .sl-hoods { margin-bottom: 10px; }
 .sl-small-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -224,3 +224,22 @@ body:has(main[data-page="sailro-course"]) .day-footer { padding-bottom: 76px; }
   .sl-small-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .sl-weekend .sl-event-list { grid-auto-columns: minmax(300px, 32%); }
 }
+
+/* 8) 사진 없는 코스 · 기대 중인 코스 */
+.sl-noimg { display: grid; place-items: center; width: 96px; height: 96px; border-radius: var(--radius-s); background: linear-gradient(140deg, var(--mist), var(--sky)); color: var(--deep); font-weight: 850; font-size: 1.2rem; }
+.sl-story-button .sl-noimg { width: 64px; height: 64px; }
+.sl-cover-text { position: absolute; inset: 0; display: grid; align-content: start; gap: 6px; padding: 16px; background: linear-gradient(160deg, var(--ocean), var(--deep)); color: #ffffffcc; font-size: .82rem; }
+.sl-cover-text b { color: var(--white); font-size: 1.3rem; }
+.sl-small-cover { position: relative; display: block; aspect-ratio: 1; border-radius: var(--radius-m); overflow: hidden; background: var(--pale); }
+.sl-small-cover img { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; }
+.sl-small-cover .sl-cover-text { padding: 10px; font-size: .72rem; }
+.sl-small-cover .sl-cover-text b { font-size: 1rem; }
+.sl-upcoming { padding-block: 10px 6px; }
+.sl-upcoming-list { display: grid; gap: 10px; }
+.sl-upcoming-card { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: center; padding: 16px; border: 0; border-radius: var(--radius-l); background: linear-gradient(120deg, #2a1d4f, #153c59 60%, #367fa8); color: var(--white); text-align: left; cursor: pointer; box-shadow: var(--shadow-lift); }
+.sl-dday { display: grid; place-items: center; min-width: 64px; height: 64px; padding: 0 8px; border-radius: 16px; background: var(--gold); color: var(--ink); font-weight: 900; font-size: 1.15rem; }
+.sl-upcoming-copy { display: grid; gap: 3px; padding-right: 36px; }
+.sl-upcoming-copy strong { font-size: 1.08rem; line-height: 1.3; }
+.sl-upcoming-copy small { color: #ffffffcc; font-size: .78rem; }
+.sl-upcoming-card .sl-play { top: 50%; transform: translateY(-50%); }
+.sl-upcoming-note { margin: 0; padding: 8px 10px; border-radius: var(--radius-s); background: #fff6e5; color: #7a4f0a; font-size: .86rem; font-weight: 750; }
