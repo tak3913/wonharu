@@ -140,7 +140,7 @@
     },
     {
       "slug": "seongsu-forest-night-view",
-      "published": true,
+      "published": false,
       "featured": 1,
       "title": "서울숲 산책하고 응봉산 야경까지",
       "summary": "서울숲 근처에서 점심을 먹고 숲길을 천천히 걸은 뒤, 커피 한 잔 하고 응봉산에서 야경으로 마무리하는 코스",
@@ -199,7 +199,7 @@
     },
     {
       "slug": "seongsu-yeonmujang-walk",
-      "published": true,
+      "published": false,
       "featured": 3,
       "title": "연무장길 빵·편집숍·창고 카페",
       "summary": "성수역 앞 빵집에서 시작해 연무장길 편집숍과 팝업을 둘러보고, 창고를 개조한 카페에서 쉬는 성수 대표 코스",
@@ -249,7 +249,7 @@
     },
     {
       "slug": "seongsu-winter-indoor",
-      "published": true,
+      "published": false,
       "featured": 4,
       "title": "추운 날 성수 실내 데이트",
       "summary": "따뜻한 점심 뒤 서울숲 곤충식물원, 둘만의 향수 만들기, 셀프사진관까지 실내 위주로 보내는 겨울 코스",
@@ -308,7 +308,7 @@
     },
     {
       "slug": "seongsu-harry-potter-hogwarts",
-      "published": true,
+      "published": false,
       "featured": 2,
       "title": "해리포터 호그와트 특별전과 서울숲",
       "summary": "12월 17일 문을 여는 해리포터 호그와트 특별전을 보고 서울숲을 걷는 코스. 점심과 저녁 모두 서울숲 근처에서 해결해요.",
@@ -375,7 +375,7 @@
     },
     {
       "slug": "mangwon-market-river-sunset",
-      "published": true,
+      "published": false,
       "featured": 2,
       "title": "망원시장 간식에서 한강 노을까지",
       "summary": "망원시장에서 간식을 사고 산장 같은 카페에서 쉰 뒤, 서울함공원을 들러 망원한강공원 노을을 보는 코스",
@@ -435,7 +435,7 @@
     },
     {
       "slug": "mangwon-zakka-bread-walk",
-      "published": true,
+      "published": false,
       "featured": 5,
       "title": "망원 일식 점심과 소품샵 골목",
       "summary": "후토마끼로 점심을 먹고 망원 골목 소품샵 두 곳을 구경한 뒤 소금빵으로 마무리하는 실내 위주 코스",
