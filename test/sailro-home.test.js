@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { weekRange, weekendEvents } from '../lib/sailro-weekend.js';
+import { decodeEntities, weekRange, weekendEvents } from '../lib/sailro-weekend.js';
 
 const template = JSON.parse(await readFile(new URL('../data/courses/courses.json', import.meta.url), 'utf8')).courses;
 
@@ -54,4 +54,9 @@ test('비로그인 홈 첫 화면은 이번 주말 행사 영역과 동네 필�
     assert.match(html, /data-hood="seongsu"[^>]*>성수</); assert.match(html, /data-hood="yeonnam-mangwon"[^>]*>연남·망원</);
     assert.match(html, /src="\/js\/sailro\/app.js"/);
   } finally { server.close(); }
+});
+
+test('외부 제목의 HTML 엔티티를 글자로 바꾼다', () => {
+  assert.equal(decodeEntities('「산수&middot;격물」 &amp; 전시 &#8211; &#x2014;'), '「산수·격물」 & 전시 – —');
+  assert.equal(decodeEntities('&unknown;'), '&unknown;');
 });
