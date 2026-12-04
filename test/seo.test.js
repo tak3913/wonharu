@@ -64,8 +64,9 @@ test('SAIL로 홈페이지는 메타데이터·canonical·OG·Twitter·favicon·
     assert.equal(response.status, 200);
     const html = await response.text();
     assert.match(html, /<html lang="ko">/);
-    assert.match(html, /<title>SAIL로 — 누군가의 항로, 나만의 모험\.<\/title>/);
-    assert.equal(meta(html, 'name', 'description'), '다른 사람의 경험을 따라, 새로운 여행을 떠나보세요.');
+    // 세일로 2주 검증 홈(config/sailro.json validationHome)
+    assert.match(html, /<title>이번 주말 서울 행사, 앞뒤 코스까지 한 번에 \| SAIL로<\/title>/);
+    assert.match(meta(html, 'name', 'description'), /^이번 주 서울 행사와 그 앞뒤로/);
     assert.equal(meta(html, 'property', 'og:site_name'), 'SAIL로');
     assert.match(html, new RegExp(`<link rel="canonical" href="${SITE}/">`));
     assert.equal(meta(html, 'property', 'og:url'), `${SITE}/`);

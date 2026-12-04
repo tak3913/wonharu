@@ -15,7 +15,9 @@ import { icon } from '../public/js/daylog/icons.js';
 import { reviewEnabled, reviewBody } from '../lib/daylog-review.js';
 import { enabled, flagGuard, offList } from '../lib/sailro-flags.js';
 import { findCourse } from '../lib/curated-courses.js';
-import { courseBody, courseMeta } from '../lib/sailro-views.js';
+import { courseBody, courseMeta, homeBody, HOME_DESCRIPTION as SAILRO_HOME_DESCRIPTION, HOME_TITLE as SAILRO_HOME_TITLE } from '../lib/sailro-views.js';
+import { weekRange } from '../lib/sailro-weekend.js';
+import { seoulToday } from '../lib/curated-courses.js';
 export const daylogRouter = Router();
 // Hidden features (config/sailro.json) redirect to the home page before any page renders.
 daylogRouter.use(flagGuard);
@@ -66,7 +68,7 @@ function renderPage(path, page, title, course, body = '') {
   const description = course?.description || HOME_DESCRIPTION;
   const canonical = absolute(path, siteUrl());
   const ogImage = absolute(course?.image || OG_IMAGE_PATH, siteUrl());
-  const indexable = !memberPages.includes(page) && (page === 'home' || page === 'discover' || page === 'journal' || page === 'explorer' || page === 'community' || page === 'document' || (page === 'detail' && course?.source === 'database') || page === 'sailro-course');
+  const indexable = !memberPages.includes(page) && (page === 'home' || page === 'sailro-home' || page === 'discover' || page === 'journal' || page === 'explorer' || page === 'community' || page === 'document' || (page === 'detail' && course?.source === 'database') || page === 'sailro-course');
   return `<!doctype html>
 <html lang="ko"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -79,7 +81,7 @@ function renderPage(path, page, title, course, body = '') {
 <meta property="og:url" content="${escapeHtml(canonical)}"><meta property="og:image" content="${escapeHtml(ogImage)}">
 ${course?.image ? '' : `<meta property="og:image:alt" content="${BRAND.name} · ${BRAND.slogan}">`}
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${escapeHtml(title)}"><meta name="twitter:description" content="${escapeHtml(description)}"><meta name="twitter:image" content="${escapeHtml(ogImage)}">
-${page === 'home' ? `<script type="application/ld+json">${JSON.stringify(homeJsonLd(siteUrl()))}</script>` : ''}
+${page === 'home' || page === 'sailro-home' ? `<script type="application/ld+json">${JSON.stringify(homeJsonLd(siteUrl()))}</script>` : ''}
 <link rel="stylesheet" href="/css/daylog.css">
 <link rel="stylesheet" href="/css/daylog-voyage.css">
 <link rel="stylesheet" href="/css/daylog-community.css">
@@ -138,6 +140,10 @@ daylogRouter.get(Object.keys(pages), (req, res) => {
   // Keep published event save/favorite links and legacy calendar entry points working.
   if (req.path === '/' && req.query.detail) return res.sendFile(legacyHome);
   const path = req.path.toLowerCase().replace(/\/$/, '') || '/';
+  if (path === '/' && enabled('validationHome')) {
+    const today = seoulToday();
+    return res.type('html').send(renderPage('/', 'sailro-home', SAILRO_HOME_TITLE, { description: SAILRO_HOME_DESCRIPTION }, homeBody({ today, range: weekRange(today) })));
+  }
   const [page, title] = pages[path];
   const body = memberPages.includes(page) ? authPage(page, req.query) : '';
   res.type('html').send(renderPage(path, page, title, undefined, body));
