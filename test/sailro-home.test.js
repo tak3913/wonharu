@@ -40,14 +40,16 @@ test('세 출처를 합쳐 동네·무료/유료·코스 수를 붙이고, 한 �
   } finally { if (previous === undefined) delete process.env.SAILRO_COURSES_FILE; else process.env.SAILRO_COURSES_FILE = previous; }
 });
 
-test('홈은 인기 코스(숏츠 카드) → 지역별 코스 → 이번 주 서울 행사 모음 순서이고 새 제목을 갖는다', async () => {
+test('홈은 브랜드 문구 아래 인기 코스(숏츠 카드) → 지역별 코스 → 이번 주 서울 행사 모음 순서다', async () => {
   const { default: app } = await import('../server.js');
   const server = app.listen(0); await once(server, 'listening');
   try {
     const html = await (await fetch(`http://127.0.0.1:${server.address().port}/`)).text();
     assert.match(html, /data-page="sailro-home"/);
-    assert.match(html, /<title>누군가의 데이트 코스를 숏츠처럼, 같은 코스를 나답게 \| SAIL로<\/title>/);
-    assert.match(html, /<h1>누군가의 데이트를 숏츠처럼 보고,<br> 같은 코스를 걸어 보세요.<\/h1>/);
+    // 브랜드 기본 문구는 그대로 유지한다.
+    assert.match(html, /<title>SAIL로 — 누군가의 항로, 나만의 모험\.<\/title>/);
+    assert.match(html, /<h1>누군가의 항로, 나만의 모험\.<\/h1>/);
+    assert.match(html, /class="sl-hero-sub">도시를 항해하는 새로운 방법</);
     const order = ['id="sl-popular"', 'id="sl-region-courses"', 'id="sl-events"'].map(marker => html.indexOf(marker));
     assert.ok(order.every(index => index > 0)); assert.deepEqual([...order].sort((a, b) => a - b), order);
     assert.match(html, /이번 주 서울 행사 모음/);
