@@ -14,17 +14,15 @@ import { icon } from '../public/js/daylog/icons.js';
 
 import { reviewEnabled, reviewBody } from '../lib/daylog-review.js';
 import { enabled, flagGuard, offList } from '../lib/sailro-flags.js';
-import { findCourse } from '../lib/curated-courses.js';
+import { expired, findCourse, seoulToday } from '../lib/curated-courses.js';
 import { courseBody, courseMeta, homeBody, plansBody, tripBody, HOME_DESCRIPTION as SAILRO_HOME_DESCRIPTION, HOME_TITLE as SAILRO_HOME_TITLE } from '../lib/sailro-views.js';
 import { weekRange } from '../lib/sailro-weekend.js';
-import { seoulToday } from '../lib/curated-courses.js';
 export const daylogRouter = Router();
 // Hidden features (config/sailro.json) redirect to the home page before any page renders.
 daylogRouter.use(flagGuard);
 const legacyHome = fileURLToPath(new URL('../public/culture-calendar.html', import.meta.url));
-// 세일로 검증: 홈 · 코스 찾기 · 내 일정 (+ 플래그가 켜지면 다녀온 기록 · 코스 만들기). 항해 비유는 로고·보조 문구·공유 이미지에만 남긴다.
 // The third item is the feature flag (lib/sailro-flags.js) that must be on for the link to appear.
-const desktopLinks = [['/', '홈'], ['/discover', '코스 찾기'], ['/community', '다녀온 기록', 'community'], ['/plans', '내 일정'], ['/create-course', '코스 만들기', 'createCourse']];
+const desktopLinks = [['/', '홈'], ['/discover', '코스 찾기'], ['/community', '항해일지', 'community'], ['/plans', '내 일정'], ['/create-course', '코스 만들기', 'createCourse']];
 const mobileLinks = [['/', '홈', 'home'], ['/discover', '코스 찾기', 'compass'], ['/create-course', '코스 만들기', 'plus', 'createCourse'], ['/plans', '내 일정', 'calendar'], ['/settings', '내 정보', 'user']];
 const visibleLinks = (links, flagIndex) => links.filter(link => !link[flagIndex] || enabled(link[flagIndex]));
 const section = path => /^\/(community|explorers|journals)(\/|$)/.test(path) ? '/community' : /^\/courses\//.test(path) ? '/discover' : /^\/(trip|calendar)(\/|$)/.test(path) ? '/plans' : path;
@@ -36,7 +34,7 @@ const memberMenu = `<div class="profile-menu"><button type="button" class="avata
   <div class="profile-dropdown" id="profileMenu" role="menu" aria-labelledby="profileMenuButton" hidden>
     <div class="profile-dropdown-head"><strong data-header-name>${BRAND.explorer}</strong><span data-header-email></span></div>
     <a role="menuitem" href="/plans">${icon('calendar')}내 일정</a><a role="menuitem" href="/settings">${icon('settings')}내 정보</a>
-    <a role="menuitem" href="/my-log">${icon('log')}내 활동</a><a role="menuitem" href="/shipyard">${icon('anchor')}나의 배</a>
+    <a role="menuitem" href="/my-log">${icon('log')}마이로그</a><a role="menuitem" href="/shipyard">${icon('anchor')}나의 배</a>
     <a role="menuitem" href="/operations" data-admin-link hidden>${icon('flag')}운영 관리</a>
     <button role="menuitem" type="button" data-signout>${icon('logout')}로그아웃</button></div></div>`;
 const brand = (white = false) => `<img class="day-brand" src="${white ? BRAND.whiteLogo : BRAND.logo}" alt="${BRAND.name}" width="516" height="180">`;
@@ -154,7 +152,17 @@ daylogRouter.get('/courses/:slug', async (req, res, next) => {
   const curated = findCourse(req.params.slug);
   if (curated) {
     res.set('Cache-Control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=600');
-    return res.type('html').send(renderPage('/courses/' + curated.slug, 'sailro-course', brandTitle(curated.title), courseMeta(curated), courseBody(curated)));
+    const today = seoulToday();
+    let departureUrl;
+    if (curated.voyageSlug && !expired(curated, today) && !(curated.event?.startDate > today)) {
+      try {
+        const linked = await publicCourse(curated.voyageSlug);
+        if (linked?.source === 'database') departureUrl = '/courses/' + encodeURIComponent(linked.slug) + '#course-departure';
+      } catch {
+        res.set('Cache-Control', 'no-store');
+      }
+    }
+    return res.type('html').send(renderPage('/courses/' + curated.slug, 'sailro-course', brandTitle(curated.title), courseMeta(curated), courseBody(curated, { today, departureUrl })));
   }
   res.set('Cache-Control', 'no-store');
   try {

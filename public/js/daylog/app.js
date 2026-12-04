@@ -1,3 +1,5 @@
+import { track } from '../sailro/track.js';
+import { viewSource } from '../sailro/course.js';
 import { BRAND, brandTitle, displayBrandName } from '../brand.js';
 import { voyagePhotoUrl } from './config.js';
 import { icon } from './icons.js';
@@ -36,6 +38,7 @@ let recommendationsRequest;
 let toastTimer;
 let editorCleanup, voyageCleanup, voyageAccount, voyageAccountError, startingVoyage = false, voyageIntent;
 let communityCleanup, detailCleanup, reportTarget;
+let openedCourse = false;
 const communityPages = ['community','shipyard','collection','profile-settings','inbox','reports','explorer','operations'];
 const protectedCommunity = ['shipyard','collection','profile-settings','inbox','reports','operations'];
 const awaitsAuth = () => authReady() ? Promise.resolve() : new Promise(resolve => window.addEventListener('duck-auth-changed',resolve,{once:true}));
@@ -44,7 +47,7 @@ let myLog, logError, reactionsError;
 const pendingReactions = new Set();
 const authReady = () => window.daylogAuth?.token() !== undefined;
 // Login lives on its own page; ?next brings the member back here afterwards (validated by safeReturnPath).
-const loginHref = (reason = 'required') => '/login?reason=' + reason + '&next=' + encodeURIComponent(location.pathname + location.search);
+const loginHref = (reason = 'required') => '/login?reason=' + reason + '&next=' + encodeURIComponent(location.pathname + location.search + location.hash);
 const showLogin = () => location.assign(loginHref());
 window.addEventListener('daylog-session-expired', () => { if (state.userId) location.assign(loginHref('expired')); });
 
@@ -450,11 +453,11 @@ function detail(item, target = main, isPreview = false, hydrate) {
     ${stop.cost != null ? `<p>예상 비용 · ${won(stop.cost)}</p>` : ''}${reference ? `<a class="text-link" href="${reference}" target="_blank" rel="noopener noreferrer">참고 링크</a>` : ''}</div></article>
     ${segment ? `<p class="course-leg">다음 목적지 · ${segment}${leg && stop.travelMode && stop.travelMode !== 'walk' ? ' (거리·시간은 도보 기준)' : ''}</p>` : ''}</li>`;
   }).join('')}</ol></section>
-  ${isPreview ? '' : `<section class="course-departure" aria-label="출발 준비"><div><h2>이 코스로 떠나볼까요?</h2><p>저장한 코스는 내 일정에서 다시 볼 수 있어요.</p></div><div class="editor-actions">
+  ${isPreview ? '' : `<section id="course-departure" class="course-departure" aria-label="출항 준비"><div><h2>이 코스로 떠나볼까요?</h2><p>저장한 코스는 내 일정에서 다시 볼 수 있어요.</p></div><div class="editor-actions">
   <button class="button secondary" type="button" data-course-story>항해 스토리 보기</button>
   <button class="button secondary" type="button" data-schedule="${escape(item.slug)}">${icon('calendar')} 일정에 추가</button>${reactionButton('bookmark', item)}
   <button type="button" class="button secondary" data-copy>코스 공유</button>
-  ${item.source === 'database' ? `<button class="button primary course-start" type="button" data-start-course="${item.id}"><img src="${asset('sailboat.svg')}" alt=""> 출발하기</button><button class="button secondary" type="button" data-report="course:${item.id}">코스 신고</button>` : ''}</div></section>
+  ${item.source === 'database' ? `<button class="button primary course-start" type="button" data-start-course="${item.id}"><img src="${asset('sailboat.svg')}" alt=""> 내 배로 출항하기</button><button class="button secondary" type="button" data-report="course:${item.id}">코스 신고</button>` : ''}</div></section>
   ${item.source === 'database' ? '<section class="course-community" data-course-community hidden></section>' : ''}`}</div>`;
 
   const controller = isPreview ? null : new AbortController();
@@ -745,6 +748,8 @@ async function startVoyage(courseId, abandonId) {
       return;
     }
     try { sessionStorage.removeItem(key); } catch {}
+    const slug = catalog.courses.find(item => item.id === courseId)?.slug;
+    if (slug) track('trip_start', { courseId:slug, flow:'voyage' });
     location.assign('/voyages/' + result.id);
   } catch (error) { if (epoch === authEpoch) toast(error.message); }
   finally { startingVoyage = false; }
@@ -842,6 +847,7 @@ async function toggleReaction(button) {
     reactions[reaction] = result.active ? [...reactions[reaction], slug] : reactions[reaction].filter(value => value !== slug);
     item.likes = result.likes;
     item.bookmarks = result.bookmarks;
+    if (reaction === 'bookmark' && result.active) track('course_save_undated', { courseId:slug });
     if (page === 'saved') {
       saved();
       (main.querySelector('.card-link') || main.querySelector('.empty a'))?.focus();
@@ -871,6 +877,7 @@ $('course-schedule').addEventListener('submit', async event => {
   button.disabled = true;
   try {
     const { added } = await request('/courses/' + encodeURIComponent(scheduleCourse.slug) + '/schedule', { method: 'PUT', body: { date } });
+    if (added) track('course_save_dated', { courseId:scheduleCourse.slug, date });
     $('schedule-message').textContent = added ? '내 일정에 추가했습니다.' : '이미 이 날짜에 추가한 코스입니다.';
     $('schedule-link').href = '/calendar?date=' + date;
     $('schedule-link').hidden = false;
@@ -880,7 +887,11 @@ $('course-schedule').addEventListener('submit', async event => {
 async function share(native) {
   const selected = catalog.courses[0];
   if (!selected) return;
-  const url = new URL(courseHref(selected), location.origin).href;
+  const id = Math.random().toString(36).slice(2, 10);
+  const link = new URL(courseHref(selected), location.origin);
+  link.searchParams.set('ref', 'share');
+  link.searchParams.set('sid', id);
+  const url = link.href;
   try {
     if (native && navigator.share) await navigator.share({ title: brandTitle(selected.title), text: selected.description, url });
     else {
@@ -888,6 +899,7 @@ async function share(native) {
       await navigator.clipboard.writeText(url);
       toast('코스 URL을 복사했습니다.');
     }
+    track('course_share_copy', { courseId:selected.slug, shareId:id });
   } catch (error) {
     if (error.name !== 'AbortError') window.prompt('코스 URL', url);
   }
@@ -1064,7 +1076,19 @@ async function load({ keepContent = false } = {}) {
     if (page === 'discover') discover();
     if (page === 'saved') saved();
     if (page === 'create') await create();
-    if (page === 'detail') detail(catalog.courses[0]);
+    if (page === 'detail') {
+      const [item] = catalog.courses;
+      detail(item);
+      if (!openedCourse && item.source === 'database') {
+        openedCourse = true;
+        const source = viewSource(params);
+        // Card previews already count the view. Record direct and shared detail visits here.
+        if (params.get('from') !== 'home-preview') track('course_view', { courseId:item.slug, source });
+        if (source === 'share') track('shared_link_open', { courseId:item.slug, shareId:params.get('sid'), loggedIn:Boolean(state.userId) });
+        if (location.hash === '#course-departure') $('course-departure')?.scrollIntoView();
+        if (params.get('action') === 'save' && state.userId) openSchedule(item);
+      }
+    }
     if (page === 'voyage') {
       // Enable subsequent Auth changes while the owner request is pending.
       main.removeAttribute('aria-busy');

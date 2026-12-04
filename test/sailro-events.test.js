@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { PGlite } from '@electric-sql/pglite';
 
 const dir = await mkdtemp(path.join(tmpdir(), 'sailro-events-'));
 process.env.SAILRO_EVENTS_FILE = path.join(dir, 'events.ndjson');
@@ -33,11 +34,12 @@ test('흐름을 한 번 따라가면 이벤트가 순서대로 기록되고, 코
     ];
     for (const [name, props] of flow) assert.equal((await send(name, props)).status, 204, name);
     assert.equal((await fetch(`http://127.0.0.1:${server.address().port}/api/sailro/track`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'shared_link_open', anonId: friend, props: { courseId: 'c1', shareId: 'sh123456', loggedIn: false } }) })).status, 204);
-    for (const [name, props] of [['trip_start', { courseId: 'c1' }], ['stop_check', { courseId: 'c1', stopOrder: 1 }], ['trip_complete', { courseId: 'c1', visited: 1, total: 3 }], ['visit_survey', { courseId: 'c1', answer: 'partial', memo: '카페가 쉬었어요', plannedDate: '2026-12-05' }]]) assert.equal((await send(name, props)).status, 204, name);
+    for (const [name, props] of [['trip_start', { courseId: 'c1', flow: 'voyage' }], ['stop_check', { courseId: 'c1', stopOrder: 1, flow: 'voyage' }], ['trip_complete', { courseId: 'c1', visited: 1, total: 3 }], ['visit_survey', { courseId: 'c1', answer: 'partial', memo: '카페가 쉬었어요', plannedDate: '2026-12-05' }], ['journal_publish', { courseId: 'c1', flow: 'voyage' }]]) assert.equal((await send(name, props)).status, 204, name);
     assert.equal((await send('nope', {})).status, 400);
     const rows = (await readFile(process.env.SAILRO_EVENTS_FILE, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
-    assert.deepEqual(rows.map(row => row.name), ['event_view', 'course_view', 'course_save_dated', 'course_share_copy', 'shared_link_open', 'trip_start', 'stop_check', 'trip_complete', 'visit_survey']);
-    assert.deepEqual(funnel(rows), [{ course_id: 'c1', viewed: 1, saved_with_date: 1, shared: 1, share_links: 1, shared_link_opened: 1, trip_started: 1, trip_completed: 1, surveyed: 1 }]);
+    assert.deepEqual(rows.map(row => row.name), ['event_view', 'course_view', 'course_save_dated', 'course_share_copy', 'shared_link_open', 'trip_start', 'stop_check', 'trip_complete', 'visit_survey', 'journal_publish']);
+    assert.deepEqual(rows.at(-1).props, { flow: 'voyage' });
+    assert.deepEqual(funnel(rows), [{ course_id: 'c1', viewed: 1, saved_with_date: 1, shared: 1, share_links: 1, shared_link_opened: 1, trip_started: 1, trip_completed: 1, surveyed: 1, photo_visitors: 1, journals_published: 1 }]);
   } finally { server.close(); }
 });
 
@@ -47,4 +49,28 @@ test('DB 마이그레이션은 RLS를 켜고 브라우저 키 권한을 막으�
   assert.match(sql, /revoke all on public\.sailro_events from public, anon, authenticated/);
   assert.match(sql, /create or replace view public\.sailro_course_funnel/);
   assert.ok(!/\b(ip|ip_address|email|user_id|latitude|longitude)\b/i.test(sql.replace(/--.*$/gm, '')), '개인 식별 열이 없다');
+});
+
+test('일지 공개 마이그레이션은 기존 퍼널 행과 권한을 유지한다', async () => {
+  const database = await PGlite.create();
+  try {
+    await database.exec('create role anon; create role authenticated;');
+    const migration = filename => readFile(new URL('../supabase/migrations/' + filename, import.meta.url), 'utf8');
+    await database.exec(await migration('20261210_sailro_events.sql'));
+    await database.exec(await migration('20261211_sailro_events_insert.sql'));
+    await database.exec(`set role anon;
+      insert into public.sailro_events(anon_id,name,course_id) values ('test-anon-id','trip_start','course-one');
+      reset role;`);
+    await database.exec(await migration('20261212_sailro_voyage_events.sql'));
+    await database.exec(`set role anon;
+      insert into public.sailro_events(anon_id,name,course_id,props)
+      values ('test-anon-id','journal_publish','course-one','{"flow":"voyage"}'),
+        ('test-anon-id','stop_check','course-one','{"flow":"voyage","stopOrder":1}'),
+        ('other-test-anon','stop_check','course-one','{"stopOrder":1}');
+      reset role;`);
+    assert.deepEqual((await database.query('select trip_started, journals_published, photo_visitors from public.sailro_course_funnel')).rows,
+      [{ trip_started: 1, journals_published: 1, photo_visitors: 1 }]);
+    await database.exec('set role anon;');
+    await assert.rejects(database.query('select * from public.sailro_events'), { code: '42501' });
+  } finally { await database.close(); }
 });

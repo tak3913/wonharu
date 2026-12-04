@@ -66,8 +66,11 @@ export function mountCourse() {
     const story = course.story;
     void playStory(event.currentTarget, {
       source: 'course', title: story.title, stops: story.stops, cover: story.image,
-      region: [story.area, story.author].filter(Boolean).join(' · '), actionLabel: '이 코스 체험하기',
-      onAction: () => location.assign(story.experienceUrl),
+      region: [story.area, story.author].filter(Boolean).join(' · '), actionLabel: course.departureUrl ? '내 배로 출항 준비' : '장소 살펴보기',
+      onAction: () => {
+        if (course.departureUrl) location.assign(course.departureUrl);
+        else $('#sl-stops-title').scrollIntoView();
+      },
       onShare: () => document.querySelector('[data-sl-share]')?.click(),
     });
   });

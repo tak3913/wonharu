@@ -26,7 +26,7 @@ export function mountTrip() {
 
   function begin() {
     const plan = getPlan(course.slug);
-    if (plan?.trip?.startedAt && !plan.trip.completedAt) return render();
+    if (plan?.trip?.startedAt) return render();
     const started = updatePlan(course.slug, current => ({ ...(current || { course, date: null, savedAt: new Date().toISOString() }), course,
       trip: { startedAt: new Date().toISOString(), checks: {}, completedAt: null } }));
     if (!started) return toast('브라우저 저장소를 쓸 수 없어 진행 상황을 저장하지 못해요.');
@@ -41,6 +41,7 @@ export function mountTrip() {
       const done = Boolean(checks[order]);
       const button = item.querySelector('[data-check]');
       button.setAttribute('aria-pressed', String(done));
+      button.disabled = Boolean(plan?.trip?.completedAt);
       button.textContent = done ? '다녀옴 ✓' : '다녀옴';
       button.className = 'button sl-check ' + (done ? 'primary' : 'secondary');
       item.classList.toggle('done', done);
@@ -88,6 +89,7 @@ export function mountTrip() {
   });
 
   // 다른 코스를 진행 중이면 이어서 할지, 끝내고 새로 출발할지 묻는다.
+  if (getPlan(course.slug)?.trip?.completedAt) return render();
   const other = activeTrip();
   if (other && other.course.slug !== course.slug) {
     const dialog = $('#sl-trip-existing');

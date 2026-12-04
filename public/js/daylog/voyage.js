@@ -1,3 +1,4 @@
+import { track } from '../sailro/track.js';
 import { BRAND } from '../brand.js';
 import { request } from './api.js';
 import { limits, imageTypes, voyagePhotoUrl } from './config.js';
@@ -430,10 +431,17 @@ export async function mountVoyage({ root, id, userId, options, isCurrent, toast 
           image.alt = '업로드할 사진 미리보기';
           preview.replaceChildren(image);
         }
+        const previouslyVisited = pickStop(position)?.status === 'visited';
+        const previouslyCompleted = voyage.status === 'completed';
         voyage = await uploadWebp('/api/daylog/voyages/' + id + '/stops/' + position + '/photos/' + job.id,
           job.blob, window.daylogAuth.token(), value => progress('사진 업로드 ' + value + '%'));
         if (!active()) return;
         jobs.shift();
+        if (voyage.courseSlug && photoPolicy) {
+          const props = { courseId:voyage.courseSlug, flow:'voyage' };
+          if (!previouslyVisited && pickStop(position)?.status === 'visited') track('stop_check', { ...props, stopOrder:position });
+          if (!previouslyCompleted && voyage.status === 'completed') track('trip_complete', { ...props, visited:voyage.visited, total:voyage.total });
+        }
         if (voyage.stops.find(stop => stop.position === position)?.photos.includes(job.id)) {
           urls.set(job.id, previewURL);
         } else URL.revokeObjectURL(previewURL);
@@ -470,9 +478,11 @@ export async function mountVoyage({ root, id, userId, options, isCurrent, toast 
   }
   async function saveJournal(published, useServerFields = false) {
     if (!useServerFields) captureJournalFields();
+    const wasPublished = voyage.journal.published;
     voyage = await call('/journal', { method:'PUT', body:{ ...(useServerFields ? voyage.journal : journalDraft || voyage.journal),
       published, revision:voyage.journal.revision, write:crypto.randomUUID() } });
     if (!active()) return;
+    if (!wasPublished && voyage.journal.published && voyage.courseSlug) track('journal_publish', { courseId:voyage.courseSlug, flow:'voyage' });
     journalDraft = undefined;
     mode = 'journal';
     toast(published ? '공개 항해일지가 저장됐습니다.' : '비공개 항해일지가 저장됐습니다.');

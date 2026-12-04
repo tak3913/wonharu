@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { EVENTS_FILE, funnel } from '../lib/sailro-events.js';
 import { serviceClient } from '../lib/supabase.js';
 
-const columns = [['course_id', '코스'], ['viewed', '열람'], ['saved_with_date', '날짜 저장'], ['shared', '공유한 사람'], ['share_links', '공유 링크'], ['shared_link_opened', '링크 열림'], ['trip_started', '출발'], ['trip_completed', '완료'], ['surveyed', '설문 응답']];
+const columns = [['course_id', '코스'], ['viewed', '열람'], ['saved_with_date', '날짜 저장'], ['shared', '공유한 사람'], ['share_links', '공유 링크'], ['shared_link_opened', '링크 열림'], ['trip_started', '출발'], ['photo_visitors', '사진 방문'], ['trip_completed', '완료'], ['journals_published', '일지 공개'], ['surveyed', '설문 응답']];
 async function rows() {
   if (process.argv.includes('--file')) {
     const text = await readFile(EVENTS_FILE, 'utf8').catch(() => '');

@@ -28,7 +28,7 @@ const handle = handler => async (req, res) => {
 const rpc = (req, name, args) => db(req.supabase.rpc(name, args));
 const ownerDetail = async (req, id) => {
   const voyage = await rpc(req, 'daylog_voyage_detail', { p_id: id });
-  if (voyage && voyage.gpsEnabled === undefined) voyage.gpsEnabled = process.env.DAYLOG_VOYAGE_GPS === '1';
+  if (voyage) voyage.gpsEnabled = process.env.DAYLOG_VOYAGE_GPS === '1' && (voyage.gpsEnabled ?? true);
   return voyage;
 };
 const validWrite = ({ revision, write }) => Number.isInteger(revision) && revision >= 0 && validId(write);

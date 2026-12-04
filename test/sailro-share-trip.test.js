@@ -29,6 +29,8 @@ test('공유 링크(?ref=share&sid=)는 로그인 없이 열리고, 서버 HTML�
     // 예시 코스 사진은 WebP라 카카오 미리보기용으로 브랜드 JPG를 쓴다. JPG 사진을 넣으면 그 사진이 쓰인다.
     assert.equal(meta(html, 'property', 'og:image'), 'https://sailro.vercel.app/assets/brand/share.jpg');
     assert.match(html, /<link rel="canonical" href="https:\/\/sailro\.vercel\.app\/courses\/share-check">/, '공유 파라미터는 canonical에서 뺀다');
+    assert.doesNotMatch(html, /href="\/trip\/share-check"/);
+    assert.match(html, /이 항로는 미리보기와 일정 저장을 지원해요/);
     assert.match(html, /<h1>예시\) 성수 플리마켓 데이트<\/h1>/, '자바스크립트 없이도 본문이 있다');
   });
 });

@@ -91,11 +91,12 @@ body:has(main[data-page="sailro-course"]) .day-footer { padding-bottom: 76px; }
 .sl-sticky .button[disabled] { opacity: .5; }
 @media (min-width: 768px) { .sl-course { padding-top: 24px; } .sl-map-svg { max-height: 300px; } }
 
-/* 4) 홈: 이번 주말 서울 행사 */
+/* 4) 홈 */
 .sl-hero { background: linear-gradient(160deg, var(--mist), var(--white) 70%); border-bottom: 1px solid var(--border); }
 .sl-hero .frame { padding-block: 22px 18px; }
 .sl-hero h1 { margin: 0; font-size: clamp(1.45rem, 6vw, 2.3rem); line-height: 1.25; letter-spacing: -.03em; color: var(--ink); }
-.sl-hero-sub { margin: 6px 0 0; color: var(--muted); font-size: .8rem; }
+.sl-hero-sub { margin: 0 0 6px; color: var(--body-muted); font-size: .9rem; }
+.sl-hero-description { margin: 8px 0 0; color: var(--body-muted); line-height: 1.55; word-break: keep-all; }
 .sl-weekend { padding-block: 16px 8px; display: grid; gap: 12px; }
 .sl-weekend-head { display: grid; gap: 10px; }
 .sl-weekend-head h2 { margin: 0; font-size: 1.16rem; }

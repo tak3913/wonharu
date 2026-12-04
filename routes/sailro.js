@@ -45,18 +45,18 @@ sailroApi.post('/track', express.json({ limit: '4kb', type: ['application/json',
 });
 sailroApi.use((error, _req, res, _next) => res.status(error.status === 413 ? 413 : 400).json({ error: '기록 형식이 올바르지 않습니다.' }));
 
-// 홈: 인기 코스(숏츠로 보기)와 지역별 코스. 운영 코스(JSON)와 DB 공개 코스를 같은 형식으로 합친다.
+// 홈 스토리 목록에 운영팀의 추천과 회원의 공개 코스를 함께 담는다.
 const regionName = id => regions.find(item => item.id === id)?.name || '';
 const popularity = course => (course.likes || 0) + (course.bookmarks || 0) * 2 + (course.completions || 0) * 3;
 function fromDatabase(item) {
   const photo = file => '/api/daylog/photos/' + item.id + '/' + file;
   const image = item.cover ? photo(item.cover) : item.legacyImage || item.image || null;
   return {
-    slug: item.slug, title: item.title, summary: item.description, source: 'database', author: item.author?.nickname || item.authorName || '',
+    slug: item.slug, title: item.title, summary: item.description, source: 'database', author: (typeof item.author === 'string' ? item.author : item.author?.nickname) || item.authorName || '',
     authorIntro: '', image, area: regionName(item.region), neighborhood: item.region, duration: item.duration || null, budget: null,
     stopCount: item.stops?.length || 0, featured: item.featured ? (item.featurePriority ? 10 - Math.min(item.featurePriority, 9) : 5) : null,
     likes: item.likes || 0, bookmarks: item.bookmarks || 0, completions: item.completions || 0, event: null,
-    experienceUrl: '/courses/' + item.slug, detailUrl: '/courses/' + item.slug,
+    experienceUrl: '/courses/' + item.slug + '?from=home-preview#course-departure', detailUrl: '/courses/' + item.slug,
     stops: (item.stops || []).map(stop => {
       const images = (stop.images || []).map(photo);
       const first = images[0] || stop.legacyImage || stop.image || null;

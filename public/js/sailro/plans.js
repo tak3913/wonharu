@@ -13,7 +13,7 @@ const rank = { active: 0, today: 1, upcoming: 2, wish: 3, past: 4, done: 5 };
 function card(plan, now) {
   const [kind, label] = status(plan, now);
   const course = plan.course;
-  const start = kind === 'active' ? '이어서 진행하기' : kind === 'done' ? '' : '출발하기';
+  const start = kind === 'active' ? '이어서 진행하기' : kind === 'done' ? '브라우저 기록 보기' : '';
   return `<li class="sl-plan" data-plan="${escape(course.slug)}">
   <p class="sl-plan-top"><span class="sl-plan-status ${kind}">${label}</span><span>${plan.date ? escape(shortDate(plan.date)) : '날짜 미정'}</span></p>
   <h2><a href="/courses/${encodeURIComponent(course.slug)}?from=plans">${escape(course.title)}</a></h2>
@@ -31,7 +31,7 @@ export function mountPlans() {
     const plans = Object.values(readPlans()).filter(plan => plan?.course?.slug)
       .sort((a, b) => rank[status(a, now)[0]] - rank[status(b, now)[0]] || String(a.date || '9').localeCompare(String(b.date || '9')));
     target.innerHTML = plans.length ? `<ul class="sl-plan-list">${plans.map(plan => card(plan, now)).join('')}</ul>`
-      : '<div class="sl-empty"><p>아직 저장한 코스가 없어요.</p><a class="button primary" href="/">이번 주말 행사 보기</a></div>';
+      : '<div class="sl-empty"><p>아직 저장한 코스가 없어요.</p><a class="button primary" href="/discover">항로 둘러보기</a></div>';
     mountSurvey($('#sl-survey'), plans, now);
   }
   target.addEventListener('change', event => {
