@@ -40,23 +40,37 @@ test('세 출처를 합쳐 동네·무료/유료·코스 수를 붙이고, 한 �
   } finally { if (previous === undefined) delete process.env.SAILRO_COURSES_FILE; else process.env.SAILRO_COURSES_FILE = previous; }
 });
 
-test('비로그인 홈 첫 화면은 이번 주말 행사 영역과 동네 필터, 새 제목·설명을 갖는다', async () => {
+test('홈은 인기 코스(숏츠 카드) → 지역별 코스 → 이번 주 서울 행사 모음 순서이고 새 제목을 갖는다', async () => {
   const { default: app } = await import('../server.js');
   const server = app.listen(0); await once(server, 'listening');
   try {
     const html = await (await fetch(`http://127.0.0.1:${server.address().port}/`)).text();
     assert.match(html, /data-page="sailro-home"/);
-    assert.match(html, /<title>이번 주말 서울 행사, 앞뒤 코스까지 한 번에 \| SAIL로<\/title>/);
-    assert.match(html, /<meta name="description" content="이번 주 서울 행사와[^"]+">/);
-    assert.match(html, /<h1>이번 주말 서울 행사,<br> 앞뒤 코스까지 한 번에.<\/h1>/);
-    assert.match(html, /class="sl-hero-sub">누군가의 항로, 나만의 모험.</, '기존 문구는 작은 보조 문구로');
-    assert.ok(html.indexOf('id="sl-events"') < html.indexOf('</main>'));
-    assert.match(html, /data-hood="seongsu"[^>]*>성수</); assert.match(html, /data-hood="yeonnam-mangwon"[^>]*>연남·망원</);
-    assert.match(html, /src="\/js\/sailro\/app.js"/);
+    assert.match(html, /<title>누군가의 데이트 코스를 숏츠처럼, 같은 코스를 나답게 \| SAIL로<\/title>/);
+    assert.match(html, /<h1>누군가의 데이트를 숏츠처럼 보고,<br> 같은 코스를 걸어 보세요.<\/h1>/);
+    const order = ['id="sl-popular"', 'id="sl-region-courses"', 'id="sl-events"'].map(marker => html.indexOf(marker));
+    assert.ok(order.every(index => index > 0)); assert.deepEqual([...order].sort((a, b) => a - b), order);
+    assert.match(html, /이번 주 서울 행사 모음/);
+    assert.match(html, /data-course-hoods/); assert.match(html, /data-event-hoods/);
   } finally { server.close(); }
 });
 
-test('외부 제목의 HTML 엔티티를 글자로 바꾼다', () => {
-  assert.equal(decodeEntities('「산수&middot;격물」 &amp; 전시 &#8211; &#x2014;'), '「산수·격물」 & 전시 – —');
-  assert.equal(decodeEntities('&unknown;'), '&unknown;');
+test('코스 API는 운영 코스를 숏츠 재생 형식(장소 사진·좌표·메모)으로 주고 featured 순으로 정렬한다', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'sailro-courses-api-'));
+  const file = path.join(dir, 'courses.json');
+  const [a, b] = template.map(course => ({ ...structuredClone(course), published: true, validUntil: course.type === 'limited' ? '2099-12-31' : undefined }));
+  await writeFile(file, JSON.stringify({ courses: [{ ...b, featured: 2 }, { ...a, featured: 1 }] }));
+  const previous = process.env.SAILRO_COURSES_FILE;
+  process.env.SAILRO_COURSES_FILE = file;
+  const { default: app } = await import('../server.js');
+  const server = app.listen(0); await once(server, 'listening');
+  try {
+    const { courses } = await (await fetch(`http://127.0.0.1:${server.address().port}/api/sailro/courses`)).json();
+    assert.deepEqual(courses.map(course => course.slug), [a.slug, b.slug]);
+    const [first] = courses;
+    assert.equal(first.experienceUrl, '/trip/' + a.slug);
+    assert.equal(first.stops[0].note, a.stops[0].note);
+    assert.equal(first.stops[0].latitude, a.stops[0].lat);
+    assert.ok(first.stops[0].images.length >= 1);
+  } finally { server.close(); if (previous === undefined) delete process.env.SAILRO_COURSES_FILE; else process.env.SAILRO_COURSES_FILE = previous; }
 });

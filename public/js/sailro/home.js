@@ -1,7 +1,7 @@
 import { $, dateRange, escape } from './util.js';
 import { track } from './track.js';
 
-const PAGE = 12;
+const PAGE = 6;
 const priceLabel = { free: ['무료', 'free'], paid: ['유료', 'paid'] };
 let events = [], hoods = [], hood = '', shown = PAGE;
 
@@ -26,18 +26,18 @@ function render() {
   list.innerHTML = matching.length ? matching.slice(0, shown).map(card).join('')
     : `<div class="sl-empty"><p>${hood ? `이번 주 ${escape(hoods.find(entry => entry.id === hood)?.label)} 행사를 아직 찾지 못했어요.` : '이번 주 서울 행사를 아직 찾지 못했어요.'}</p>${hood ? '<button type="button" class="button secondary" data-hood-reset>전체 동네 보기</button>' : ''}</div>`;
   $('#sl-more').hidden = matching.length <= shown;
-  for (const item of document.querySelectorAll('.sl-permanent li')) item.hidden = Boolean(hood) && item.dataset.hood !== hood;
 }
 
 function select(value) {
   hood = value; shown = PAGE;
-  for (const button of document.querySelectorAll('[data-hood]')) button.setAttribute('aria-pressed', String(button.dataset.hood === hood));
+  for (const button of document.querySelectorAll('[data-event-hoods] [data-hood]')) button.setAttribute('aria-pressed', String(button.dataset.hood === hood));
   render();
 }
 
 export async function mountHome() {
   const list = $('#sl-events');
-  document.querySelector('.sl-hoods').addEventListener('click', event => { const button = event.target.closest('[data-hood]'); if (button) select(button.dataset.hood); });
+  void import('./courses.js').then(module => module.mountCourses());
+  document.querySelector('[data-event-hoods]').addEventListener('click', event => { const button = event.target.closest('[data-hood]'); if (button) select(button.dataset.hood); });
   $('#sl-more').addEventListener('click', () => { shown += PAGE; render(); });
   list.addEventListener('click', event => {
     if (event.target.closest('[data-hood-reset]')) return select('');

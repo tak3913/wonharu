@@ -7,7 +7,7 @@
     "achievements": false,
     "createCourse": false,
     "social": false,
-    "storyPreview": false,
+    "storyPreview": true,
     "eventSearch": false
   },
   "neighborhoods": [

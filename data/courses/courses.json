@@ -4,70 +4,137 @@
     {
       "slug": "example-seongsu-market-day",
       "published": false,
+      "featured": 1,
       "title": "예시) 성수 플리마켓 데이트",
       "summary": "점심 먹고 플리마켓 구경한 뒤 서울숲 근처 카페에서 마무리하는 4시간 코스",
+      "author": {
+        "name": "세일로 에디터",
+        "intro": "성수 주말을 자주 걷는 사람"
+      },
       "type": "limited",
       "eventId": "db:00000000-0000-4000-8000-000000000001",
-      "event": { "title": "예시) 성수 주말 플리마켓", "startDate": "2026-12-05", "endDate": "2026-12-06", "venue": "성수동 예시 광장" },
+      "event": {
+        "title": "예시) 성수 주말 플리마켓",
+        "startDate": "2026-12-05",
+        "endDate": "2026-12-06",
+        "venue": "성수동 예시 광장"
+      },
       "validUntil": "2026-12-06",
       "neighborhood": "seongsu",
-      "themes": ["date"],
+      "themes": [
+        "date"
+      ],
       "image": "/assets/daylog/seongsu.webp",
       "totalDuration": 240,
       "budgetPerPerson": 32000,
       "stops": [
         {
-          "order": 1, "name": "예시 파스타집", "kind": "점심", "photo": "/assets/daylog/yeonnam.webp", "arriveAt": "12:00",
+          "order": 1,
+          "name": "예시 파스타집",
+          "kind": "점심",
+          "photo": "/assets/daylog/yeonnam.webp",
+          "arriveAt": "12:00",
           "naverPlaceUrl": "https://map.naver.com/p/search/%EC%84%B1%EC%88%98%EB%8F%99%20%ED%8C%8C%EC%8A%A4%ED%83%80",
           "kakaoPlaceUrl": "https://map.kakao.com/link/search/%EC%84%B1%EC%88%98%EB%8F%99%20%ED%8C%8C%EC%8A%A4%ED%83%80",
-          "walkMinutesToNext": 8, "lastVerifiedAt": "2026-12-03",
-          "alternative": { "name": "예시 덮밥집", "url": "https://map.kakao.com/link/search/%EC%84%B1%EC%88%98%EB%8F%99%20%EB%8D%AE%EB%B0%A5" },
-          "lat": 37.5446, "lng": 127.0557
+          "walkMinutesToNext": 8,
+          "lastVerifiedAt": "2026-12-03",
+          "alternative": {
+            "name": "예시 덮밥집",
+            "url": "https://map.kakao.com/link/search/%EC%84%B1%EC%88%98%EB%8F%99%20%EB%8D%AE%EB%B0%A5"
+          },
+          "lat": 37.5446,
+          "lng": 127.0557,
+          "note": "창가 자리가 비면 꼭 앉아 보세요."
         },
         {
-          "order": 2, "name": "예시 성수 주말 플리마켓", "kind": "플리마켓", "photo": "/assets/daylog/gallery.webp", "arriveAt": "13:30",
+          "order": 2,
+          "name": "예시 성수 주말 플리마켓",
+          "kind": "플리마켓",
+          "photo": "/assets/daylog/gallery.webp",
+          "arriveAt": "13:30",
           "kakaoPlaceUrl": "https://map.kakao.com/link/search/%EC%84%B1%EC%88%98%EB%8F%99%20%ED%94%8C%EB%A6%AC%EB%A7%88%EC%BC%93",
-          "walkMinutesToNext": 12, "lastVerifiedAt": "2026-12-03",
-          "lat": 37.5426, "lng": 127.0496
+          "walkMinutesToNext": 12,
+          "lastVerifiedAt": "2026-12-03",
+          "lat": 37.5426,
+          "lng": 127.0496,
+          "note": "마음에 드는 소품 하나씩 골라 서로 선물하기."
         },
         {
-          "order": 3, "name": "예시 서울숲 카페", "kind": "카페", "photo": "/assets/daylog/forest.webp", "arriveAt": "16:00",
+          "order": 3,
+          "name": "예시 서울숲 카페",
+          "kind": "카페",
+          "photo": "/assets/daylog/forest.webp",
+          "arriveAt": "16:00",
           "naverPlaceUrl": "https://map.naver.com/p/search/%EC%84%9C%EC%9A%B8%EC%88%B2%20%EC%B9%B4%ED%8E%98",
-          "walkMinutesToNext": null, "lastVerifiedAt": "2026-12-03",
-          "lat": 37.5470, "lng": 127.0420
+          "walkMinutesToNext": null,
+          "lastVerifiedAt": "2026-12-03",
+          "lat": 37.547,
+          "lng": 127.042,
+          "note": "해 질 무렵 테라스 자리가 제일 좋아요."
         }
       ]
     },
     {
       "slug": "example-yeonnam-mangwon-walk",
       "published": false,
+      "featured": 2,
       "title": "예시) 연남에서 망원까지 골목 산책",
       "summary": "연남동 브런치, 소품숍 구경, 망원 한강공원 산책을 묶은 상시 코스",
+      "author": {
+        "name": "세일로 에디터"
+      },
       "type": "permanent",
       "neighborhood": "yeonnam-mangwon",
-      "themes": ["date", "friends"],
+      "themes": [
+        "date",
+        "friends"
+      ],
       "image": "/assets/daylog/yeonnam.webp",
       "totalDuration": 210,
       "budgetPerPerson": 25000,
       "stops": [
         {
-          "order": 1, "name": "예시 연남 브런치", "kind": "브런치", "photo": "/assets/daylog/yeonnam.webp", "arriveAt": "11:30",
+          "order": 1,
+          "name": "예시 연남 브런치",
+          "kind": "브런치",
+          "photo": "/assets/daylog/yeonnam.webp",
+          "arriveAt": "11:30",
           "kakaoPlaceUrl": "https://map.kakao.com/link/search/%EC%97%B0%EB%82%A8%EB%8F%99%20%EB%B8%8C%EB%9F%B0%EC%B9%98",
-          "walkMinutesToNext": 6, "lastVerifiedAt": "2026-12-03",
-          "lat": 37.5622, "lng": 126.9255
+          "walkMinutesToNext": 6,
+          "lastVerifiedAt": "2026-12-03",
+          "lat": 37.5622,
+          "lng": 126.9255,
+          "note": "주말엔 11시 전에 가야 기다리지 않아요."
         },
         {
-          "order": 2, "name": "예시 소품숍", "kind": "소품숍", "photo": "/assets/daylog/seongsu.webp", "arriveAt": "13:00",
+          "order": 2,
+          "name": "예시 소품숍",
+          "kind": "소품숍",
+          "photo": "/assets/daylog/seongsu.webp",
+          "arriveAt": "13:00",
           "naverPlaceUrl": "https://map.naver.com/p/search/%EC%97%B0%EB%82%A8%EB%8F%99%20%EC%86%8C%ED%92%88%EC%83%B5",
-          "walkMinutesToNext": 20, "lastVerifiedAt": "2026-12-03",
-          "lat": 37.5601, "lng": 126.9232
+          "walkMinutesToNext": 20,
+          "lastVerifiedAt": "2026-12-03",
+          "lat": 37.5601,
+          "lng": 126.9232,
+          "note": "둘이 같은 소품 하나 맞추기."
         },
         {
-          "order": 3, "name": "망원한강공원", "kind": "산책", "photo": "/assets/daylog/river.webp", "arriveAt": "14:20",
+          "order": 3,
+          "name": "망원한강공원",
+          "kind": "산책",
+          "photo": "/assets/daylog/river.webp",
+          "arriveAt": "14:20",
           "kakaoPlaceUrl": "https://map.kakao.com/link/search/%EB%A7%9D%EC%9B%90%ED%95%9C%EA%B0%95%EA%B3%B5%EC%9B%90",
-          "walkMinutesToNext": null, "lastVerifiedAt": "2026-12-03",
-          "alternative": { "name": "비가 오면: 예시 망원동 카페", "url": "https://map.kakao.com/link/search/%EB%A7%9D%EC%9B%90%EB%8F%99%20%EC%B9%B4%ED%8E%98" },
-          "lat": 37.5552, "lng": 126.8946
+          "walkMinutesToNext": null,
+          "lastVerifiedAt": "2026-12-03",
+          "alternative": {
+            "name": "비가 오면: 예시 망원동 카페",
+            "url": "https://map.kakao.com/link/search/%EB%A7%9D%EC%9B%90%EB%8F%99%20%EC%B9%B4%ED%8E%98"
+          },
+          "lat": 37.5552,
+          "lng": 126.8946,
+          "note": "노을 시간에 맞춰 강 쪽으로 걸어가요."
         }
       ]
     }

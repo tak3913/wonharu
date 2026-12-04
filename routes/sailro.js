@@ -1,7 +1,9 @@
 import express, { Router } from 'express';
 import { normalizeEvent, recordEvent } from '../lib/sailro-events.js';
 import { weekendEvents } from '../lib/sailro-weekend.js';
-import { seoulToday } from '../lib/curated-courses.js';
+import { seoulToday, toStoryCourse, visibleCourses } from '../lib/curated-courses.js';
+import { supabaseFor, daylogResult } from '../lib/supabase.js';
+import { regions } from '../lib/daylog-catalog.js';
 
 // 세일로 2주 검증용 API. /api/sailro/*
 export const sailroApi = Router();
@@ -42,3 +44,40 @@ sailroApi.post('/track', express.json({ limit: '4kb', type: ['application/json',
   res.status(204).end();
 });
 sailroApi.use((error, _req, res, _next) => res.status(error.status === 413 ? 413 : 400).json({ error: '기록 형식이 올바르지 않습니다.' }));
+
+// 홈: 인기 코스(숏츠로 보기)와 지역별 코스. 운영 코스(JSON)와 DB 공개 코스를 같은 형식으로 합친다.
+const regionName = id => regions.find(item => item.id === id)?.name || '';
+const popularity = course => (course.likes || 0) + (course.bookmarks || 0) * 2 + (course.completions || 0) * 3;
+function fromDatabase(item) {
+  const photo = file => '/api/daylog/photos/' + item.id + '/' + file;
+  const image = item.cover ? photo(item.cover) : item.legacyImage || item.image || null;
+  return {
+    slug: item.slug, title: item.title, summary: item.description, source: 'database', author: item.author?.nickname || item.authorName || '',
+    authorIntro: '', image, area: regionName(item.region), neighborhood: item.region, duration: item.duration || null, budget: null,
+    stopCount: item.stops?.length || 0, featured: item.featured ? (item.featurePriority ? 10 - Math.min(item.featurePriority, 9) : 5) : null,
+    likes: item.likes || 0, bookmarks: item.bookmarks || 0, completions: item.completions || 0, event: null,
+    experienceUrl: '/courses/' + item.slug, detailUrl: '/courses/' + item.slug,
+    stops: (item.stops || []).map(stop => {
+      const images = (stop.images || []).map(photo);
+      const first = images[0] || stop.legacyImage || stop.image || null;
+      return { name: stop.name, kind: stop.kind || '', note: stop.note || stop.recommendation || '', image: first, images: images.length ? images : first ? [first] : [],
+        latitude: stop.latitude ?? null, longitude: stop.longitude ?? null, visitTime: stop.visitTime || '' };
+    }),
+  };
+}
+sailroApi.get('/courses', async (_req, res) => {
+  const courses = visibleCourses().map(toStoryCourse);
+  const client = supabaseFor();
+  if (client) {
+    try {
+      for (let offset = 0; offset < 1000; offset += 100) {
+        const batch = await daylogResult(client.rpc('daylog_public_courses').range(offset, offset + 99));
+        courses.push(...batch.map(fromDatabase));
+        if (batch.length < 100) break;
+      }
+    } catch (error) { console.error('[sailro courses] DB 코스 조회 실패:', error?.message || error); }
+  }
+  // 인기순: 운영자가 정한 featured(작을수록 위) → 반응 점수
+  courses.sort((a, b) => (a.featured ?? 99) - (b.featured ?? 99) || popularity(b) - popularity(a));
+  res.set('Cache-Control', 'public, max-age=0, s-maxage=120, stale-while-revalidate=600').json({ courses });
+});

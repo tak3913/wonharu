@@ -1,6 +1,7 @@
 import { $, addDays, shortDate, today, toast } from './util.js';
 import { getPlan, savePlan } from './store.js';
 import { track } from './track.js';
+import { playStory } from '../daylog/story-launch.js';
 
 const KAKAO_SDK = 'https://t1.kakaocdn.net/kakao_js_sdk/2.8.2/kakao.min.js';
 const KAKAO_INTEGRITY = 'sha384-zt/G7/KfaRQ9dT/QIkS0ujMtzouJqzuSJcXVQu50x0rl/+mD1dc70AeOejVbMD9E';
@@ -61,6 +62,15 @@ export function mountCourse() {
   };
   showSaved(getPlan(course.slug));
 
+  document.querySelector('[data-sl-story]')?.addEventListener('click', event => {
+    const story = course.story;
+    void playStory(event.currentTarget, {
+      source: 'course', title: story.title, stops: story.stops, cover: story.image,
+      region: [story.area, story.author].filter(Boolean).join(' · '), actionLabel: '이 코스 체험하기',
+      onAction: () => location.assign(story.experienceUrl),
+      onShare: () => document.querySelector('[data-sl-share]')?.click(),
+    });
+  });
   const dialog = $('#sl-date');
   const form = $('#sl-date-form');
   saveButton.addEventListener('click', () => {
@@ -78,6 +88,7 @@ export function mountCourse() {
     showSaved(plan);
     toast(`${shortDate(date)} 일정으로 저장했어요. 내 일정에서 볼 수 있어요.`);
   });
+  if (params.get('action') === 'save' && !saveButton.disabled) queueMicrotask(() => saveButton.click());
   root.querySelector('[data-sl-bookmark]').addEventListener('click', event => {
     if (event.currentTarget.dataset.slGo) return location.assign(event.currentTarget.dataset.slGo);
     const plan = savePlan(course, null);

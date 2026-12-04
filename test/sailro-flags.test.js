@@ -6,7 +6,8 @@ import { blockedFlag, flags, offList, parseFlagOverrides } from '../lib/sailro-f
 test('기본 설정은 검증에 쓰지 않는 기능을 모두 숨긴다', () => {
   const current = flags({});
   assert.equal(current.validationHome, true);
-  for (const name of ['community', 'shipyard', 'achievements', 'createCourse', 'social', 'storyPreview', 'eventSearch']) assert.equal(current[name], false, name);
+  assert.equal(current.storyPreview, true, '숏츠형 코스 보기(SAIL Story)는 핵심 기능이라 켠다');
+  for (const name of ['community', 'shipyard', 'achievements', 'createCourse', 'social', 'eventSearch']) assert.equal(current[name], false, name);
   assert.match(offList({}), /community/);
 });
 

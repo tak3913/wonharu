@@ -143,7 +143,7 @@ daylogRouter.get(Object.keys(pages), (req, res) => {
   const path = req.path.toLowerCase().replace(/\/$/, '') || '/';
   if (path === '/' && enabled('validationHome')) {
     const today = seoulToday();
-    return res.type('html').send(renderPage('/', 'sailro-home', SAILRO_HOME_TITLE, { description: SAILRO_HOME_DESCRIPTION }, homeBody({ today, range: weekRange(today) })));
+    return res.type('html').send(renderPage('/', 'sailro-home', SAILRO_HOME_TITLE, { description: SAILRO_HOME_DESCRIPTION }, homeBody({ range: weekRange(today) })));
   }
   const [page, title] = pages[path];
   const body = memberPages.includes(page) ? authPage(page, req.query) : page === 'sailro-plans' ? plansBody() : '';
