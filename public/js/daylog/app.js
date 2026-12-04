@@ -1088,6 +1088,7 @@ async function load({ keepContent = false } = {}) {
   } finally { main.removeAttribute('aria-busy'); }
 }
 if (page === 'not-found') notFound();
+else if (page.startsWith('sailro-')) { /* 세일로 검증 화면은 /js/sailro/app.js가 맡는다. */ }
 else if (page === 'document' || ['login','signup','forgot','reset','verify-email','confirmed','auth-error','welcome','settings','design-review'].includes(page)) { /* Server-rendered pages; member screens are run by auth-pages.js. */ }
 else if (page === 'journey-not-found' || page === 'community-missing') main.innerHTML = `<section class="frame simple-page">${empty('항해 기록을 찾을 수 없어요', '항해일지가 비공개 상태이거나 주소가 바뀌었어요.', '<a class="button secondary" href="/discover">탐험</a>')}</section>`;
 else if (page === 'unavailable') main.innerHTML = `<section class="frame simple-page">${empty('코스에 연결하지 못했어요', '잠시 후 다시 시도해주세요.', '<a class="button primary" href="">새로고침</a>')}</section>`;

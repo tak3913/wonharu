@@ -14,6 +14,8 @@ import { icon } from '../public/js/daylog/icons.js';
 
 import { reviewEnabled, reviewBody } from '../lib/daylog-review.js';
 import { enabled, flagGuard, offList } from '../lib/sailro-flags.js';
+import { findCourse } from '../lib/curated-courses.js';
+import { courseBody, courseMeta } from '../lib/sailro-views.js';
 export const daylogRouter = Router();
 // Hidden features (config/sailro.json) redirect to the home page before any page renders.
 daylogRouter.use(flagGuard);
@@ -64,7 +66,7 @@ function renderPage(path, page, title, course, body = '') {
   const description = course?.description || HOME_DESCRIPTION;
   const canonical = absolute(path, siteUrl());
   const ogImage = absolute(course?.image || OG_IMAGE_PATH, siteUrl());
-  const indexable = !memberPages.includes(page) && (page === 'home' || page === 'discover' || page === 'journal' || page === 'explorer' || page === 'community' || page === 'document' || (page === 'detail' && course?.source === 'database'));
+  const indexable = !memberPages.includes(page) && (page === 'home' || page === 'discover' || page === 'journal' || page === 'explorer' || page === 'community' || page === 'document' || (page === 'detail' && course?.source === 'database') || page === 'sailro-course');
   return `<!doctype html>
 <html lang="ko"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -87,7 +89,7 @@ ${page === 'home' ? `<script type="application/ld+json">${JSON.stringify(homeJso
 <link rel="stylesheet" href="/css/story.css">
 <link rel="stylesheet" href="/css/sailro.css">
 <script>try{const k=/^sb-.+-auth-token$/;if([localStorage,sessionStorage].some(s=>Object.keys(s).some(n=>k.test(n))))document.documentElement.dataset.auth='in'}catch(e){}</script>
-<script type="module" src="/js/daylog/app.js"></script><script src="/js/calendar-store.js" defer></script><script src="/js/auth.bundle.js" defer></script>
+<script type="module" src="/js/daylog/app.js"></script><script type="module" src="/js/sailro/app.js"></script><script src="/js/calendar-store.js" defer></script><script src="/js/auth.bundle.js" defer></script>
 </head><body data-off="${offList()}">
 <a class="skip-link" href="#main">본문으로 건너뛰기</a>
 <header class="day-header${['login','signup','forgot','reset','verify-email','confirmed','auth-error'].includes(page) ? ' auth-header' : ''}"><div class="frame header-inner">
@@ -140,7 +142,13 @@ daylogRouter.get(Object.keys(pages), (req, res) => {
   const body = memberPages.includes(page) ? authPage(page, req.query) : '';
   res.type('html').send(renderPage(path, page, title, undefined, body));
 });
-daylogRouter.get('/courses/:slug', async (req, res) => {
+daylogRouter.get('/courses/:slug', async (req, res, next) => {
+  // 세일로 운영 코스(data/courses/courses.json)는 서버에서 완성된 HTML과 코스별 공유 미리보기 태그를 만든다.
+  const curated = findCourse(req.params.slug);
+  if (curated) {
+    res.set('Cache-Control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=600');
+    return res.type('html').send(renderPage('/courses/' + curated.slug, 'sailro-course', brandTitle(curated.title), courseMeta(curated), courseBody(curated)));
+  }
   res.set('Cache-Control', 'no-store');
   try {
     const course = await publicCourse(req.params.slug);

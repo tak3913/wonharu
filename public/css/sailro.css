@@ -31,3 +31,62 @@ body[data-off~="storyPreview"] [data-course-story],
 body[data-off~="storyPreview"] [data-flag~="storyPreview"],
 body[data-off~="eventSearch"] a[href^="/explore"],
 body[data-off~="eventSearch"] [data-flag~="eventSearch"] { display: none !important; }
+
+/* 2) 공통 */
+.mobile-nav { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
+.sl-chip { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; background: var(--mist); color: var(--deep); font-size: .74rem; font-weight: 800; }
+.sl-hint { color: var(--body-muted); font-size: .86rem; }
+.sl-kakao { background: #fee500; color: #191919; border-color: #fee500; }
+.sl-kakao:hover { background: #f5dc00; }
+
+/* 3) 코스 상세: 위에서부터 제목 → 요약 → 시간표 → 지도 → 장소 카드, 하단 고정 버튼 */
+main[data-page="sailro-course"] { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+body:has(main[data-page="sailro-course"]) .mobile-nav { display: none; }
+body:has(main[data-page="sailro-course"]) .day-footer { padding-bottom: 76px; }
+.sl-course { padding-block: 14px 8px; display: grid; gap: 14px; max-width: 760px; }
+.sl-course-head { display: grid; gap: 6px; }
+.sl-course-head h1 { margin: 0; font-size: clamp(1.32rem, 5.4vw, 1.9rem); line-height: 1.25; letter-spacing: -.02em; }
+.sl-event-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; color: var(--body-muted); font-size: .88rem; }
+.sl-event-line a { color: var(--deep); font-weight: 750; text-decoration: underline; text-underline-offset: 3px; }
+.sl-dot { color: var(--muted); }
+.sl-ended { margin: 0; padding: 8px 10px; border-radius: var(--radius-s); background: var(--danger-bg); color: var(--danger); font-size: .86rem; font-weight: 700; }
+.sl-summary { display: flex; flex-wrap: wrap; gap: 4px 0; margin: 0; color: var(--body-muted); font-size: .95rem; }
+.sl-summary span + span::before { content: '·'; margin-inline: 8px; color: var(--muted); }
+.sl-summary strong { color: var(--ink); }
+.sl-timetable { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; overflow-x: auto; scrollbar-width: none; }
+.sl-timetable li { flex: 0 0 auto; display: flex; align-items: center; }
+.sl-timetable li + li::before { content: '→'; margin-right: 6px; color: var(--muted); }
+.sl-timetable a { display: grid; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--white); color: var(--ink); line-height: 1.25; }
+.sl-timetable time { font-weight: 850; color: var(--ocean); font-size: .84rem; }
+.sl-timetable span { font-weight: 750; font-size: .9rem; }
+.sl-timetable small { color: var(--body-muted); font-size: .74rem; max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sl-map { margin: 0; }
+.sl-map-svg { display: block; width: 100%; height: auto; max-height: 260px; }
+.sl-map-bg { fill: var(--pale); stroke: var(--border); }
+.sl-map-line { stroke: var(--ocean); stroke-width: 3; stroke-dasharray: 6 5; stroke-linecap: round; }
+.sl-map-walk rect { fill: var(--white); stroke: var(--border); }
+.sl-map-walk text { font-size: 10.5px; font-weight: 750; fill: var(--deep); text-anchor: middle; }
+.sl-map-pin circle { fill: var(--deep); stroke: var(--white); stroke-width: 3; }
+.sl-map-pin text { font-size: 13px; font-weight: 850; fill: var(--white); text-anchor: middle; }
+.sl-map figcaption { margin-top: 4px; color: var(--muted); font-size: .76rem; }
+.sl-stops h2 { margin: 6px 0 8px; font-size: 1.08rem; }
+.sl-stops ol { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.sl-stop { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--white); scroll-margin-top: 12px; }
+.sl-stop img { width: 96px; height: 96px; object-fit: cover; border-radius: var(--radius-s); background: var(--pale); }
+.sl-stop-body { display: grid; gap: 3px; align-content: start; min-width: 0; }
+.sl-stop-body h3 { margin: 0; font-size: 1rem; }
+.sl-stop-body p { margin: 0; font-size: .84rem; color: var(--body-muted); }
+.sl-stop-meta { display: flex; align-items: center; gap: 6px; }
+.sl-stop-meta time { color: var(--ocean); font-weight: 850; }
+.sl-stop-no { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--deep); color: var(--white); font-size: .72rem; font-weight: 850; }
+.sl-stop-links { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.sl-stop-links a, .sl-stop-alt a { color: var(--deep); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+.sl-stop-checked { font-size: .76rem !important; color: var(--muted) !important; }
+.sl-stop-walk { color: var(--ocean) !important; font-weight: 700; }
+.sl-course-summary { margin: 0; color: var(--body-muted); }
+.sl-secondary-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.sl-sticky { position: fixed; inset: auto 0 0; z-index: 7; padding: 10px 0 calc(10px + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--white) 94%, transparent); border-top: 1px solid var(--border); backdrop-filter: blur(6px); }
+.sl-sticky-inner { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-width: 760px; }
+.sl-sticky .button { min-height: 50px; font-size: 1rem; }
+.sl-sticky .button[disabled] { opacity: .5; }
+@media (min-width: 768px) { .sl-course { padding-top: 24px; } .sl-map-svg { max-height: 300px; } }
