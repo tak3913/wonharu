@@ -9,6 +9,7 @@ import { regionsRouter } from './routes/regions.js';
 import { daylogRouter } from './routes/daylog.js';
 import { seoRouter } from './routes/seo.js';
 import { renderStatusPage, siteUrl } from './lib/seo.js';
+import { flagGuard } from './lib/sailro-flags.js';
 
 const app = express();
 // Demo courses are disabled in production by the router; flag the misconfiguration loudly as well.
@@ -39,6 +40,8 @@ app.use('/api/shows', showsRouter);
 app.use('/api/exhibitions', exhibitionsRouter);
 app.use('/api/events', eventsRouter);
 app.use('/api/regions', regionsRouter);
+// 세일로 검증용 기능 플래그: 숨긴 기능의 화면 주소는 홈으로 보낸다(/explore 포함).
+app.use(flagGuard);
 app.use(seoRouter);
 app.use(daylogRouter);
 app.use(express.static(publicDir));

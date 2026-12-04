@@ -35,8 +35,10 @@ export async function verifySeo(origin, { fetcher = fetch, maxDetails = 20 } = {
   await check('OG 이미지·favicon HTTP 200', async () => {
     for (const path of ['/assets/brand/share.jpg', '/favicon.ico', '/favicon.svg']) expect((await get(path)).status === 200, `${path} 실패`);
   });
-  await check('공연·전시 찾기 /explore HTTP 200·canonical', async () => {
+  await check('공연·전시 찾기 /explore HTTP 200·canonical (세일로 검증 중 숨김이면 홈 302)', async () => {
     const response = await get('/explore');
+    // 세일로 검증 기간에는 eventSearch 플래그가 꺼져 홈으로 보낸다(config/sailro.json).
+    if (response.status === 302 && response.headers.get('location') === '/') return;
     expect(response.status === 200, `HTTP ${response.status}`);
     const html = await response.text();
     expect(CANONICAL(html)?.endsWith('/explore'), 'canonical 불일치');

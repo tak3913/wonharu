@@ -13,15 +13,20 @@ import { absolute, escapeHtml, HOME_DESCRIPTION, HOME_TITLE, OG_IMAGE_PATH, home
 import { icon } from '../public/js/daylog/icons.js';
 
 import { reviewEnabled, reviewBody } from '../lib/daylog-review.js';
+import { enabled, flagGuard, offList } from '../lib/sailro-flags.js';
 export const daylogRouter = Router();
+// Hidden features (config/sailro.json) redirect to the home page before any page renders.
+daylogRouter.use(flagGuard);
 const legacyHome = fileURLToPath(new URL('../public/culture-calendar.html', import.meta.url));
 // Desktop: 홈 · 코스 탐험 · 항해일지 · 나의 일정 · 코스 만들기. Mobile keeps the five-item bottom bar.
-const desktopLinks = [['/', '홈'], ['/discover', '코스 탐험'], ['/community', '항해일지'], ['/calendar', '나의 일정'], ['/create-course', '코스 만들기']];
-const mobileLinks = [['/', '홈', 'home'], ['/discover', '탐험', 'compass'], ['/create-course', '코스 만들기', 'plus'], ['/calendar', '일정', 'calendar'], ['/my-log', '마이로그', 'user']];
+// The third item is the feature flag (lib/sailro-flags.js) that must be on for the link to appear.
+const desktopLinks = [['/', '홈'], ['/discover', '코스 탐험'], ['/community', '항해일지', 'community'], ['/calendar', '나의 일정'], ['/create-course', '코스 만들기', 'createCourse']];
+const mobileLinks = [['/', '홈', 'home'], ['/discover', '탐험', 'compass'], ['/create-course', '코스 만들기', 'plus', 'createCourse'], ['/calendar', '일정', 'calendar'], ['/my-log', '마이로그', 'user']];
+const visibleLinks = (links, flagIndex) => links.filter(link => !link[flagIndex] || enabled(link[flagIndex]));
 const section = path => /^\/(community|explorers|journals)(\/|$)/.test(path) ? '/community' : /^\/courses\//.test(path) ? '/discover' : path;
 const navigation = (path, mobile) => mobile
-  ? mobileLinks.map(([href, name, symbol]) => `<a href="${href}"${section(path) === href ? ' aria-current="page"' : ''}>${icon(symbol)}<span>${name}</span></a>`).join('')
-  : desktopLinks.map(([href, name]) => `<a href="${href}"${section(path) === href ? ' aria-current="page"' : ''}>${name}</a>`).join('');
+  ? visibleLinks(mobileLinks, 3).map(([href, name, symbol]) => `<a href="${href}"${section(path) === href ? ' aria-current="page"' : ''}>${icon(symbol)}<span>${name}</span></a>`).join('')
+  : visibleLinks(desktopLinks, 2).map(([href, name]) => `<a href="${href}"${section(path) === href ? ' aria-current="page"' : ''}>${name}</a>`).join('');
 const memberMenu = `<div class="profile-menu"><button type="button" class="avatar-button" id="profileMenuButton" aria-haspopup="menu" aria-expanded="false" aria-controls="profileMenu">
   <span class="header-avatar" data-header-avatar aria-hidden="true">${icon('user')}</span><span class="sr-only">프로필 메뉴 열기</span></button>
   <div class="profile-dropdown" id="profileMenu" role="menu" aria-labelledby="profileMenuButton" hidden>
@@ -80,9 +85,10 @@ ${page === 'home' ? `<script type="application/ld+json">${JSON.stringify(homeJso
 <link rel="stylesheet" href="/css/daylog-editor.css">
 <link rel="stylesheet" href="/css/daylog-story.css">
 <link rel="stylesheet" href="/css/story.css">
+<link rel="stylesheet" href="/css/sailro.css">
 <script>try{const k=/^sb-.+-auth-token$/;if([localStorage,sessionStorage].some(s=>Object.keys(s).some(n=>k.test(n))))document.documentElement.dataset.auth='in'}catch(e){}</script>
 <script type="module" src="/js/daylog/app.js"></script><script src="/js/calendar-store.js" defer></script><script src="/js/auth.bundle.js" defer></script>
-</head><body>
+</head><body data-off="${offList()}">
 <a class="skip-link" href="#main">본문으로 건너뛰기</a>
 <header class="day-header${['login','signup','forgot','reset','verify-email','confirmed','auth-error'].includes(page) ? ' auth-header' : ''}"><div class="frame header-inner">
 <a class="brand-link" href="/" aria-label="${BRAND.name} 홈">${brand()}</a>
@@ -96,7 +102,7 @@ ${page === 'home' ? `<script type="application/ld+json">${JSON.stringify(homeJso
 </div></div></header>
 <main id="main" tabindex="-1" data-page="${page}" data-slug="${escapeHtml(course?.slug || '')}" data-story-video="${process.env.DAYLOG_STORY_VIDEO_ENABLED === '1'}">${body || `<div class="frame initial"><h1 class="sr-only">${escapeHtml(title)}</h1><p role="status">${page === 'not-found' ? '코스를 찾을 수 없습니다.' : `${BRAND.name} 콘텐츠를 불러오는 중입니다.`}</p></div>
 <noscript><p class="frame">코스를 보려면 JavaScript를 켜주세요.</p></noscript>`}</main>
-<footer class="day-footer"><div class="frame footer-inner"><div>${brand(true)}<p>${BRAND.introduction}</p></div><nav aria-label="하단 메뉴"><a href="/discover">코스 탐험</a><a href="/calendar">나의 일정</a><a href="/explore">공연·전시 검색</a><a href="/events">공개 행사</a></nav>
+<footer class="day-footer"><div class="frame footer-inner"><div>${brand(true)}<p>${BRAND.introduction}</p></div><nav aria-label="하단 메뉴"><a href="/discover">코스 탐험</a><a href="/calendar">나의 일정</a>${enabled('eventSearch') ? '<a href="/explore">공연·전시 검색</a>' : ''}<a href="/events">공개 행사</a></nav>
 <nav class="footer-policies" aria-label="정책"><a href="/terms">이용약관</a><a href="/privacy"><strong>개인정보 처리방침</strong></a><a href="/community-policy">커뮤니티 정책</a><a href="/location">위치 정보 안내</a><a href="/report-guide">신고 안내</a><a href="/contact">문의하기</a></nav></div></footer>
 <nav class="mobile-nav" aria-label="모바일 메뉴">${navigation(path, true)}</nav>
 <dialog id="schedule" class="day-dialog" aria-labelledby="schedule-title"><header><h2 id="schedule-title">일정에 추가</h2><button type="button" class="icon-button" data-dismiss aria-label="닫기">${icon('close')}</button></header><form id="course-schedule"><p id="schedule-course"></p><label>방문 날짜<input name="date" type="date" required></label><p id="schedule-message" role="status"></p><button class="button primary" type="submit">이 날짜에 추가</button></form><a id="schedule-link" href="/calendar" hidden>내 일정에서 보기</a></dialog>

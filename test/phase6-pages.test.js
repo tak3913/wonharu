@@ -34,12 +34,15 @@ test('탐색 페이지는 고유 메타·검색·유형 탭·필터를 갖고 �
   for (const id of ['categoryModal', 'showDetailModal', 'saveEventModal', 'favoritesModal', 'authModal', 'dateModal', 'toast']) assert.ok(shared(home).includes(`id="${id}"`), id);
   assert.ok(explore.includes('<a href="/events">'), '서버 렌더링 공개 행사 목록으로 연결');
   const vercel = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
-  assert.deepEqual(vercel.rewrites, [{ source: '/explore', destination: '/explore.html' }, { source: '/calendar', destination: '/calendar.html' }]);
+  // /explore는 기능 플래그(eventSearch)를 거치도록 Express가 처리한다(세일로 검증, config/sailro.json).
+  assert.deepEqual(vercel.rewrites, [{ source: '/calendar', destination: '/calendar.html' }]);
 });
 
 test('/explore와 /calendar 경로는 Express에서도 각 전용 페이지를 반환한다', async () => {
   const { default: app } = await import('../server.js');
   const server = app.listen(0, '127.0.0.1');
+  const previous = process.env.SAILRO_FLAGS;
+  process.env.SAILRO_FLAGS = 'eventSearch:on'; // 세일로 검증 기간에는 기본으로 숨겨져 있다.
   try {
     await once(server, 'listening');
     for (const [path, id] of [['/explore', 'explorePage'], ['/calendar', 'calendarPage']]) {
@@ -48,7 +51,10 @@ test('/explore와 /calendar 경로는 Express에서도 각 전용 페이지를 �
       assert.match(response.headers.get('content-type'), /text\/html/);
       assert.ok((await response.text()).includes(`id="${id}"`));
     }
-  } finally { await new Promise(resolve => server.close(resolve)); }
+  } finally {
+    if (previous === undefined) delete process.env.SAILRO_FLAGS; else process.env.SAILRO_FLAGS = previous;
+    await new Promise(resolve => server.close(resolve));
+  }
 });
 
 test('카테고리 모달용 upcoming 조회는 종료되지 않은 게시 행사만 요청한다', async () => {

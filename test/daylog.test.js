@@ -10,7 +10,11 @@ import { safeReturnPath } from '../public/js/auth-client.js';
 test('DAYLOG 코스와 기존 행사·달력 경로를 함께 제공한다', async t => {
   const previousDemo = process.env.DAYLOG_DEMO;
   process.env.DAYLOG_DEMO = '1';
+  // 기존 경로 회귀 검사: 세일로 검증용으로 숨긴 기능(config/sailro.json)을 모두 켠다.
+  const previousFlags = process.env.SAILRO_FLAGS;
+  process.env.SAILRO_FLAGS = 'validationHome:off,community:on,shipyard:on,achievements:on,createCourse:on,social:on,storyPreview:on,eventSearch:on';
   t.after(() => { if (previousDemo === undefined) delete process.env.DAYLOG_DEMO; else process.env.DAYLOG_DEMO = previousDemo; });
+  t.after(() => { if (previousFlags === undefined) delete process.env.SAILRO_FLAGS; else process.env.SAILRO_FLAGS = previousFlags; });
   const { default: app } = await import('../server.js');
   const server = app.listen(0, '127.0.0.1');
   try {

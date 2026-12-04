@@ -1,0 +1,17 @@
+{
+  "$comment": "세일로 2주 검증 설정. flags의 true는 '보임/켜짐'입니다. 배포 환경에서는 SAILRO_FLAGS 환경변수로 덮어쓸 수 있습니다(예: SAILRO_FLAGS=community:on,shipyard:on). 자세한 설명은 docs/sailro-validation/README.md",
+  "flags": {
+    "validationHome": true,
+    "community": false,
+    "shipyard": false,
+    "achievements": false,
+    "createCourse": false,
+    "social": false,
+    "storyPreview": false,
+    "eventSearch": false
+  },
+  "neighborhoods": [
+    { "id": "seongsu", "label": "성수", "keywords": ["성수동", "성수", "서울숲", "뚝섬"] },
+    { "id": "yeonnam-mangwon", "label": "연남·망원", "keywords": ["연남동", "연남", "망원동", "망원"] }
+  ]
+}
