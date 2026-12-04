@@ -572,6 +572,7 @@ function exploreEvents() {
 async function loadEvents(reset = true) {
   if (PAGE !== 'explore' || (state.loading && !reset)) return;
   const requestId = ++state.requestId;
+  state.loading = true;
   if (reset) {
     state.pages = { performance: 0, exhibition: 0, database: 0 };
     state.events = { performance: [], exhibition: [], database: [] };
@@ -581,7 +582,7 @@ async function loadEvents(reset = true) {
     state.hasMore = { performance: sources.includes('performance') && !precise, exhibition: sources.includes('exhibition') && !precise, database: sources.includes('database') };
     syncExploreUrl(); renderExplore();
   }
-  state.loading = true; $('loadMore').hidden = true;
+  $('loadMore').hidden = true;
   showStatus(`${rangeLabel()} 정보를 불러오는 중입니다.`);
   const targets = ['performance', 'exhibition', 'database'].filter(type => state.hasMore[type]);
   try {
@@ -602,7 +603,7 @@ async function loadEvents(reset = true) {
     const errors = [];
     results.forEach((result, index) => {
       const type = targets[index];
-      if (result.status === 'rejected') { if (type !== 'database') errors.push(type === 'performance' ? '공연' : '전시'); state.hasMore[type] = false; return; }
+      if (result.status === 'rejected') { errors.push(type === 'database' ? '공개 행사' : type === 'performance' ? '공연' : '전시'); state.hasMore[type] = false; return; }
       const data = result.value;
       state.pages[type]++;
       state.events[type].push(...(type === 'performance' ? data.shows : type === 'exhibition' ? data.exhibitions : data.events));
@@ -625,7 +626,12 @@ function renderExplore() {
   $('genreFilterLabel').hidden = !['all', 'performance'].includes(state.type);
   $('eventListTitle').textContent = TYPE_NAMES[state.type];
   const shows = exploreEvents();
-  let summary = `${rangeLabel()} · ${state.region === 'all' ? '전체 지역' : $('regionFilter').selectedOptions[0].textContent} ${shows.length}건`;
+  const regionButtons = document.querySelectorAll('#regionFilter [data-event-region]');
+  for (const button of regionButtons) button.setAttribute('aria-pressed', String(button.dataset.eventRegion === state.region));
+  const selectedRegion = Array.from(regionButtons).find(button => button.dataset.eventRegion === state.region);
+  const regionNames = [selectedRegion?.textContent, state.cityCode && $('cityFilter').selectedOptions[0]?.textContent,
+    state.districtCode && $('districtFilter').selectedOptions[0]?.textContent].filter(Boolean).join(' ');
+  let summary = `${rangeLabel()} · ${regionNames} ${shows.length}건`;
   if (state.query) summary += ` · “${state.query}” 검색 결과`;
   $('resultSummary').textContent = summary;
   track.replaceChildren();
@@ -667,7 +673,7 @@ function readExploreUrl() {
   if (['start', 'end', 'title'].includes(params.get('sort'))) state.sort = params.get('sort');
   $('periodFilter').value = state.range.preset; $('periodFrom').value = state.range.from; $('periodTo').value = state.range.to;
   $('periodFromLabel').hidden = $('periodToLabel').hidden = state.range.preset !== 'custom';
-  $('regionFilter').value = state.region; $('sortFilter').value = state.sort;
+  $('sortFilter').value = state.sort;
 }
 function updateRegionSelectors() {
   if (!$('cityFilter')) return;
@@ -688,7 +694,7 @@ function updateRegionSelectors() {
   $('districtFilter').value = state.districtCode;
 }
 async function loadRegionOptions() {
-  try { state.regions = (await getJson('/api/regions')).regions || []; updateRegionSelectors(); } catch { state.regions = []; }
+  try { state.regions = (await getJson('/api/regions')).regions || []; updateRegionSelectors(); renderExplore(); } catch { state.regions = []; }
 }
 function applyRange(preset, custom) {
   state.range = { preset, ...(preset === 'custom' ? custom : presetRange(preset)) };
@@ -721,7 +727,12 @@ if (PAGE === 'explore') {
   on('periodTo', 'change', customRangeChanged);
   on('searchForm', 'submit', event => { event.preventDefault(); state.query = $('searchInput').value.trim().toLocaleLowerCase('ko'); state.visibleCount = 12; loadEvents(); });
   on('searchInput', 'search', () => { if (!$('searchInput').value) { state.query = ''; loadEvents(); } });
-  on('regionFilter', 'change', event => { state.region = event.target.value; state.cityCode = ''; state.districtCode = ''; state.visibleCount = 12; updateRegionSelectors(); loadEvents(); });
+  on('regionFilter', 'click', event => {
+    const button = event.target.closest('[data-event-region]');
+    if (!button || button.dataset.eventRegion === state.region) return;
+    Object.assign(state, { region: button.dataset.eventRegion, cityCode: '', districtCode: '', visibleCount: 12 });
+    updateRegionSelectors(); loadEvents();
+  });
   on('cityFilter', 'change', event => { state.cityCode = event.target.value; state.districtCode = ''; state.visibleCount = 12; updateRegionSelectors(); loadEvents(); });
   on('districtFilter', 'change', event => { state.districtCode = event.target.value; state.visibleCount = 12; loadEvents(); });
   on('genreFilter', 'change', event => { state.genre = event.target.value; state.visibleCount = 12; loadEvents(); });
@@ -731,7 +742,7 @@ if (PAGE === 'explore') {
   on('clearFilters', 'click', () => {
     Object.assign(state, { type: 'all', query: '', region: 'all', cityCode: '', districtCode: '', genre: '', sort: 'start', visibleCount: 12 });
     state.range = { preset: 'month', ...presetRange('month') };
-    $('searchInput').value = ''; $('regionFilter').value = 'all'; $('genreFilter').value = ''; $('sortFilter').value = 'start'; $('periodFilter').value = 'month';
+    $('searchInput').value = ''; $('genreFilter').value = ''; $('sortFilter').value = 'start'; $('periodFilter').value = 'month';
     $('periodFromLabel').hidden = $('periodToLabel').hidden = true; updateRegionSelectors(); loadEvents();
   });
 }

@@ -46,7 +46,10 @@ test('플래그를 끄면 메뉴에서 사라지고 직접 접속은 홈으로, 
     const restored = await (await fetch(base + '/discover')).text();
     assert.match(restored, /data-off=""/);
     assert.match(restored, /href="\/community"/);
-    assert.match(restored, /href="\/explore"/);
+    for (const menu of ['desktop-nav', 'mobile-nav']) {
+      const nav = restored.match(new RegExp(`<nav class="${menu}"[^>]*>(.*?)</nav>`));
+      assert.match(nav[1], /href="\/explore"[^]*?행사/);
+    }
   } finally {
     if (previous === undefined) delete process.env.SAILRO_FLAGS; else process.env.SAILRO_FLAGS = previous;
     server.close();

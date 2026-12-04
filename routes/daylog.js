@@ -23,8 +23,8 @@ export const daylogRouter = Router();
 daylogRouter.use(flagGuard);
 const legacyHome = fileURLToPath(new URL('../public/culture-calendar.html', import.meta.url));
 // The third item is the feature flag (lib/sailro-flags.js) that must be on for the link to appear.
-const desktopLinks = [['/', '홈'], ['/discover', '코스 찾기'], ['/community', '항해일지', 'community'], ['/plans', '내 일정'], ['/create-course', '코스 만들기', 'createCourse']];
-const mobileLinks = [['/', '홈', 'home'], ['/discover', '코스 찾기', 'compass'], ['/create-course', '코스 만들기', 'plus', 'createCourse'], ['/plans', '내 일정', 'calendar'], ['/settings', '내 정보', 'user']];
+const desktopLinks = [['/', '홈'], ['/discover', '코스 찾기'], ['/explore', '행사', 'eventSearch'], ['/community', '항해일지', 'community'], ['/plans', '내 일정'], ['/create-course', '코스 만들기', 'createCourse']];
+const mobileLinks = [['/', '홈', 'home'], ['/discover', '코스 찾기', 'compass'], ['/explore', '행사', 'sparkles', 'eventSearch'], ['/create-course', '코스 만들기', 'plus', 'createCourse'], ['/plans', '내 일정', 'calendar'], ['/settings', '내 정보', 'user']];
 const visibleLinks = (links, flagIndex) => links.filter(link => !link[flagIndex] || enabled(link[flagIndex]));
 const section = path => /^\/(community|explorers|journals)(\/|$)/.test(path) ? '/community' : /^\/courses\//.test(path) ? '/discover' : /^\/(trip|calendar)(\/|$)/.test(path) ? '/plans' : path;
 const navigation = (path, mobile) => mobile
@@ -142,7 +142,7 @@ daylogRouter.get(Object.keys(pages), (req, res) => {
   const path = req.path.toLowerCase().replace(/\/$/, '') || '/';
   if (path === '/' && enabled('validationHome')) {
     const today = seoulToday();
-    return res.type('html').send(renderPage('/', 'sailro-home', SAILRO_HOME_TITLE, { description: SAILRO_HOME_DESCRIPTION }, homeBody({ range: weekRange(today) })));
+    return res.type('html').send(renderPage('/', 'sailro-home', SAILRO_HOME_TITLE, { description: SAILRO_HOME_DESCRIPTION }, homeBody({ range: weekRange(today), eventSearch: enabled('eventSearch') })));
   }
   const [page, title] = pages[path];
   const body = memberPages.includes(page) ? authPage(page, req.query) : page === 'sailro-plans' ? plansBody() : '';

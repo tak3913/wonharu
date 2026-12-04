@@ -34,7 +34,7 @@
       <a class="brand" href="/" aria-label="SAIL로 홈">
         <img class="daylog-logo" src="/assets/brand/logo.svg" alt="SAIL로" width="516" height="180">
       </a>
-      <nav class="main-nav" aria-label="주요 메뉴"><a href="/">홈</a><a href="/explore" aria-current="page">공연·전시 찾기</a><a href="/calendar" id="calendarNav">내 달력</a></nav>
+      <nav class="main-nav" aria-label="주요 메뉴"><a href="/">홈</a><a href="/discover">코스 찾기</a><a href="/explore" aria-current="page">행사</a><a href="/calendar" id="calendarNav">내 달력</a></nav>
       <div class="header-actions">
         <button id="favoritesButton" class="icon-action" type="button" aria-label="찜한 행사 보기" title="찜한 행사">♡<span id="favoriteCount" class="favorite-count" hidden></span></button>
         <button id="authButton" class="profile-action" type="button">로그인</button>
@@ -43,8 +43,7 @@
 
     <main id="explorePage" data-page="explore">
       <section class="explore-head" aria-labelledby="exploreTitle">
-        <span class="eyebrow">DISCOVER</span>
-        <h1 id="exploreTitle">공연·전시 찾기</h1>
+        <h1 id="exploreTitle">행사 둘러보기</h1>
         <p>서울·경기·인천의 공연, 전시, 축제, 플리마켓, 길거리 공연을 기간·지역별로 찾아보세요. 관리자가 장소를 확인해 게시한 행사는 <a href="/events">공개 행사 목록</a>에서도 볼 수 있습니다.</p>
         <form class="site-search explore-search" id="searchForm" role="search">
           <span aria-hidden="true">⌕</span>
@@ -56,6 +55,12 @@
       <div class="service-line" aria-live="polite"><span id="serviceStatus"></span><button id="retryShows" type="button" hidden>다시 시도</button></div>
 
       <section class="event-section panel" id="eventListSection" aria-labelledby="eventListTitle">
+        <div id="regionFilter" class="filter-row event-region-filter" role="group" aria-label="행사 지역">
+          <button type="button" data-event-region="all" aria-pressed="true">전체 지역</button>
+          <button type="button" data-event-region="seoul" aria-pressed="false">서울</button>
+          <button type="button" data-event-region="gyeonggi" aria-pressed="false">경기</button>
+          <button type="button" data-event-region="incheon" aria-pressed="false">인천</button>
+        </div>
         <div class="section-heading"><h2 id="eventListTitle">전체 행사</h2><button id="clearFilters" class="text-button" type="button" hidden>필터 지우기 ×</button></div>
         <div id="typeTabs" class="filter-row type-tabs" role="tablist" aria-label="행사 유형">
           <button type="button" data-type="all" class="active">전체</button><button type="button" data-type="performance">공연</button><button type="button" data-type="festival">축제</button><button type="button" data-type="flea_market">플리마켓</button><button type="button" data-type="street_performance">길거리 공연</button><button type="button" data-type="indoor_performance">실내 공연</button><button type="button" data-type="exhibition">전시</button>
@@ -64,7 +69,6 @@
           <label>기간<select id="periodFilter"><option value="weekend">이번 주말</option><option value="week">이번 주</option><option value="month" selected>이번 달</option><option value="next-month">다음 달</option><option value="custom">직접 선택</option></select></label>
           <label id="periodFromLabel" hidden>시작일<input id="periodFrom" type="date"></label>
           <label id="periodToLabel" hidden>종료일<input id="periodTo" type="date"></label>
-          <label>지역<select id="regionFilter"><option value="all">전체</option><option value="seoul">서울</option><option value="gyeonggi">경기</option><option value="incheon">인천</option></select></label>
           <label id="cityFilterLabel" hidden>시·군<select id="cityFilter"><option value="">전체</option></select></label>
           <label id="districtFilterLabel" hidden>구·군<select id="districtFilter"><option value="">전체</option></select></label>
           <label id="genreFilterLabel">공연 장르<select id="genreFilter"><option value="">전체</option><option value="연극">연극</option><option value="뮤지컬">뮤지컬</option><option value="서양음악(클래식)">클래식</option><option value="한국음악(국악)">국악</option><option value="대중음악">대중음악</option><option value="무용(서양/한국무용)">무용</option><option value="대중무용">대중무용</option><option value="서커스/마술">서커스·마술</option><option value="복합">복합</option></select></label>

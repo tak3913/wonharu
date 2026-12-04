@@ -76,6 +76,9 @@
 .explore-head p a { color: var(--primary-dark); }
 .explore-search { max-width: 720px; }
 #explorePage .event-section { padding: 24px 26px; background: #fff; border-radius: 26px; box-shadow: var(--shadow); margin-bottom: 26px; }
+.event-section .event-region-filter { margin: 0 0 18px; gap: 6px; }
+.event-region-filter button { min-height: 44px; padding-inline: clamp(10px, 2vw, 17px); }
+.event-region-filter button[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: #fff; }
 .type-tabs { overflow-x: auto; flex-wrap: nowrap; padding-bottom: 4px; }
 .type-tabs button { flex: none; }
 .type-tabs button.active { background: var(--primary); border-color: var(--primary); color: #fff; }

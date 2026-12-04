@@ -262,7 +262,7 @@ select { padding-right: 24px; appearance: none; background-image: url("data:imag
   .desktop-nav { display: none; }
   .utilities { gap: 2px; }
   .utilities .icon-button { width: 42px; }
-  .mobile-nav { position: fixed; display: grid; grid-template-columns: repeat(5, 1fr); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); inset: auto 0 0; background: var(--white); border-top: 1px solid var(--border); z-index: 6; }
+  .mobile-nav { position: fixed; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); inset: auto 0 0; background: var(--white); border-top: 1px solid var(--border); z-index: 6; }
   .mobile-nav a { display: grid; min-height: 52px; justify-items: center; align-content: center; gap: 4px; border-radius: 8px; color: var(--body-muted); font-size: .71rem; font-weight: 650; white-space: nowrap; }
   .mobile-nav .icon { width: 21px; height: 21px; }
   .mobile-nav a[aria-current] { color: var(--deep); background: var(--mist); font-weight: 800; }

@@ -28,6 +28,7 @@ test('탐색 페이지는 고유 메타·검색·유형 탭·필터를 갖고 �
   assert.match(explore, /<meta name="description" content="[^"]{30,}">/);
   assert.equal((explore.match(/<h1[\s>]/g) || []).length, 1);
   for (const id of ['searchForm', 'typeTabs', 'periodFilter', 'regionFilter', 'cityFilter', 'districtFilter', 'genreFilter', 'sortFilter', 'perfScrollTrack', 'loadMore']) assert.ok(explore.includes(`id="${id}"`), id);
+  assert.deepEqual([...explore.matchAll(/data-event-region="([a-z]+)"/g)].map(match => match[1]), ['all', 'seoul', 'gyeonggi', 'incheon']);
   assert.deepEqual([...explore.matchAll(/data-type="([a-z_]+)"/g)].map(match => match[1]), ['all', 'performance', 'festival', 'flea_market', 'street_performance', 'indoor_performance', 'exhibition']);
   assert.ok(shared(home).length > 1000);
   assert.equal(shared(explore), shared(home), '모달 마크업은 두 페이지가 같아야 한다');
