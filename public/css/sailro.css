@@ -137,3 +137,41 @@ body:has(main[data-page="sailro-course"]) .day-footer { padding-bottom: 76px; }
   .sl-event-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sl-weekend-head { grid-template-columns: 1fr auto; align-items: end; }
 }
+
+/* 5) 내 일정 */
+.sl-plans { padding-block: 18px 32px; display: grid; gap: 12px; max-width: 760px; }
+.sl-plans h1 { margin: 0; font-size: 1.4rem; }
+.sl-plan-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.sl-plan { display: grid; gap: 6px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--white); }
+.sl-plan h2 { margin: 0; font-size: 1.04rem; }
+.sl-plan h2 a { color: var(--ink); }
+.sl-plan p { margin: 0; }
+.sl-plan-top { display: flex; gap: 8px; align-items: center; font-size: .86rem; color: var(--body-muted); font-weight: 700; }
+.sl-plan-status { padding: 2px 8px; border-radius: 999px; font-size: .74rem; font-weight: 850; background: var(--mist); color: var(--deep); }
+.sl-plan-status.active, .sl-plan-status.today { background: var(--ocean); color: var(--white); }
+.sl-plan-status.done { background: var(--success-bg); color: var(--success); }
+.sl-plan-status.past { background: var(--cloud); color: var(--muted); }
+.sl-plan-timetable { font-size: .84rem; color: var(--body-muted); }
+.sl-plan-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 4px; }
+.sl-plan-date input { min-height: 44px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 11px; font: inherit; }
+.sl-survey { display: grid; gap: 10px; padding: 14px; border-radius: var(--radius-m); background: var(--mist); border: 1px solid var(--sky); }
+.sl-survey p { margin: 0; font-weight: 800; color: var(--ink); }
+.sl-survey-options { display: flex; flex-wrap: wrap; gap: 6px; }
+.sl-survey textarea { width: 100%; min-height: 64px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; font: inherit; }
+
+/* 6) 출발하기: 체크리스트 */
+.sl-trip { padding-block: 16px 32px; display: grid; gap: 12px; max-width: 760px; }
+.sl-trip h1 { margin: 0; font-size: 1.32rem; }
+.sl-checklist { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.sl-checklist li { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--white); }
+.sl-checklist li.done { border-color: var(--success); background: var(--success-bg); }
+.sl-check-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.sl-check-head div { display: grid; }
+.sl-check-head small { color: var(--body-muted); }
+.sl-check { min-width: 96px; }
+.sl-photo { display: grid; gap: 6px; }
+.sl-photo-pick { font-size: .84rem; color: var(--body-muted); }
+.sl-photo-pick input { display: block; margin-top: 4px; font-size: .84rem; max-width: 100%; }
+.sl-photo img { max-width: 100%; max-height: 220px; object-fit: cover; border-radius: var(--radius-s); }
+.sl-trip-progress { margin: 0; font-weight: 800; color: var(--deep); }
+.sl-trip-actions { display: flex; flex-wrap: wrap; gap: 8px; }
