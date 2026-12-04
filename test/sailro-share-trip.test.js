@@ -33,8 +33,8 @@ test('공유 링크(?ref=share&sid=)는 로그인 없이 열리고, 서버 HTML�
   });
 });
 
-test('카카오 JavaScript 키가 있으면 코스 화면에 전달하고, 없으면 링크 복사로 대체한다', async () => {
-  await serve(async base => assert.ok(!(await (await fetch(base + '/courses/share-check')).text()).includes('data-kakao-key')), { DAYLOG_KAKAO_JS_KEY: '' });
+test('카카오 JavaScript 키를 코스 화면에 전달하고(설정 파일 또는 환경변수), SDK를 못 쓰면 링크 복사로 대체한다', async () => {
+  await serve(async base => assert.match(await (await fetch(base + '/courses/share-check')).text(), /data-kakao-key="6cdc94263a0bb6d2127ce99ad20ac360"/));
   await serve(async base => assert.match(await (await fetch(base + '/courses/share-check')).text(), /data-kakao-key="0123456789abcdef0123456789abcdef"/), { SAILRO_KAKAO_JS_KEY: '0123456789abcdef0123456789abcdef' });
   const client = await readFile(new URL('../public/js/sailro/course.js', import.meta.url), 'utf8');
   assert.match(client, /Kakao\.Share\.sendDefault|kakao\.Share\.sendDefault/);

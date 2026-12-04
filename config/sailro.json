@@ -11,7 +11,29 @@
     "eventSearch": false
   },
   "neighborhoods": [
-    { "id": "seongsu", "label": "성수", "keywords": ["성수동", "성수", "서울숲", "뚝섬"] },
-    { "id": "yeonnam-mangwon", "label": "연남·망원", "keywords": ["연남동", "연남", "망원동", "망원"] }
-  ]
+    {
+      "id": "seongsu",
+      "label": "성수",
+      "keywords": [
+        "성수동",
+        "성수",
+        "서울숲",
+        "뚝섬"
+      ]
+    },
+    {
+      "id": "yeonnam-mangwon",
+      "label": "연남·망원",
+      "keywords": [
+        "연남동",
+        "연남",
+        "망원동",
+        "망원"
+      ]
+    }
+  ],
+  "kakao": {
+    "$comment": "카카오 JavaScript 키는 브라우저에 그대로 보이는 공개 키입니다(카카오 콘솔에서 sailro.vercel.app 도메인으로만 쓰이게 제한됨). 환경변수 SAILRO_KAKAO_JS_KEY가 있으면 그 값이 우선합니다.",
+    "jsKey": "6cdc94263a0bb6d2127ce99ad20ac360"
+  }
 }
