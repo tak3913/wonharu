@@ -69,7 +69,6 @@ await withDaylogBrowser(7, async ({ checks, origin, query, users, fixtures, obje
   const before = await progress();
   await evaluate('new Promise(resolve => setTimeout(resolve, 280))');
   assert.equal(await progress(),before);
-  await input('.story-speed select','2');
   await click('[data-story=play]');
   await waitFor('[data-scene=arrival]');
   await screenshot('desktop-story-arrival');
@@ -77,11 +76,9 @@ await withDaylogBrowser(7, async ({ checks, origin, query, users, fixtures, obje
   await screenshot('desktop-story-photo');
   await waitFor('[data-scene=travel]');
   await screenshot('desktop-story-travel');
-  await waitFor('[data-scene=empty]');
-  await screenshot('desktop-story-empty');
+  await waitText('[data-scene=photo] .story-kicker', /코스 대표 이미지/);
+  await screenshot('desktop-story-cover-fallback');
   await resize(390,844);
-  await click('[data-story=fullscreen]');
-  assert.ok(await evaluate('Boolean(document.fullscreenElement || document.querySelector(".sail-story[data-expanded]"))'));
   await screenshot('mobile-story');
   await waitFor('[data-scene=outro]');
   await waitFor('.story-actions:not([hidden]) [data-story=action]');
@@ -97,7 +94,6 @@ await withDaylogBrowser(7, async ({ checks, origin, query, users, fixtures, obje
     await click('[data-course-story]');
     await waitFor('.sail-story');
     const clip = await evaluate('document.querySelector(".sail-story").getBoundingClientRect().toJSON()');
-    await input('.story-speed select','2');
     let frame = 0;
     const started = Date.now();
     while (Date.now()-started < 16_000) {

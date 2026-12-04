@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { withDaylogBrowser } from './daylog-browser-fixture.js';
 
 await withDaylogBrowser(6, async ({ checks }) => {
-  const { navigate, command, evaluate, wait, click, resize, screenshot, input, checkWidth, waitText } = checks;
+  const { navigate, command, evaluate, wait, click, resize, screenshot, checkWidth, waitText } = checks;
   await resize(1440, 960);
   await navigate('/discover', '#main');
   await evaluate(`(async () => {
@@ -72,15 +72,31 @@ await withDaylogBrowser(6, async ({ checks }) => {
   await wait(() => evaluate('document.querySelector(".story-media img")?.naturalWidth > 0'), 'photo shown');
   await waitText('.story-overlay p', /조용한 숲길/);
   await screenshot('desktop-story-photo');
-  await click('[data-story="play"]');
+  assert.equal(await checks.visible('.story-controls, [data-story="mute"]'), false);
+  const tap = async (zone, touch = false) => {
+    const { x, y, width, height } = await evaluate('document.querySelector(".story-stage").getBoundingClientRect().toJSON()');
+    const point = { x: x + width * zone, y: y + height / 2 };
+    if (touch) {
+      await command('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+      await command('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } else {
+      await command('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...point });
+      await command('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...point });
+    }
+  };
+  await tap(0.5);
+  await checks.waitFor('.story-pause:not([hidden])');
   const paused = await evaluate('document.querySelector(".story-progress").value');
   await new Promise(resolve => setTimeout(resolve, 260));
   assert.equal(await evaluate('document.querySelector(".story-progress").value'), paused);
-  await input('.story-speed select', '2');
-  await click('[data-story="play"]');
-  await wait(() => evaluate('!!document.querySelector(".story-media video")'), 'video starts');
-  await wait(() => evaluate('document.querySelector(".story-media video")?.playbackRate === 2'), 'video speed');
+  await tap(0.87);
+  await checks.waitFor('[data-scene="video"] video');
+  await tap(0.12);
+  await checks.waitFor('[data-scene="photo"] img');
+  await evaluate('document.querySelector("[data-story=play]").dispatchEvent(new KeyboardEvent("keydown", { key:"ArrowRight", bubbles:true }))');
+  await checks.waitFor('[data-scene="video"] video');
   assert.equal(await evaluate('document.querySelector(".story-media video").muted'), true);
+  await tap(0.5);
 
   await wait(() => evaluate('document.querySelector(".story-stage").dataset.scene === "travel"'), 'following route');
   const start = await evaluate('document.querySelector(".story-boat").getAttribute("transform")');
@@ -90,15 +106,13 @@ await withDaylogBrowser(6, async ({ checks }) => {
 
   for (const width of [1440, 1280, 1024, 768, 430, 390, 375, 320]) {
     await checkWidth(width,'story');
-    assert.ok(await evaluate('document.querySelector(".story-controls").scrollWidth <= document.querySelector(".story-controls").clientWidth'), 'controls fit at ' + width);
+    assert.equal(await evaluate('document.querySelectorAll(".story-taps button").length'), 3);
   }
   await resize(390, 844);
   await command('Emulation.setEmulatedMedia', { features: [{ name:'prefers-reduced-motion', value:'reduce' }] });
   await click('[data-story="index:2"]');
-  await click('[data-story="next"]');
+  await tap(0.87, true);
   await waitText('.story-overlay h3', /항해를 마쳤어요/);
-  await click('[data-story="fullscreen"]');
-  await wait(() => evaluate('document.querySelector("[data-story=fullscreen]").getAttribute("aria-pressed") === "true"'), 'fullscreen or expanded fallback');
   await screenshot('mobile-story-outro');
   await click('[data-story="action"]');
   await click('[data-story="share"]');
@@ -108,5 +122,5 @@ await withDaylogBrowser(6, async ({ checks }) => {
   assert.ok(actions.includes('cleanup'));
   assert.deepEqual(actions.slice(-2), ['action', 'share']);
   assert.deepEqual(checks.errors, []);
-  console.log('PASS Chrome SAIL Story: route motion, photos, real local WebM, failed-video poster, timing, fullscreen, reduced motion, eight widths and cleanup');
+  console.log('PASS Chrome SAIL Story: route motion, photos, real local WebM, failed-video poster, click, touch, reduced motion, eight widths and cleanup');
 });

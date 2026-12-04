@@ -12,5 +12,3 @@ export const storyTiming = Object.freeze({
   travelMin: 700,
   travelMax: 1300,
 });
-
-export const storySpeeds = Object.freeze([0.75, 1, 1.25, 1.5, 2]);

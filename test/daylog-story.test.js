@@ -26,3 +26,12 @@ test('항해 다시보기는 장소 소개 사진 대신 방문 사진을 사용
   assert.equal(scenes.filter(scene => scene.type === 'empty').length, 1);
   assert.deepEqual(createStoryScenes([]).map(scene => scene.type), ['intro','outro']);
 });
+
+test('코스 스토리는 표지로 시작하고 사진이 없는 장소에서만 표지를 대신 보여준다', () => {
+  const stops = [{ images: ['/stop.webp'] }, {}];
+  const cover = '/course.webp';
+  const course = createStoryScenes(stops, 'course', false, cover);
+  assert.deepEqual(course.filter(scene => scene.media).map(scene => [scene.stopIndex, scene.media.item, Boolean(scene.media.cover)]),
+    [[-1, cover, true], [0, '/stop.webp', false], [1, cover, true]]);
+  assert.ok(createStoryScenes(stops, 'voyage', false, cover).every(scene => !scene.media));
+});

@@ -1,7 +1,7 @@
 import { boatSvg } from './boat-art.js';
 import { icon } from './icons.js';
 import { renderMap } from './map.js';
-import { storySpeeds, storyTiming as timing } from './story-config.js';
+import { storyTiming as timing } from './story-config.js';
 
 const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, value));
 const ease = value => value * value * (3 - 2 * value);
@@ -20,9 +20,10 @@ function coordinate(stop) {
     ? [stop.longitude, stop.latitude] : null;
 }
 
-export function createStoryScenes(stops, source = 'course', videoEnabled = true) {
+export function createStoryScenes(stops, source = 'course', videoEnabled = true, cover) {
+  const coverMedia = source === 'course' && cover ? { type: 'photo', item: cover, cover: true } : null;
   const scene = (type, stopIndex, duration, media = null) => ({ type, stopIndex, duration, media });
-  const scenes = [scene('intro', -1, timing.intro)];
+  const scenes = [scene('intro', -1, timing.intro, coverMedia)];
   stops.forEach((stop, index) => {
     if (index) {
       const a = coordinate(stops[index - 1]);
@@ -32,7 +33,7 @@ export function createStoryScenes(stops, source = 'course', videoEnabled = true)
     }
     scenes.push(scene('arrival', index, timing.arrival));
     const media = stopMedia(stop, source).filter(entry => videoEnabled || entry.type === 'photo');
-    if (!media.length) scenes.push(scene('empty', index, timing.empty));
+    if (!media.length) scenes.push(scene(coverMedia ? 'photo' : 'empty', index, timing.empty, coverMedia));
     for (const item of media) scenes.push(scene(item.type, index, item.type === 'video' ? timing.videoMax : timing.photo, item));
   });
   scenes.push(scene('outro', stops.length, timing.outro));
@@ -166,8 +167,6 @@ function makeButton(text, action) {
   return button;
 }
 
-const fullscreenAvailable = element => typeof element?.requestFullscreen === 'function';
-
 export function mountStory(root, {
   title, stops = [], cover, source = 'course', route, tiles, region, boat, mediaUrl,
   onClose, onAction, actionLabel, onShare, onSave, videoEnabled = true,
@@ -175,25 +174,23 @@ export function mountStory(root, {
   const controller = new AbortController();
   const listener = { signal: controller.signal };
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const scenes = createStoryScenes(stops, source, videoEnabled);
+  const scenes = createStoryScenes(stops, source, videoEnabled, cover);
   root.classList.add('sail-story');
   root.innerHTML = `<header class="story-header"><div class="story-heading"><span>SAIL Story</span><h2 data-story-title></h2></div>
-    <div class="story-header-actions"><button type="button" data-story="camera">전체 경로</button>
+    <div class="story-header-actions"><button type="button" data-story="camera" aria-pressed="false">전체 경로</button>
     <button type="button" data-story="close" aria-label="항해 스토리 닫기">${icon('close')}</button></div></header>
     <div class="story-timeline"></div>
     <progress class="story-progress" max="1" value="0" aria-label="전체 재생 진행률"></progress>
     <div class="story-stage" data-scene="intro">
       <div class="story-chart"></div><div class="story-media"></div>
+      <div class="story-taps" role="group" aria-label="스토리 화면 조작">
+        <button type="button" data-story="previous" aria-label="이전 장면"></button>
+        <button type="button" data-story="play" aria-label="일시정지"></button>
+        <button type="button" data-story="next" aria-label="다음 장면"></button>
+      </div>
+      <span class="story-pause" hidden aria-hidden="true">Ⅱ</span>
       <div class="story-overlay"><small class="story-kicker"></small><h3></h3><p></p><div class="story-summary" hidden></div><div class="story-actions" hidden></div></div>
-    </div>
-    <footer class="story-controls">
-      <button type="button" data-story="previous" aria-label="이전 장소">이전</button>
-      <button type="button" data-story="play">일시정지</button>
-      <button type="button" data-story="next" aria-label="다음 장소">다음</button>
-      <label class="story-speed"><span class="sr-only">재생 속도</span><select aria-label="재생 속도">${storySpeeds.map(speed => `<option value="${speed}"${speed === 1 ? ' selected' : ''}>${speed}×</option>`).join('')}</select></label>
-      <button type="button" data-story="mute" aria-pressed="true">음소거</button>
-      <button type="button" data-story="fullscreen" aria-pressed="false" aria-label="전체 화면">확대</button>
-    </footer>`;
+    </div>`;
   const get = selector => root.querySelector(selector);
   const stage = get('.story-stage');
   const mediaTarget = get('.story-media');
@@ -220,15 +217,20 @@ export function mountStory(root, {
   let duration = timing.intro;
   let frame;
   let timestamp;
-  let muted = true;
-  let speed = 1;
   let playing = true;
   let ended = false;
   let overview = false;
   let activeMedia;
   let leavingMedia;
   let summaryController;
-  const firstSceneOf = stopIndex => scenes.findIndex(scene => scene.stopIndex === stopIndex && scene.type === 'arrival');
+  const isSlide = scene => scene.type !== 'arrival' && scene.type !== 'travel';
+  const firstSlideOf = stopIndex => scenes.findIndex(scene => scene.stopIndex === stopIndex && isSlide(scene));
+
+  function moveSlide(direction) {
+    let next = index + direction;
+    while (scenes[next] && !isSlide(scenes[next])) next += direction;
+    if (scenes[next]) setScene(next);
+  }
 
   function disposeMedia(current) {
     if (!current) return;
@@ -296,6 +298,7 @@ export function mountStory(root, {
     const label = source === 'voyage' ? '나의 항해 다시보기' : '코스 미리보기';
     copy.querySelector('.story-kicker').textContent = intro ? [region, `${stops.length}개 장소`, boat?.name].filter(Boolean).join(' · ')
       : outro ? label : `${scene.stopIndex + 1} / ${stops.length}${stop?.status === 'visited' ? ' · 방문 완료' : stop?.status === 'skipped' ? ' · 건너뛴 장소' : ''}`;
+    if (scene.media?.cover) copy.querySelector('.story-kicker').append(' · 코스 대표 이미지');
     const heading = intro ? title || '항해 스토리' : outro ? '항해를 마쳤어요' : scene.type === 'travel' ? `${stop?.name || '다음 장소'}로 이동 중` : stop?.name || '장소';
     copy.querySelector('h3').textContent = heading;
     copy.querySelector('p').textContent = intro || outro || scene.type === 'travel' ? '' : String((source === 'voyage' ? stop?.visitNote : stop?.note || stop?.description) || '');
@@ -316,7 +319,7 @@ export function mountStory(root, {
       leavingMedia.element.classList.add('story-media-leaving');
     } else disposeMedia(activeMedia);
     activeMedia = undefined;
-    if (scene.media) void showMedia(scene.media, stop);
+    if (scene.media) void showMedia(scene.media, scene.media.cover ? undefined : stop);
     updatePlayback();
     draw(0);
   }
@@ -381,7 +384,7 @@ export function mountStory(root, {
       if (current.poster) video.poster = current.poster;
       video.playsInline = true;
       video.preload = 'auto';
-      video.muted = muted;
+      video.muted = true;
       video.addEventListener('loadeddata', () => {
         const item = mediaObject(media.item);
         const full = Number.isFinite(video.duration) ? video.duration : timing.videoMax / 1000;
@@ -401,30 +404,11 @@ export function mountStory(root, {
     }
   }
 
-  function updateFullscreen() {
-    const control = get('[data-story="fullscreen"]');
-    const full = document.fullscreenElement === root || root.hasAttribute('data-expanded');
-    control.setAttribute('aria-pressed', String(full));
-    control.textContent = full ? '축소' : '확대';
-    control.setAttribute('aria-label', full ? '일반 화면' : '전체 화면');
-  }
-
-  async function toggleFullScreen() {
-    if (document.fullscreenElement === root) await document.exitFullscreen?.();
-    else if (root.hasAttribute('data-expanded')) root.removeAttribute('data-expanded');
-    else if (fullscreenAvailable(root)) {
-      try { await root.requestFullscreen(); }
-      catch { root.toggleAttribute('data-expanded'); }
-    } else root.toggleAttribute('data-expanded');
-    updateFullscreen();
-  }
-
   function updatePlayback() {
-    get('[data-story="play"]').textContent = ended ? '다시보기' : playing ? '일시정지' : '재생';
+    get('[data-story="play"]').setAttribute('aria-label', ended ? '다시보기' : playing ? '일시정지' : '재생');
+    get('.story-pause').hidden = playing || ended;
     const video = activeMedia?.element;
     if (video instanceof HTMLVideoElement) {
-      video.muted = muted;
-      video.playbackRate = speed;
       if (playing && activeMedia.ready && !document.hidden) {
         const current = activeMedia;
         video.play().catch(error => {
@@ -478,7 +462,7 @@ export function mountStory(root, {
       else current.milliseconds += delta;
       if (current.milliseconds > timing.videoStall) failMedia(current);
       else elapsed = Math.max(elapsed, videoElapsed);
-    } else elapsed += delta * speed;
+    } else elapsed += delta;
     draw(clamp(elapsed / duration));
     if (elapsed >= duration) {
       if (index < scenes.length - 1) setScene(index + 1);
@@ -502,36 +486,27 @@ export function mountStory(root, {
     summaryController?.abort();
     disposeMedia(activeMedia);
     disposeMedia(leavingMedia);
-    if (document.fullscreenElement === root) void document.exitFullscreen?.().catch(() => {});
     root.classList.remove('sail-story');
-    root.removeAttribute('data-expanded');
     root.replaceChildren();
   }
 
   root.addEventListener('click', event => {
     const action = event.target.closest('button')?.dataset.story;
     if (!action) return;
-    const scene = scenes[index];
-    if (action.startsWith('index:')) return setScene(firstSceneOf(Number(action.slice(6))));
+    if (action.startsWith('index:')) return setScene(firstSlideOf(Number(action.slice(6))));
     if (action === 'close') return onClose ? onClose() : destroy();
     if (action === 'action') return onAction?.();
     if (action === 'save') return onSave?.();
     if (action === 'share') return onShare?.();
-    if (action === 'fullscreen') return void toggleFullScreen();
     if (action === 'camera') {
       overview = !overview;
-      get('[data-story="camera"]').textContent = overview ? '배 중심' : '전체 경로';
+      const camera = get('[data-story="camera"]');
+      camera.textContent = overview ? '배 중심' : '전체 경로';
+      camera.setAttribute('aria-pressed', String(overview));
+      stage.toggleAttribute('data-overview', overview);
       return draw(clamp(elapsed / duration));
     }
-    if (action === 'mute') {
-      muted = !muted;
-      get('[data-story="mute"]').setAttribute('aria-pressed', String(muted));
-      return updatePlayback();
-    }
-    if (action === 'previous' || action === 'next') {
-      const stopIndex = scene.stopIndex + (action === 'previous' ? -1 : 1);
-      return setScene(stopIndex < 0 ? 0 : stopIndex >= stops.length ? scenes.length - 1 : firstSceneOf(stopIndex));
-    }
+    if (action === 'previous' || action === 'next') return moveSlide(action === 'previous' ? -1 : 1);
     if (action === 'restart' || action === 'play' && ended) {
       playing = true;
       return setScene(0);
@@ -542,23 +517,16 @@ export function mountStory(root, {
       return updatePlayback();
     }
   }, listener);
-  get('.story-speed select').addEventListener('change', event => {
-    const selected = Number(event.target.value);
-    if (storySpeeds.includes(selected)) speed = selected;
-    updatePlayback();
-  }, listener);
   reduced.addEventListener('change', () => draw(clamp(elapsed / duration)), listener);
   document.addEventListener('visibilitychange', () => {
     timestamp = undefined;
     updatePlayback();
   }, listener);
-  document.addEventListener('fullscreenchange', updateFullscreen, listener);
   root.addEventListener('keydown', event => {
-    if (event.target instanceof HTMLSelectElement) return;
     const action = { ArrowLeft: 'previous', ArrowRight: 'next' }[event.key];
     if (!action) return;
     event.preventDefault();
-    get(`[data-story="${action}"]`).click();
+    moveSlide(action === 'previous' ? -1 : 1);
   }, listener);
 
   setScene(0);
