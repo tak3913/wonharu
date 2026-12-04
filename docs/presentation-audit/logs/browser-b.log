@@ -1,0 +1,3 @@
+PASS Phase 4 Chrome flow: three accounts, collections, customization, feed, comments, follow, reports, privacy, PNG and 8 viewports
+PASS Phase 5 Chrome flow: onboarding, policies, admin console (official course, spot, notice, audit), operator-pick label, Kakao links, restriction, account deletion, 8 viewports
+PASS Phase 6 Chrome flow: header, login/signup, Google PKCE, email confirmation and password recovery callbacks, invalid code, onboarding, my-log, settings, re-auth deletion, 8 viewports

@@ -1,0 +1,10 @@
+PASS live homepage {"ttfbMs":103,"domMs":514}
+PASS live category festival {"cards":2,"decemberRows":2,"hasVenue":2}
+PASS live category flea_market {"cards":3,"decemberRows":3,"hasVenue":3}
+PASS live category street_performance {"cards":1,"decemberRows":1,"hasVenue":1}
+PASS live category indoor_performance {"cards":4,"decemberRows":4,"hasVenue":4}
+PASS live category exhibition {"cards":12,"decemberRows":12,"hasVenue":12}
+PASS live category performance {"cards":12,"decemberRows":12,"hasVenue":12}
+PASS live public event detail, search, browser-only save, duplicate guard, month, today, and reload
+LIVE course empty: 0개
+LIVE runtime exceptions: []

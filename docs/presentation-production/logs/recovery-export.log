@@ -1,0 +1,82 @@
+{
+  "createdAt": "2026-12-03T08:39:01.372Z",
+  "completedAt": "2026-12-03T08:39:06.075Z",
+  "supabaseHost": "rpfdfdmlnocpfvnvsmuk.supabase.co",
+  "site": "https://duck-calender.vercel.app",
+  "scope": "API recovery copy only. No SQL catalog, roles, RLS, migration history, password hashes or sessions.",
+  "counts": {
+    "achievement_rewards": 9,
+    "achievements": 8,
+    "boat_items": 19,
+    "community_rate_limits": 0,
+    "content_reports": 0,
+    "course_bookmarks": 0,
+    "course_categories": 6,
+    "course_category_links": 0,
+    "course_images": 0,
+    "course_likes": 0,
+    "course_stop_images": 0,
+    "course_stops": 0,
+    "course_versions": 0,
+    "courses": 1,
+    "daylog_account_flags": 0,
+    "daylog_admin_actions": 0,
+    "daylog_notices": 0,
+    "daylog_settings": 2,
+    "daylog_spot_saves": 0,
+    "daylog_spots": 0,
+    "event_admin_actions": 23,
+    "event_admins": 1,
+    "event_occurrences": 0,
+    "event_sources": 43,
+    "event_submissions": 0,
+    "events": 43,
+    "explorer_profiles": 1,
+    "ingestion_run_items": 0,
+    "ingestion_runs": 3,
+    "journal_comments": 0,
+    "journal_reactions": 0,
+    "notification_preferences": 0,
+    "notifications": 0,
+    "places": 0,
+    "region_stamps": 25,
+    "regions": 40,
+    "scheduled_courses": 0,
+    "user_achievements": 0,
+    "user_blocks": 0,
+    "user_boat_items": 10,
+    "user_boats": 1,
+    "user_follows": 0,
+    "user_region_stamps": 0,
+    "venue_sources": 43,
+    "venues": 43,
+    "voyage_journals": 0,
+    "voyage_photos": 0,
+    "voyage_stops": 0,
+    "voyages": 0
+  },
+  "unavailable": {},
+  "authAdminProfiles": 1,
+  "bucketCounts": [
+    {
+      "id": "daylog-course-images",
+      "public": false,
+      "objects": 0
+    },
+    {
+      "id": "daylog-voyage-photos",
+      "public": false,
+      "objects": 0
+    },
+    {
+      "id": "daylog-explorer-avatars",
+      "public": false,
+      "objects": 0
+    }
+  ],
+  "checksums": {
+    "rowsHash": "c75f821a82c62a367cf89d62302438f2e0056588b8c06b33e2e892a84cf11cdb",
+    "usersHash": "47d200b170d8ff40aab8480a8e22e6110dd8bf6cb4c3c1a714470f7f982713e0",
+    "storageHash": "82b2c78e2723b47b7f62a02555779dba18cda12631ee12ac105c10a4cad71366"
+  }
+}

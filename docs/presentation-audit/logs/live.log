@@ -1,0 +1,351 @@
+{
+  "origin": "https://duck-calender.vercel.app",
+  "results": [
+    {
+      "path": "/",
+      "status": 200,
+      "ms": 302,
+      "brand": true,
+      "legacy": false,
+      "title": "SAIL로 — 누군가의 항로, 나만의 모험."
+    },
+    {
+      "path": "/login",
+      "status": 200,
+      "ms": 305,
+      "brand": true,
+      "legacy": false,
+      "title": "로그인 | SAIL로"
+    },
+    {
+      "path": "/signup",
+      "status": 200,
+      "ms": 327,
+      "brand": true,
+      "legacy": false,
+      "title": "회원가입 | SAIL로"
+    },
+    {
+      "path": "/forgot-password",
+      "status": 200,
+      "ms": 296,
+      "brand": true,
+      "legacy": false,
+      "title": "비밀번호 찾기 | SAIL로"
+    },
+    {
+      "path": "/calendar",
+      "status": 200,
+      "ms": 67,
+      "brand": true,
+      "legacy": false,
+      "title": "내 일정 | SAIL로"
+    },
+    {
+      "path": "/explore",
+      "status": 200,
+      "ms": 64,
+      "brand": true,
+      "legacy": false,
+      "title": "공연·전시 찾기 | 서울·경기·인천 축제·플리마켓·공연 일정 - SAIL로"
+    },
+    {
+      "path": "/discover",
+      "status": 200,
+      "ms": 283,
+      "brand": true,
+      "legacy": false,
+      "title": "코스 탐험 | SAIL로"
+    },
+    {
+      "path": "/community",
+      "status": 200,
+      "ms": 295,
+      "brand": true,
+      "legacy": false,
+      "title": "커뮤니티 | SAIL로"
+    },
+    {
+      "path": "/create-course",
+      "status": 200,
+      "ms": 279,
+      "brand": true,
+      "legacy": false,
+      "title": "코스 만들기 | SAIL로"
+    },
+    {
+      "path": "/admin.html",
+      "status": 200,
+      "ms": 86,
+      "brand": true,
+      "legacy": false,
+      "title": "관리자 · SAIL로"
+    },
+    {
+      "path": "/events",
+      "status": 200,
+      "ms": 69,
+      "brand": true,
+      "legacy": false,
+      "title": "서울·경기·인천 공개 행사 일정 - SAIL로"
+    },
+    {
+      "path": "/api/daylog/options",
+      "status": 200,
+      "ms": 299,
+      "kakao": false,
+      "tiles": false,
+      "routingModes": []
+    },
+    {
+      "path": "/api/auth/config",
+      "status": 200,
+      "ms": 300,
+      "providers": [
+        "google"
+      ]
+    },
+    {
+      "path": "/api/daylog/courses",
+      "status": 200,
+      "ms": 1488,
+      "count": 0,
+      "publicSlugs": []
+    },
+    {
+      "path": "/api/daylog/admin/overview",
+      "status": 401,
+      "ms": 345
+    },
+    {
+      "path": "/api/daylog/member",
+      "status": 401,
+      "ms": 293
+    },
+    {
+      "path": "/api/events?upcoming=1&category=festival",
+      "status": 200,
+      "ms": 84,
+      "count": 3,
+      "shapes": [
+        "id",
+        "canonicalId",
+        "source",
+        "kind",
+        "category",
+        "title",
+        "synopsis",
+        "startDate",
+        "endDate",
+        "dateBasis",
+        "status",
+        "posterUrl",
+        "area",
+        "venue",
+        "address",
+        "latitude",
+        "longitude",
+        "regionCode",
+        "cityCode",
+        "districtCode",
+        "genre",
+        "cast",
+        "schedule",
+        "runtime",
+        "age",
+        "price",
+        "performanceForm",
+        "regionName",
+        "updatedAt",
+        "sourceName",
+        "ticketLinks"
+      ]
+    },
+    {
+      "path": "/api/events?upcoming=1&category=flea_market",
+      "status": 200,
+      "ms": 104,
+      "count": 3,
+      "shapes": [
+        "id",
+        "canonicalId",
+        "source",
+        "kind",
+        "category",
+        "title",
+        "synopsis",
+        "startDate",
+        "endDate",
+        "dateBasis",
+        "status",
+        "posterUrl",
+        "area",
+        "venue",
+        "address",
+        "latitude",
+        "longitude",
+        "regionCode",
+        "cityCode",
+        "districtCode",
+        "genre",
+        "cast",
+        "schedule",
+        "runtime",
+        "age",
+        "price",
+        "performanceForm",
+        "regionName",
+        "updatedAt",
+        "sourceName",
+        "ticketLinks"
+      ]
+    },
+    {
+      "path": "/api/events?upcoming=1&category=street_performance",
+      "status": 200,
+      "ms": 88,
+      "count": 1,
+      "shapes": [
+        "id",
+        "canonicalId",
+        "source",
+        "kind",
+        "category",
+        "title",
+        "synopsis",
+        "startDate",
+        "endDate",
+        "dateBasis",
+        "status",
+        "posterUrl",
+        "area",
+        "venue",
+        "address",
+        "latitude",
+        "longitude",
+        "regionCode",
+        "cityCode",
+        "districtCode",
+        "genre",
+        "cast",
+        "schedule",
+        "runtime",
+        "age",
+        "price",
+        "performanceForm",
+        "regionName",
+        "updatedAt",
+        "sourceName",
+        "ticketLinks"
+      ]
+    },
+    {
+      "path": "/api/events?upcoming=1&category=indoor_performance",
+      "status": 200,
+      "ms": 222,
+      "count": 4,
+      "shapes": [
+        "id",
+        "canonicalId",
+        "source",
+        "kind",
+        "category",
+        "title",
+        "synopsis",
+        "startDate",
+        "endDate",
+        "dateBasis",
+        "status",
+        "posterUrl",
+        "area",
+        "venue",
+        "address",
+        "latitude",
+        "longitude",
+        "regionCode",
+        "cityCode",
+        "districtCode",
+        "genre",
+        "cast",
+        "schedule",
+        "runtime",
+        "age",
+        "price",
+        "performanceForm",
+        "regionName",
+        "updatedAt",
+        "sourceName",
+        "ticketLinks"
+      ]
+    },
+    {
+      "path": "/api/events?month=2026-12",
+      "status": 200,
+      "ms": 110,
+      "count": 10,
+      "shapes": [
+        "id",
+        "canonicalId",
+        "source",
+        "kind",
+        "category",
+        "title",
+        "synopsis",
+        "startDate",
+        "endDate",
+        "dateBasis",
+        "status",
+        "posterUrl",
+        "area",
+        "venue",
+        "address",
+        "latitude",
+        "longitude",
+        "regionCode",
+        "cityCode",
+        "districtCode",
+        "genre",
+        "cast",
+        "schedule",
+        "runtime",
+        "age",
+        "price",
+        "performanceForm",
+        "regionName",
+        "updatedAt",
+        "sourceName",
+        "ticketLinks"
+      ]
+    },
+    {
+      "path": "/api/shows?month=2026-12",
+      "status": 200,
+      "ms": 88,
+      "count": 30
+    },
+    {
+      "path": "/api/exhibitions?month=2026-12",
+      "status": 200,
+      "ms": 93,
+      "count": 30
+    }
+  ]
+}
+{"label":"phase5","status":200}
+{"label":"phase5 operations","status":200}
+{"label":"phase6","status":200}
+{"label":"photo visits","status":400,"code":"42703"}
+{"label":"story","status":404,"code":"PGRST205"}
+{"label":"anonymous voyages","status":401,"code":"42501"}
+{"label":"anonymous profiles","status":401,"code":"42501"}
+{"label":"daylog-course-images","status":200,"public":false}
+{"label":"daylog-voyage-photos","status":200,"public":false}
+{"label":"daylog-explorer-avatars","status":200,"public":false}
+{"label":"auth settings","status":200,"google":true,"email":true}
+local provider presence {
+  DAYLOG_KAKAO_JS_KEY: false,
+  DAYLOG_VWORLD_KEY: false,
+  DAYLOG_NOMINATIM_URL: false,
+  DAYLOG_OSRM_URL: false,
+  DAYLOG_MAP_TILE_URL: false
+}

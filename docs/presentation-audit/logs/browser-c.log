@@ -1,0 +1,4 @@
+PASS photo visits in Chrome: denied GPS, retrospective batch, reverse order, failed upload, deletion/re-upload, resume, ownership, journal and replay
+PASS Phase 7 Chrome: map selection, editor and detail responsive layouts, story playback and private/public photos, auto completion and rating
+PASS Phase 7 map Chrome checks: coordinate fallback, marker and keyboard interaction, stable SDK adapter, cleanup, admin usage
+PASS Chrome SAIL Story: route motion, photos, real local WebM, failed-video poster, timing, fullscreen, reduced motion, eight widths and cleanup

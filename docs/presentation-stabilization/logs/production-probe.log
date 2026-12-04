@@ -1,0 +1,25 @@
+{"path":"/api/daylog/courses","status":200,"count":0}
+{"path":"/api/daylog/options","status":200,"kakao":false,"tiles":false,"routing":[]}
+{"path":"/api/daylog/community/courses/00000000-0000-4000-8000-000000000000/story","status":503}
+{"path":"/api/daylog/member","status":401}
+{"path":"/api/daylog/admin/overview","status":401}
+{"path":"/js/daylog/app.js","status":200,"matchesLocal":false}
+{"path":"/js/daylog/editor.js","status":200,"matchesLocal":true}
+{"path":"/js/daylog/story.js","status":200,"matchesLocal":true}
+{"path":"/js/daylog/voyage.js","status":200,"matchesLocal":false}
+{"name":"Phase 1 courses","status":200}
+{"name":"Phase 2 versions","status":200}
+{"name":"Phase 3 voyage and progress","status":200}
+{"name":"Phase 3 photo evidence","status":200}
+{"name":"Phase 4 community","status":200}
+{"name":"Phase 4 community journals","status":200}
+{"name":"Phase 5 operating flags","status":200}
+{"name":"Phase 5 operating settings","status":200}
+{"name":"Phase 6 onboarding","status":200}
+{"name":"Phase 7 photo visit","status":400,"code":"42703"}
+{"name":"Phase 7 story rating","status":404,"code":"PGRST205"}
+{"name":"Phase 7 story RPC via anon","status":404,"code":"PGRST202"}
+{"name":"Anonymous voyage table","status":401,"code":"42501"}
+{"name":"daylog-course-images","status":200,"public":false}
+{"name":"daylog-voyage-photos","status":200,"public":false}
+{"name":"daylog-explorer-avatars","status":200,"public":false}

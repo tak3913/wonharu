@@ -1,0 +1,28 @@
+
+> duk-calendar@1.0.0 build
+> npm run build:auth && npm run build:admin && npm run build:callback
+
+
+> duk-calendar@1.0.0 build:auth
+> esbuild public/js/auth.js --bundle --minify --format=iife --platform=browser --target=es2020 --outfile=public/js/auth.bundle.js
+
+
+  public/js/auth.bundle.js  263.0kb
+
+⚡ Done in 23ms
+
+> duk-calendar@1.0.0 build:admin
+> esbuild public/js/admin.js --bundle --minify --format=iife --platform=browser --target=es2020 --outfile=public/js/admin.bundle.js
+
+
+  public/js/admin.bundle.js  257.1kb
+
+⚡ Done in 18ms
+
+> duk-calendar@1.0.0 build:callback
+> esbuild public/js/auth-callback.js --bundle --minify --format=iife --platform=browser --target=es2020 --outfile=public/js/auth-callback.bundle.js
+
+
+  public/js/auth-callback.bundle.js  220.3kb
+
+⚡ Done in 13ms

@@ -1,0 +1,1 @@
+PASS Phase 6 Chrome flow: header, login/signup, Google PKCE, email confirmation and password recovery callbacks, invalid code, onboarding, my-log, settings, re-auth deletion, 8 viewports

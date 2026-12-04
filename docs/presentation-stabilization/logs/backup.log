@@ -1,0 +1,5 @@
+restore: 44 tables, 320 rows, 74 functions, 39 policies, 1 auth users
+data: identical to backup
+after Phase 5+6: {"users":1,"admins":1,"events":43,"venues":43,"profiles":1,"not_onboarded":0,"boats":1,"courses":0}
+migrate: existing users, admins, events, venues and boats intact; every existing user is marked onboarded
+Phase B preserved rows: {"forward":true,"rollback":true,"reapplied":true}
