@@ -23,6 +23,8 @@
 | `published` | ✓ | `true`면 공개, `false`면 숨김(초안) |
 | `title` | ✓ | 코스 제목(60자 이내) |
 | `summary` | ✓ | 한 줄 소개(140자 이내) |
+| `author` |  | `{ "name", "intro" }` 코스를 만든 사람. 홈 카드와 숏츠에 보인다. 없으면 '세일로 에디터' |
+| `featured` |  | 1~9. 작을수록 홈 '인기 있는 데이트 코스' 위쪽(상위 3개가 큰 카드) |
 | `type` | ✓ | `limited`(행사에 묶인 기간 한정 코스) 또는 `permanent`(상시 코스) |
 | `eventId` | limited | 묶인 행사. 홈 행사 목록의 ID와 같아야 '이 행사로 만든 코스 N개'에 잡힙니다. DB 행사 `db:<uuid>`(/events/<uuid> 주소의 uuid), KOPIS `kopis:PF…`, 문화포털 `culture:<번호>` |
 | `event` | limited | `{ "title", "startDate", "endDate", "venue" }`. 코스 화면에 바로 보이는 행사 정보 |
@@ -46,6 +48,8 @@
 | `naverPlaceUrl` / `kakaoPlaceUrl` | 둘 중 하나 | 네이버·카카오 장소 페이지 주소. 영업시간은 저장하지 않고 이 링크로 안내합니다. |
 | `walkMinutesToNext` | ✓ | 다음 장소까지 도보(분). 마지막 장소는 `null` |
 | `lastVerifiedAt` | ✓ | 마지막으로 영업·위치를 확인한 날짜 `YYYY-MM-DD`. 화면에 '○월 ○일 확인'으로 보입니다. |
+| `note` |  | 만든 사람의 한마디(120자). 숏츠 화면과 장소 카드에 보인다 |
+| `photos` |  | 숏츠에서 이어서 보여 줄 추가 사진(최대 5장) |
 | `alternative` |  | `{ "name", "url" }` 대체 장소 |
 | `lat`, `lng` |  | 좌표. 모든 장소에 있으면 지도 핀이 실제 위치 비율로 놓입니다. 없으면 한 줄로 놓입니다. |
 
