@@ -448,3 +448,8 @@ main{max-width:1540px;margin:0 auto;padding:16px clamp(16px,3.1vw,46px) 28px;min
   .range-tools input{width:6.4em}
 }
 .story-controls .crayon{white-space:nowrap}
+.sample-tag.official{border-color:#d69b24;background:#fff1b8;color:#6b4a12}
+.story.diary .scene.empty{aspect-ratio:2.6;background:#fff6dd}
+.story.diary .scene.empty .media-empty strong{font:700 30px/1.05 var(--hand);color:var(--ink)}
+.story.diary .scene.empty .media-empty span{font-size:13px;color:var(--soft)}
+@media(max-width:670px){.story.diary .scene.empty{flex:none;min-height:0;aspect-ratio:1.9}}

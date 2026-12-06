@@ -105,7 +105,12 @@ const getDay = owner => route(async (req, res, db, storage) => {
   if (!row) return fail(res, 404);
   res.json(await present(row, storage));
 });
-wonharuApi.get('/days/:id', getDay(false));
+// 샘플과 운영자 추천 코스는 DB 없이 바로 돌려준다.
+wonharuApi.get('/days/:id', (req, res, next) => {
+  const builtin = sampleById(req.params.id);
+  if (!builtin) return next();
+  res.set('Cache-Control', 'public, max-age=60, s-maxage=600').json(builtin);
+}, getDay(false));
 wonharuApi.get('/mine/:id', requireUser, getDay(true));
 const ownDay = (db, owner, id) => db.from('wonharu_days').select(fields).eq('id', id).eq('owner', owner);
 function stableId(...parts) {

@@ -12,7 +12,8 @@ import { renderStatusPage, siteUrl } from './lib/seo.js';
 import { flagGuard } from './lib/sailro-flags.js';
 import { sailroApi } from './routes/sailro.js';
 import { wonharuApi } from './routes/wonharu.js';
-import { wonharuPages } from './routes/wonharu-pages.js';
+import { renderWonharuStatus, wonharuPages } from './routes/wonharu-pages.js';
+import { wonharuRedirects } from './routes/wonharu-redirects.js';
 
 const app = express();
 // Demo courses are disabled in production by the router; flag the misconfiguration loudly as well.
@@ -46,6 +47,7 @@ app.use('/api/regions', regionsRouter);
 app.use('/api/sailro', sailroApi);
 app.use('/api/daylog/wonharu', wonharuApi);
 // 세일로 검증용 기능 플래그: 숨긴 기능의 화면 주소는 홈으로 보낸다(/explore 포함).
+app.use(wonharuRedirects);
 app.use(flagGuard);
 app.use(seoRouter);
 app.use(wonharuPages);
@@ -54,7 +56,7 @@ app.use(express.static(publicDir));
 app.use('/api', (_req, res) => res.status(404).json({ error: '요청한 API가 없습니다.' }));
 app.use((req, res) => {
   if (!['GET', 'HEAD'].includes(req.method)) return res.status(404).type('text/plain').send('Not Found');
-  res.status(404).set({ 'X-Robots-Tag': 'noindex', 'Cache-Control': 'public, max-age=0, s-maxage=60' }).type('html').send(renderStatusPage(404, siteUrl()));
+  res.status(404).set({ 'X-Robots-Tag': 'noindex', 'Cache-Control': 'public, max-age=0, s-maxage=60' }).type('html').send(renderWonharuStatus(404));
 });
 
 if (fileURLToPath(import.meta.url) === path.resolve(process.argv[1] || '')) {

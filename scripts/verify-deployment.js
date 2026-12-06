@@ -28,7 +28,8 @@ export async function verifyDeployment(origin, month, fetcher = fetch) {
   };
   await Promise.all([
     check('/', 200, html('data-screen="home"')),
-    check('/sailro', 200, html('href="/login"')),
+    check('/terms', 200, html('서비스 이용약관')),
+    check('/day/seongsu-forest-night-view', 200, html('서울숲 산책하고 응봉산 야경까지')),
     check('/day/seongsu-saturday', 200, html('성수에서 보낸 토요일')),
     check('/login', 200, html('login-form')),
     check('/admin.html', 200, html('adminGoogleLogin')),

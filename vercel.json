@@ -32,17 +32,26 @@
       ]
     }
   ],
-  "rewrites": [
-    {
-      "source": "/calendar",
-      "destination": "/calendar.html"
-    }
-  ],
   "redirects": [
     {
       "source": "/explore.html",
-      "destination": "/explore",
-      "permanent": false
+      "destination": "/seoul-events",
+      "permanent": true
+    },
+    {
+      "source": "/calendar.html",
+      "destination": "/my-calendar",
+      "permanent": true
+    },
+    {
+      "source": "/culture-calendar.html",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/index.html",
+      "destination": "/",
+      "permanent": true
     }
   ]
 }

@@ -100,7 +100,7 @@ test('공개 하루 소개와 등록한 위치를 저장하며 따라 하기에�
   assert.equal(copy.media, null);
 });
 
-test('홈과 공개 샘플은 원하루로 열리고 기존 성수 코스의 주소는 계속 열린다', async () => {
+test('홈과 공개 샘플·추천 코스는 원하루로 열리고, 예전 세일로·덕질달력 주소는 원하루 화면으로 옮겨 간다', async () => {
   const { default: app } = await import('../server.js');
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -110,30 +110,43 @@ test('홈과 공개 샘플은 원하루로 열리고 기존 성수 코스의 주
     assert.equal(home.status, 200);
     const html = await home.text();
     assert.match(html, /<title>원하루 — 동그라미로 보는 하루<\/title>/);
-    assert.match(html, /추천 데이트 코스/);
     assert.match(html, /href="\/my-calendar"/);
+    assert.match(html, /id="wonharu-courses"/);
+    assert.doesNotMatch(html, /SAIL로|세일로/);
     for (const [path, screen] of [['/my-calendar?date=2026-12-12', 'calendar'],
       ['/seoul-events', 'events'], ['/seoul-events/culture/501', 'event']]) {
       const page = await fetch(origin + path);
       assert.equal(page.status, 200);
       assert.ok((await page.text()).includes('data-screen="' + screen + '"'));
     }
-    assert.match(html, /href="\/courses\/seongsu-yeonmujang-walk"/);
-    assert.match(html, /href="\/courses\/mangwon-market-river-sunset"/);
     const sample = await fetch(origin + '/day/seongsu-saturday');
-    assert.equal(sample.status, 200);
     assert.match(await sample.text(), /성수에서 보낸 토요일 · 원하루/);
-    for (const [slug, title] of [['seongsu-one-day', '성수 원하루'], ['seongsu-hogwarts-day', '성수 호그와트 원하루']]) {
-      const example = await fetch(origin + '/day/' + slug);
-      assert.equal(example.status, 200);
-      assert.ok((await example.text()).includes(title + ' · 원하루'));
+    const course = await fetch(origin + '/day/seongsu-yeonmujang-walk');
+    const courseHtml = await course.text();
+    assert.match(courseHtml, /연무장길 빵·편집숍·창고 카페 · 원하루/);
+    assert.match(courseHtml, /<meta name="robots" content="index, follow">/);
+    const api = await (await fetch(origin + '/api/daylog/wonharu/days/seongsu-yeonmujang-walk')).json();
+    assert.equal(api.official, true);
+    assert.ok(api.stops[1].transit.minutes > 0 && api.stops[0].review);
+    const moves = [['/courses/seongsu-yeonmujang-walk', '/day/seongsu-yeonmujang-walk'], ['/trip/mangwon-market-river-sunset', '/day/mangwon-market-river-sunset'],
+      ['/courses/unknown', '/'], ['/sailro', '/'], ['/discover', '/'], ['/community/reports', '/'], ['/journals/abc', '/'], ['/shipyard', '/'],
+      ['/my-log', '/library'], ['/create-course', '/draw'], ['/plans', '/my-calendar'], ['/calendar', '/my-calendar'], ['/explore', '/seoul-events'],
+      ['/events', '/seoul-events'], ['/community-policy', '/terms'], ['/?detail=abc', '/'], ['/culture-calendar.html', '/']];
+    for (const [from, to] of moves) {
+      const response = await fetch(origin + from, { redirect: 'manual' });
+      assert.equal(response.status, 301, from);
+      assert.equal(response.headers.get('location'), to, from);
     }
-    const legacy = await fetch(origin + '/courses/seongsu-yeonmujang-walk');
-    assert.equal(legacy.status, 200);
-    assert.match(await legacy.text(), /data-sl-story/);
+    for (const path of ['/login', '/signup', '/settings', '/terms', '/privacy', '/location', '/contact', '/welcome']) {
+      const page = await (await fetch(origin + path)).text();
+      assert.match(page, /· 원하루<\/title>/, path);
+      assert.doesNotMatch(page, /SAIL로|세일로|항해|탐험가/, path);
+    }
+    const missing = await fetch(origin + '/no-such-page');
+    assert.equal(missing.status, 404);
+    assert.match(await missing.text(), /원하루/);
   } finally { await new Promise(resolve => server.close(resolve)); }
 });
-
 test('두 달력의 월 격자는 일요일부터 토요일까지 실제 날짜를 배치한다', () => {
   const cells = calendarDates(2026, 12);
   assert.equal(cells.length % 7, 0);

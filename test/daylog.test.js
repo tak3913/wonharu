@@ -7,57 +7,6 @@ import { PGlite } from '@electric-sql/pglite';
 import { categories, regions } from '../lib/daylog-catalog.js';
 import { safeReturnPath } from '../public/js/auth-client.js';
 
-test('DAYLOG 코스와 기존 행사·달력 경로를 함께 제공한다', async t => {
-  const previousDemo = process.env.DAYLOG_DEMO;
-  process.env.DAYLOG_DEMO = '1';
-  // 기존 경로 회귀 검사: 세일로 검증용으로 숨긴 기능(config/sailro.json)을 모두 켠다.
-  const previousFlags = process.env.SAILRO_FLAGS;
-  process.env.SAILRO_FLAGS = 'validationHome:off,community:on,shipyard:on,achievements:on,createCourse:on,social:on,storyPreview:on,eventSearch:on';
-  t.after(() => { if (previousDemo === undefined) delete process.env.DAYLOG_DEMO; else process.env.DAYLOG_DEMO = previousDemo; });
-  t.after(() => { if (previousFlags === undefined) delete process.env.SAILRO_FLAGS; else process.env.SAILRO_FLAGS = previousFlags; });
-  const { default: app } = await import('../server.js');
-  const server = app.listen(0, '127.0.0.1');
-  try {
-    await once(server, 'listening');
-    const origin = 'http://127.0.0.1:' + server.address().port;
-    for (const [path, status, marker] of [
-      ['/?category=dog&region=seongsu', 200, 'data-page="home"'],
-      ['/discover', 200, 'data-page="discover"'],
-      ['/courses/seongsu-slow-day', 200, 'data-slug="seongsu-slow-day"'],
-      ['/courses/unknown', 404, 'data-page="not-found"'],
-      ['/my-log', 200, 'data-page="saved"'],
-      ['/create-course', 200, 'data-page="create"'],
-      ['/?detail=db%3A123&action=save', 200, 'id="homePage"'],
-      ['/index.html', 200, 'id="homePage"'],
-      ['/calendar', 200, 'id="calendarPage"'],
-      ['/explore', 200, 'id="explorePage"'],
-    ]) {
-      const response = await fetch(origin + path);
-      assert.equal(response.status, status, path);
-      assert.ok((await response.text()).includes(marker), path);
-    }
-    const response = await fetch(origin + '/api/daylog/courses');
-    assert.equal(response.status, 200);
-    assert.equal(response.headers.get('x-robots-tag'), 'noindex');
-    const catalog = await response.json();
-    assert.equal(catalog.source, 'mock');
-    assert.equal(catalog.regions.filter(item => item.type === 'district').length, 25);
-    assert.equal(catalog.regions.filter(item => item.type === 'neighborhood').length, 14);
-    assert.ok(catalog.courses.some(item => item.slug === catalog.featuredSlug));
-    for (const category of catalog.categories) assert.ok(catalog.courses.some(item => item.themes.includes(category.id)));
-    // 세일로 운영 코스(source: curated)는 앞에 붙고, 여기서는 기존 예시 코스만 검사한다.
-    for (const { image, stops, source, distanceMeters } of catalog.courses.filter(item => item.source !== 'curated')) {
-      assert.equal(source, 'mock');
-      assert.equal(distanceMeters, undefined);
-      for (const path of new Set([image, ...stops.map(item => item.image)])) {
-        const asset = await fetch(origin + path, { method: 'HEAD' });
-        assert.equal(asset.status, 200, path);
-        assert.equal(asset.headers.get('content-type'), 'image/webp');
-      }
-    }
-  } finally { await new Promise(resolve => server.close(resolve)); }
-});
-
 test('코스 일정은 기존 날짜별 행사와 공존하고 계정별로 분리된다', async () => {
   const source = await readFile(new URL('../public/js/calendar-store.js', import.meta.url), 'utf8');
   const date = '2026-12-05';

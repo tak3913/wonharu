@@ -2,6 +2,7 @@ import { Router } from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPublicEventsService } from '../lib/public-events.js';
+import { courseDays } from '../lib/wonharu-courses.js';
 import { UUID, renderEventListPage, renderEventPage, renderStatusPage, robotsTxt, siteUrl, sitemapEntries, sitemapXml, todayInSeoul } from '../lib/seo.js';
 
 export const seoRouter = Router();
@@ -40,31 +41,12 @@ seoRouter.get('/robots.txt', (_req, res) => {
   res.type('text/plain; charset=utf-8').set('Cache-Control', 'public, max-age=3600, s-maxage=86400').send(robotsTxt(siteUrl()));
 });
 
-// Built from the database on request (CDN-cached for an hour) so publish/archive changes reach the sitemap without a deploy.
-seoRouter.get('/sitemap.xml', async (_req, res) => {
+// 원하루 사이트맵: 홈, 서울 행사, 운영자 추천 코스(/day/<slug>), 정책 문서. 사람들의 하루는 링크로만 연다.
+seoRouter.get('/sitemap.xml', (_req, res) => {
   const origin = siteUrl();
-  try {
-    const events = [];
-    for (let offset = 0; offset < 50000; offset += 1000) {
-      const page = await getService().listPublished({ limit: 1000, offset });
-      events.push(...page.events);
-      if (offset + 1000 >= page.total || page.events.length === 0) break;
-    }
-    const entries = sitemapEntries(events, origin);
-    const service = getService();
-    if (typeof service.listDaylog === 'function') {
-      const { courses, journals } = await service.listDaylog();
-      const date = value => value ? String(value).slice(0, 10) : null;
-      entries.push(...courses.map(item => ({ loc: `${origin}/courses/${encodeURIComponent(item.slug)}`, lastmod: date(item.publishedAt) })));
-      entries.push(...journals.map(item => ({ loc: `${origin}/journals/${item.id}`, lastmod: date(item.publishedAt) })));
-      entries.push(...['/community', '/terms', '/privacy', '/community-policy', '/location'].map(path => ({ loc: origin + path })));
-    }
-    res.type('application/xml; charset=utf-8').set('Cache-Control', SITEMAP_CACHE).send(sitemapXml(entries));
-  } catch (error) {
-    // A partial sitemap would tell crawlers that pages disappeared, so report a temporary failure instead.
-    console.error('[seo] sitemap 생성 실패:', error?.message || error);
-    res.status(503).set({ 'Retry-After': '300', 'Cache-Control': 'no-store' }).type('text/plain; charset=utf-8').send('Sitemap temporarily unavailable');
-  }
+  const entries = ['/', '/seoul-events', ...courseDays().map(day => '/day/' + encodeURIComponent(day.id)), '/terms', '/privacy', '/location']
+    .map(path => ({ loc: origin + path }));
+  res.type('application/xml; charset=utf-8').set('Cache-Control', SITEMAP_CACHE).send(sitemapXml(entries));
 });
 
 seoRouter.get('/events', async (_req, res) => {

@@ -7,6 +7,10 @@ import { dateLabel, samples, themeFor, themes, validDate } from './model.js';
 import { mountPlayer } from './player.js';
 
 const root = document.querySelector('#wonharu');
+// 운영자 추천 코스(서버가 페이지에 넣어 줌)와 샘플 하루. hidden 샘플은 주소로만 열린다.
+const courses = (() => { try { return JSON.parse(document.querySelector('#wonharu-courses')?.textContent || '[]'); } catch { return []; } })();
+const builtins = [...courses, ...samples];
+const listed = builtins.filter(day => !day.hidden);
 const { screen, id } = root.dataset;
 const api = (path, options) => request('/wonharu' + path, options);
 const login = (returnTo = location.pathname + location.search) => '/login?next=' + encodeURIComponent(returnTo);
@@ -75,7 +79,7 @@ function show(host, day) {
 
 function card(day, editable = false) {
   const href = '/day/' + encodeURIComponent(day.id);
-  const label = [themeFor(day.category).label, dateLabel(day.date), day.location, day.sample ? '샘플' : '', day.visibility === 'private' ? '비공개' : ''].filter(Boolean).join(' · ');
+  const label = [themeFor(day.category).label, dateLabel(day.date), day.location, day.official ? '원하루 추천' : day.sample ? '샘플' : '', day.visibility === 'private' ? '비공개' : ''].filter(Boolean).join(' · ');
   const thumbnail = day.cover ? `<img class="card-cover" loading="lazy" src="${escape(day.cover.url)}" alt="">`
     : dial(day.stops, { compact: true, category: day.category, range: day.range });
   const link = `<a class="day-card${day.cover ? ' with-cover' : ''}" href="${href}">${thumbnail}
@@ -85,10 +89,9 @@ function card(day, editable = false) {
     ? `<article class="own-card">${link}<a class="edit-day" href="/draw?edit=${encodeURIComponent(day.id)}">${icon('pencil', 16)} 일정 편집</a></article>`
     : link;
 }
-const sample = id => samples.find(day => day.id === id);
+const sample = id => builtins.find(day => day.id === id);
 
 function home() {
-  const courseShelf = root.parentElement.querySelector('.recommended-courses');
   root.innerHTML = `<section class="workspace"><div class="feed-tools"><div class="filters" aria-label="하루 분류"></div>
   <form class="day-search" role="search"><label class="sr-only" for="day-query">하루 제목 검색</label>
   <input type="search" name="q" id="day-query" maxlength="72" placeholder="하루 제목 검색"><button type="submit" class="pill">검색</button></form></div><div data-feature></div><p class="feed-note" role="status" hidden></p></section>
@@ -99,7 +102,6 @@ function home() {
   const eventsShelf = document.createElement('div');
   more.before(eventsShelf);
   mountEvents(eventsShelf, { api }, true);
-  if (courseShelf) more.before(courseShelf);
   const notice = root.querySelector('.feed-note');
   const filters = { all: '추천', ...Object.fromEntries(Object.entries(themes).map(([key, theme]) => [key, theme.filter])) };
   const feeds = new Map();
@@ -114,7 +116,7 @@ function home() {
     const fallback = feeds.get(feedKey('all', search)) || [];
     const publicDays = (known || fallback).filter(day => filter === 'all' || filter === day.category);
     const publicTitles = new Set(publicDays.map(day => day.title));
-    const examples = samples.filter(day => (filter === 'all' || filter === day.category) && !publicTitles.has(day.title)
+    const examples = listed.filter(day => (filter === 'all' || filter === day.category) && !publicTitles.has(day.title)
       && (!search || day.title.toLocaleLowerCase().includes(search.toLocaleLowerCase())));
     const days = search ? [...publicDays, ...examples] : [...examples, ...publicDays];
     if (days.length) {
@@ -170,11 +172,11 @@ function home() {
 function library() {
   root.innerHTML = `<article class="library-pane"><h1>보관함</h1>
   <div class="library-links"><a class="crayon" href="/draw">${icon('pencil', 20)} 하루 그리기</a>
-  <a data-library-login href="${escape(login())}">로그인</a></div>
+  <a data-library-login href="${escape(login())}">로그인</a><a data-library-account href="/settings" hidden>내 정보</a></div>
   <p data-library-status role="status">보관함을 열고 있어요…</p>
   <section data-own-section hidden><h2>내가 그린 하루</h2><div class="day-grid" data-own></div></section>
   <section><h2>저장한 하루</h2><div class="day-grid" data-saved></div></section>
-  <p><a href="/my-log">기존 세일로 내 기록</a></p></article>`;
+</article>`;
   const status = root.querySelector('[data-library-status]');
   const loginLink = root.querySelector('[data-library-login]');
   const own = root.querySelector('[data-own]');
@@ -186,6 +188,7 @@ function library() {
     const epoch = ++load;
     const token = access();
     loginLink.hidden = Boolean(token);
+    root.querySelector('[data-library-account]').hidden = !token;
     root.querySelector('[data-own-section]').hidden = !token;
     own.replaceChildren();
     saved.replaceChildren();

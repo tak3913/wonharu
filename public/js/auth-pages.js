@@ -382,6 +382,12 @@ const faq = [
   ['나의 배는 어떻게 꾸미나요?', '항해를 완주하고 업적을 달성하면 아이템을 얻고, 나의 배(조선소)에서 장착할 수 있어요.'],
   ['계정을 삭제하면 어떻게 되나요?', '프로필, 항해 기록과 사진, 항해일지, 댓글과 보상이 즉시 삭제되고 되돌릴 수 없어요.'],
 ];
+const wonharuFaq = [
+  ['내 하루는 누가 볼 수 있나요?', '홈에 공개로 저장한 하루만 다른 사람이 볼 수 있어요. 비공개 하루는 나만 봐요.'],
+  ['비밀번호를 잊어버렸어요.', '로그인 화면의 비밀번호 찾기에서 가입한 이메일로 재설정 링크를 받을 수 있어요.'],
+  ['다른 사람의 하루를 따라 하면 무엇이 복사되나요?', '시간·장소·이동 정보만 내 비공개 일정으로 복사돼요. 사진·영상과 한줄평은 복사되지 않아요.'],
+  ['계정을 삭제하면 어떻게 되나요?', '내가 그린 하루와 사진·영상, 좋아요·보관함, 프로필이 즉시 삭제되고 되돌릴 수 없어요.'],
+];
 async function settings(ctx) {
   const body = qs('[data-settings-body]'), status = statusFor(document);
   const session = await currentSession(ctx);
@@ -400,6 +406,7 @@ async function settings(ctx) {
   const unavailable = '<p class="field-hint">정보를 불러오지 못했어요. 새로고침해주세요.</p>';
   const renderBlocks = () => blockList.length ? `<ul class="settings-list">${blockList.map(item => `<li><span>${escape(item.nickname)}</span><button class="button secondary small" type="button" data-unblock="${escape(item.id)}">차단 해제</button></li>`).join('')}</ul>`
     : '<p class="field-hint">차단한 탐험가가 없어요.</p>';
+  const brand = wonharu();
   body.innerHTML = [
     section('account', '계정', [
       card('로그인 정보', `<dl class="settings-dl"><dt>이메일</dt><dd data-settings-email>${escape(user.email || '등록된 이메일 없음')}</dd>
@@ -414,7 +421,11 @@ async function settings(ctx) {
         <p class="field-hint">다른 간편 로그인 연결은 아직 지원하지 않아요.</p>`),
       card('보안', `<p>다른 기기나 브라우저에 남아 있는 로그인을 모두 종료해요.</p><button class="button secondary" type="button" data-signout-all>모든 기기에서 로그아웃</button>`),
     ].join('')),
-    section('service', '서비스', [
+    brand ? section('service', '관심사', card('관심사와 소식', member ? `<form class="settings-form" id="preference-form">
+        <fieldset class="chip-group"><legend>관심 있는 하루</legend><div>${themes.map(([id, name]) => `<label class="chip-check"><input type="checkbox" name="interests" value="${id}"${member.interests.includes(id) ? ' checked' : ''}><span>${name}</span></label>`).join('')}</div></fieldset>
+        <fieldset class="chip-group"><legend>자주 가는 지역 <small>(최대 5곳)</small></legend><div>${districts.map(item => `<label class="chip-check"><input type="checkbox" name="regions" value="${escape(item.id)}"${member.regions.includes(item.id) ? ' checked' : ''}><span>${escape(item.name)}</span></label>`).join('')}</div></fieldset>
+        <label class="check"><input type="checkbox" name="marketing"${member.marketing ? ' checked' : ''}><span>새 원하루와 이벤트 소식 받기 <small>(선택)</small></span></label>
+        <button class="crayon" type="submit">저장</button></form>` : unavailable)) : section('service', '서비스', [
       card('관심사와 선호 지역', member ? `<form class="settings-form" id="preference-form">
         <fieldset class="chip-group"><legend>관심 있는 코스 테마</legend><div>${themes.map(([id, name]) => `<label class="chip-check"><input type="checkbox" name="interests" value="${id}"${member.interests.includes(id) ? ' checked' : ''}><span>${name}</span></label>`).join('')}</div></fieldset>
         <fieldset class="chip-group"><legend>선호 지역 <small>(최대 5곳)</small></legend><div>${districts.map(item => `<label class="chip-check"><input type="checkbox" name="regions" value="${escape(item.id)}"${member.regions.includes(item.id) ? ' checked' : ''}><span>${escape(item.name)}</span></label>`).join('')}</div></fieldset>
@@ -427,13 +438,13 @@ async function settings(ctx) {
     ].join('')),
     section('support', '고객 지원', [
       card('공지사항', notices?.items?.length ? `<ul class="settings-list">${notices.items.slice(0, 5).map(item => `<li><details><summary>${escape(item.title)}</summary><p>${escape(item.body)}</p></details></li>`).join('')}</ul>` : '<p class="field-hint">등록된 공지사항이 없어요.</p>'),
-      card('자주 묻는 질문', `<div class="faq">${faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('')}</div>`),
+      card('자주 묻는 질문', `<div class="faq">${(brand ? wonharuFaq : faq).map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('')}</div>`),
       card('문의와 정책', `<ul class="settings-links"><li><a href="/contact">문의하기</a></li><li><a href="/terms">이용약관</a></li><li><a href="/privacy">개인정보 처리방침</a></li><li><a href="/location">위치정보 이용약관</a></li></ul>`),
     ].join('')),
     section('manage', '계정 관리', [
       card('로그아웃', `<p>이 기기에서 로그아웃해요.</p><button class="button secondary" type="button" data-settings-signout>로그아웃</button>`),
-      card('계정 삭제', `<p>계정을 삭제하면 프로필, 항해 기록과 사진, 항해일지, 댓글, 반응, 업적과 보상이 즉시 삭제되고 되돌릴 수 없어요.
-        다른 탐험가가 이미 탐험한 내 공개 코스는 그 사람의 기록을 지키기 위해 내용을 지운 “삭제된 코스”로 남아요. 자세한 내용은 <a class="text-link" href="/privacy">개인정보 처리방침</a>을 확인해주세요.</p>
+      card('계정 삭제', `${brand ? `<p>계정을 삭제하면 내가 그린 하루와 사진·영상, 좋아요·보관함, 프로필이 즉시 삭제되고 되돌릴 수 없어요. 자세한 내용은 <a class="text-link" href="/privacy">개인정보 처리방침</a>을 확인해주세요.</p>` : `<p>계정을 삭제하면 프로필, 항해 기록과 사진, 항해일지, 댓글, 반응, 업적과 보상이 즉시 삭제되고 되돌릴 수 없어요.
+        다른 탐험가가 이미 탐험한 내 공개 코스는 그 사람의 기록을 지키기 위해 내용을 지운 “삭제된 코스”로 남아요. 자세한 내용은 <a class="text-link" href="/privacy">개인정보 처리방침</a>을 확인해주세요.</p>`}
         <form class="settings-form" id="account-delete" novalidate>
         ${hasPassword ? '<div class="field"><label for="delete-password">비밀번호 확인</label><input id="delete-password" type="password" autocomplete="current-password" required><p class="field-error" id="delete-password-error" hidden></p></div>'
           : `<p class="field-hint">간편 로그인 계정은 15분 안에 다시 로그인해야 삭제할 수 있어요.</p>`}

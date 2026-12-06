@@ -116,7 +116,7 @@ export const samples = [
     ],
   },
   {
-    id: 'seongsu-one-day', title: '성수 원하루', location: '성수', category: 'date', sample: true, range: { start: 780, end: 1140 },
+    id: 'seongsu-one-day', title: '성수 원하루', location: '성수', category: 'date', sample: true, hidden: true, range: { start: 780, end: 1140 },
     introduction: '서울숲을 천천히 걷고 커피 한 잔, 응봉산에서 저녁 풍경까지 보는 일정 예시.',
     cover: photo('/assets/daylog/forest.webp'),
     stops: [
@@ -126,7 +126,7 @@ export const samples = [
     ],
   },
   {
-    id: 'seongsu-hogwarts-day', title: '성수 호그와트 원하루', location: '성수', category: 'date', sample: true, range: { start: 660, end: 1200 },
+    id: 'seongsu-hogwarts-day', title: '성수 호그와트 원하루', location: '성수', category: 'date', sample: true, hidden: true, range: { start: 660, end: 1200 },
     introduction: '호그와트 특별전을 둘러보고 서울숲을 걷는 날의 일정 예시.',
     cover: photo('/assets/courses/recommendations/seongsu-harry-potter-hogwarts.webp'),
     stops: [

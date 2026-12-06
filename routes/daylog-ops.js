@@ -58,6 +58,31 @@ async function removeFiles(service, files) {
   }
   return failed;
 }
+// 원하루 사진·영상은 <사용자>/<하루>/<칸>/<파일> 폴더에 있다. 하루 행은 계정 삭제 때 함께 지워지므로(외래 키),
+// 파일은 사용자 폴더를 끝까지 훑어서 지운다. 실패한 개수만 돌려준다.
+async function removeWonharuMedia(service, owner) {
+  const storage = service.storage.from('wonharu-media');
+  const files = [];
+  async function walk(prefix, depth) {
+    for (let offset = 0; ; offset += 1000) {
+      const { data, error } = await storage.list(prefix, { limit: 1000, offset });
+      if (error) throw error;
+      for (const item of data || []) {
+        const path = prefix + '/' + item.name;
+        if (item.id) files.push(path);
+        else if (depth < 3) await walk(path, depth + 1);
+      }
+      if (!data || data.length < 1000) break;
+    }
+  }
+  try { await walk(owner, 0); } catch (error) { console.error('[daylog/account] wonharu media listing failed:', error?.message || error); return 1; }
+  let failed = 0;
+  for (let index = 0; index < files.length; index += 100) {
+    const { error } = await storage.remove(files.slice(index, index + 100));
+    if (error) failed += Math.min(100, files.length - index);
+  }
+  return failed;
+}
 opsApi.delete('/account', requireUser, json, route(async (req, res) => {
   if (req.body?.confirm !== '계정 삭제') return fail(res, 400);
   // Deletion needs a fresh sign-in (password or social) so a stolen long-lived session cannot erase the account.
@@ -69,7 +94,7 @@ opsApi.delete('/account', requireUser, json, route(async (req, res) => {
   if (!service) return fail(res, 503);
   // Database rows first (one transaction), then files, then the Auth user. Each step is safe to retry.
   const prepared = await rpc(service, 'daylog_account_delete_prepare', { p_user: req.user.id });
-  const failedFiles = await removeFiles(service, prepared.files || []);
+  const failedFiles = await removeFiles(service, prepared.files || []) + await removeWonharuMedia(service, req.user.id);
   if (failedFiles) console.error('[daylog/account] storage cleanup left', failedFiles, 'files for the orphan report');
   const { error } = await service.auth.admin.deleteUser(req.user.id);
   if (error) {

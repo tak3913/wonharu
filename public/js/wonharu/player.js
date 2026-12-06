@@ -8,7 +8,8 @@ const isVideo = media => media?.type.startsWith('video/');
 const playLabel = running => `${icon(running ? 'pause' : 'play', 21)} ${running ? '일시정지' : '하루 재생'}`;
 
 function mediaMarkup(stop, media) {
-  if (!media) return `<div class="media-empty">${icon('image', 34)}<span>이 일정에는 사진이나 영상이 없어요.</span></div>`;
+  // 사진이 없으면 그림일기의 그림 칸처럼 스티커와 장소 이름을 크게 그린다.
+  if (!media) return `<div class="media-empty">${doodle(stop.doodle, 74) || icon('image', 34)}<strong>${escape(stop.place || stop.title || '')}</strong><span>아직 붙인 사진이 없어요.</span></div>`;
   const src = escape(media.url);
   if (isVideo(media)) return `<video src="${src}" playsinline controls preload="metadata" aria-label="${escape(stop.title)} 영상"></video>`;
   return `<img src="${src}" alt="${escape(stop.place || stop.title)} 사진">`;
@@ -61,7 +62,7 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
   host.innerHTML = `<article class="feature circle-feature">
   <header class="circle-intro"><h1 class="sheet-title${day.id === 'seongsu-saturday' ? ' seongsu-title' : ''}">${detailed ? heading(day) : `<a href="${detailUrl}">${heading(day)}</a>`}</h1>
   <p class="sheet-sub">${day.date ? dateLabel(day.date) + ' · ' : ''}${day.location ? escape(day.location) + ' · ' : ''}${range(day)}
-  <span class="sample-tag">${escape(theme.label)}</span>${day.sample ? ' <span class="sample-tag">샘플</span>' : ''}</p>
+  <span class="sample-tag">${escape(theme.label)}</span>${day.official ? ' <span class="sample-tag official">원하루 추천</span>' : day.sample ? ' <span class="sample-tag">샘플</span>' : ''}</p>
   ${day.introduction ? `<p class="day-introduction">${escape(day.introduction)}</p>` : ''}
   ${primaryFollow}${coverPhoto}</header>
   <div class="dial-column">
@@ -155,9 +156,11 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
     dialog.querySelector('[data-action="next"]').disabled = !showCover && index === stops.length - 1;
     video?.pause();
     scene.innerHTML = mediaMarkup(showCover ? { title: day.title } : stop, active);
+    scene.classList.toggle('empty', !active);
     dialog.querySelector('[data-caption]').innerHTML = showCover ? '<h2>대표 사진</h2>'
       : `<h2>${time(stop.start)}–${time(stop.end)} · ${escape(stop.title)}</h2>
       ${hasLocation(stop) ? `<a class="caption-place" target="_blank" rel="noopener noreferrer" href="${escape(mapLink(stop.latitude, stop.longitude, stop.place || stop.title))}">${icon('pin', 15)}${escape(stop.place || '지도에서 위치 보기')}</a>`
+        : stop.link ? `<a class="caption-place" target="_blank" rel="noopener noreferrer" href="${escape(stop.link)}">${icon('pin', 15)}${escape(stop.place || '지도에서 보기')} ↗</a>`
         : stop.place ? `<span class="caption-place">${icon('pin', 15)}${escape(stop.place)}</span>` : ''}${doodle(stop.doodle, 30)}
       ${stop.event ? `<a class="caption-place" href="${escape(stop.event.url || '/seoul-events/' + encodeURIComponent(stop.event.source) + '/' + encodeURIComponent(stop.event.id) + '?date=' + encodeURIComponent(day.date || ''))}" target="_blank" rel="noopener noreferrer">원본 행사 보기 ↗</a>` : ''}
       ${diaryLines(stop, index)}`;

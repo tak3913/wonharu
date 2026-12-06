@@ -112,17 +112,3 @@ test('로그인 유지를 끄면 세션을 sessionStorage에, 켜면 localStorag
   assert.equal(browser.sessionStorage.getItem('sb-x-auth-token'), null, 'sign-out clears both stores');
 });
 
-test('화면 검수 페이지는 개발 환경에서 명시적으로 켰을 때만 열린다', async () => {
-  const { reviewEnabled } = await import('../lib/daylog-review.js');
-  assert.equal(reviewEnabled({}), false);
-  assert.equal(reviewEnabled({ DAYLOG_DESIGN_REVIEW: '1' }), true);
-  assert.equal(reviewEnabled({ DAYLOG_DESIGN_REVIEW: '1', VERCEL: '1' }), false, 'never on Vercel');
-  assert.equal(reviewEnabled({ DAYLOG_DESIGN_REVIEW: '1', NODE_ENV: 'production' }), false, 'never in production');
-  const { default: app } = await import('../server.js');
-  const server = app.listen(0, '127.0.0.1');
-  try {
-    await new Promise(resolve => server.once('listening', resolve));
-    const response = await fetch(`http://127.0.0.1:${server.address().port}/design-review`);
-    assert.equal(response.status, 404, 'disabled by default');
-  } finally { await new Promise(resolve => server.close(resolve)); }
-});

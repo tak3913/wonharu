@@ -1,46 +1,33 @@
 import { Router } from 'express';
 import { escapeHtml, siteUrl } from '../lib/seo.js';
-import { durationLabel, expired, toStoryCourse } from '../lib/curated-courses.js';
-import { recommendation, recommendationCover, recommendationSlugs } from '../lib/sailro-recommendations.js';
 import { sampleById, validId } from '../lib/wonharu.js';
 import { validEvent } from '../lib/wonharu-events.js';
 import { icon } from '../public/js/wonharu/art.js';
 import { wonharuAuthPage } from '../lib/wonharu-auth-views.js';
+import { courseDays } from '../lib/wonharu-courses.js';
+import { policyBody, wonharuPolicies } from '../lib/wonharu-policies.js';
 
 export const wonharuPages = Router();
 const description = '다른 사람의 하루를 원형 시간표로 구경하고, 나의 하루도 동그랗게 남겨보세요.';
 const nav = (path, active, name, glyph, style = '') =>
   `<a href="${path}" class="${style}"${path === active ? ' aria-current="page"' : ''}>${icon(glyph)}<span>${name}</span></a>`;
 
-function recommendedCourses() {
-  const picks = recommendationSlugs.map(recommendation)
-    .filter(course => course?.themes?.includes('date') && !expired(course))
-    .map(course => toStoryCourse(course))
-    .sort((a, b) => (a.featured ?? 99) - (b.featured ?? 99));
-  if (!picks.length) return '';
-  return `<section class="recommended-courses" aria-labelledby="recommended-courses-title">
-  <header><h2 id="recommended-courses-title">추천 데이트 코스</h2><a href="/discover">코스 더 보기 ${icon('right', 17)}</a></header>
-  <div class="recommended-course-grid">${picks.map(course => `<a class="recommended-course" href="${escapeHtml(course.detailUrl)}">
-    <img src="${escapeHtml(course.image || recommendationCover(course.slug))}" alt="" loading="lazy" width="450" height="270">
-    <div><h3>${escapeHtml(course.title)}</h3>
-    <p>${escapeHtml([course.area, durationLabel(course.duration), '장소 ' + course.stopCount + '곳'].filter(Boolean).join(' · '))}</p></div>
-  </a>`).join('')}</div></section>`;
-}
-
-function render(path, screen, title, id = '', source = '', auth = null) {
+// auth: { page, body } — 회원·정책·안내처럼 서버에서 완성한 본문. options: { robots, description, status }
+function render(path, screen, title, id = '', source = '', auth = null, options = {}) {
   const fullTitle = title ? title + ' · 원하루' : '원하루 — 동그라미로 보는 하루';
   const canonical = siteUrl() + path;
-  const robots = screen === 'home' ? 'index, follow' : 'noindex, follow';
+  const robots = options.robots || (screen === 'home' ? 'index, follow' : 'noindex, follow');
+  const summary = options.description || description;
   const content = auth
-    ? `<main data-page="${auth.page}" class="auth-main"><h1 class="sr-only">${escapeHtml(title)}</h1>${auth.body}</main>`
+    ? `<main${auth.page ? ` data-page="${auth.page}"` : ''} class="auth-main">${auth.heading === false ? '' : `<h1 class="sr-only">${escapeHtml(title)}</h1>`}${auth.body}</main>`
     : null;
   return `<!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeHtml(fullTitle)}</title>
-<meta name="description" content="${description}"><meta name="robots" content="${robots}">
+<meta name="description" content="${escapeHtml(summary)}"><meta name="robots" content="${robots}">
 <meta name="theme-color" content="#fbf2e2"><link rel="canonical" href="${escapeHtml(canonical)}">
 <meta property="og:locale" content="ko_KR"><meta property="og:site_name" content="원하루">
-<meta property="og:title" content="${escapeHtml(fullTitle)}"><meta property="og:description" content="${description}">
+<meta property="og:title" content="${escapeHtml(fullTitle)}"><meta property="og:description" content="${escapeHtml(summary)}">
 <meta property="og:url" content="${escapeHtml(canonical)}">
 <meta property="og:image" content="${escapeHtml(siteUrl() + '/assets/wonharu/cafe.jpg')}">
 <meta name="twitter:card" content="summary_large_image">
@@ -59,9 +46,9 @@ ${content || `<main><div id="wonharu" data-screen="${screen}" data-id="${escapeH
 <h1 class="sr-only">${escapeHtml(title || '원하루')}</h1>
 <noscript>원하루의 원형 시간표를 보려면 JavaScript를 켜주세요.</noscript>
 </div>
-${screen === 'home' ? recommendedCourses() : ''}
 </main>`}
-<footer class="site-foot"><a href="/sailro">기존 세일로 코스</a><a href="/terms">이용약관</a><a href="/privacy">개인정보 처리방침</a><a href="/contact">문의하기</a></footer>
+${auth ? '' : `<script type="application/json" id="wonharu-courses">${JSON.stringify(courseDays()).replaceAll('<', '\\u003c')}</script>`}
+<footer class="site-foot"><a href="/terms">이용약관</a><a href="/privacy">개인정보 처리방침</a><a href="/contact">문의하기</a></footer>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <dialog id="share-box" class="share-box" aria-labelledby="share-title"><form method="dialog">
 <button class="plain icon-button" value="close" aria-label="닫기">${icon('close')}</button>
@@ -72,7 +59,6 @@ ${screen === 'home' ? recommendedCourses() : ''}
 }
 
 wonharuPages.get('/', (req, res, next) => {
-  if (req.query.detail || req.query.category || req.query.region) return next();
   res.type('html').send(render('/', 'home'));
 });
 for (const [path, screen, title] of [['/draw', 'draw', '하루 그리기'], ['/library', 'library', '보관함'], ['/my-calendar', 'calendar', '내 달력'], ['/seoul-events', 'events', '서울 행사 둘러보기']]) {
@@ -82,7 +68,9 @@ wonharuPages.get('/day/:id', (req, res, next) => {
   const { id } = req.params;
   const sample = sampleById(id);
   if (!sample && !validId(id)) return next();
-  res.set('Cache-Control', 'no-store').type('html').send(render('/day/' + id, 'day', sample?.title, id));
+  // 운영자 추천 코스는 검색에 노출하고, 사람들의 하루는 링크로만 연다.
+  res.set('Cache-Control', 'no-store').type('html').send(render('/day/' + id, 'day', sample?.title, id, '', null,
+    sample?.official ? { robots: 'index, follow', description: sample.introduction } : {}));
 });
 
 wonharuPages.get('/seoul-events/:source/:id', (req, res, next) => {
@@ -103,3 +91,30 @@ wonharuPages.get(Object.keys(authPages), (req, res) => {
   res.set('Cache-Control', 'no-store').type('html')
     .send(render(path, 'auth', title, '', '', { page, body: wonharuAuthPage(page, req.query) }));
 });
+
+// 이용약관·개인정보 처리방침·위치 정보·문의
+wonharuPages.get(Object.keys(wonharuPolicies), (req, res) => {
+  const path = req.path.replace(/\/$/, '');
+  const policy = wonharuPolicies[path];
+  res.set('Cache-Control', 'public, max-age=0, s-maxage=3600').type('html')
+    .send(render(path, 'document', policy.title, '', '', { page: 'document', body: policyBody(path), heading: false },
+      { robots: 'index, follow', description: policy.description }));
+});
+
+// 내 정보(계정): 로그인 정보, 비밀번호, 관심사, 로그아웃, 계정 삭제. 동작은 auth-pages.js settings().
+wonharuPages.get('/settings', (_req, res) => {
+  res.set('Cache-Control', 'no-store').type('html').send(render('/settings', 'settings', '내 정보', '', '', { page: 'settings', heading: false,
+    body: `<section class="sketch-sheet settings-page"><header class="settings-head"><h1>내 정보</h1><p>로그인과 계정을 관리해요.</p></header>
+    <p class="form-status" role="status" aria-live="polite" data-auth-status></p>
+    <div class="settings-body" data-settings-body><p role="status">내 정보를 불러오고 있어요…</p></div></section>` }));
+});
+
+// 없는 주소·일시 오류도 원하루 화면으로.
+export function renderWonharuStatus(status) {
+  const missing = status === 404;
+  return render('', 'status', missing ? '페이지를 찾을 수 없어요' : '잠시 후 다시 시도해주세요', '', '', { heading: false,
+    body: `<section class="sketch-sheet status-sheet"><h1>${missing ? '이 페이지는 비어 있어요' : '잠시 후 다시 시도해주세요'}</h1>
+    <p>${missing ? '주소가 바뀌었거나 지워진 페이지예요.' : '정보를 불러오지 못했어요. 잠시 후 새로고침해주세요.'}</p>
+    <p class="status-actions"><a class="crayon" href="/">홈으로</a><a class="pill" href="/draw">하루 그리기</a></p></section>` },
+    { robots: 'noindex, follow' });
+}

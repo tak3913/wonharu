@@ -58,152 +58,6 @@ async function withServer(service, run) {
 const ldBlocks = html => [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(match => JSON.parse(match[1]));
 const meta = (html, attr, name) => html.match(new RegExp(`<meta ${attr}="${name}" content="([^"]*)"`))?.[1];
 
-test('기존 SAIL로 홈페이지는 메타데이터·canonical·OG·Twitter·favicon·JSON-LD를 초기 HTML로 제공한다', async () => {
-  await withServer(fakeService([]), async origin => {
-    const response = await fetch(origin + '/sailro');
-    assert.equal(response.status, 200);
-    const html = await response.text();
-    assert.match(html, /<html lang="ko">/);
-    // 세일로 2주 검증 홈(config/sailro.json validationHome)
-    assert.match(html, /<title>SAIL로 — 누군가의 항로, 나만의 모험\.<\/title>/);
-    assert.equal(meta(html, 'name', 'description'), '다른 사람의 경험을 따라, 새로운 여행을 떠나보세요.');
-    assert.equal(meta(html, 'property', 'og:site_name'), 'SAIL로');
-    assert.match(html, new RegExp(`<link rel="canonical" href="${SITE}/sailro">`));
-    assert.equal(meta(html, 'property', 'og:url'), `${SITE}/sailro`);
-    assert.equal(meta(html, 'property', 'og:image'), `${SITE}/assets/brand/share.jpg`);
-    assert.equal(meta(html, 'name', 'twitter:card'), 'summary_large_image');
-    assert.match(meta(html, 'name', 'robots'), /^index, follow/);
-    assert.equal((html.match(/<h1[\s>]/g) || []).length, 1);
-    assert.match(html, /<a href="\/events">/);
-    assert.equal(ldBlocks(html)[0].name, 'SAIL로');
-  });
-  for (const file of ['favicon.ico', 'favicon.svg', 'apple-touch-icon.png', 'assets/brand/share.jpg', 'assets/seoul-hero-800.webp', 'assets/seoul-hero-1600.webp']) {
-    assert.ok((await stat(new URL(`../public/${file}`, import.meta.url))).size > 0, file);
-  }
-  for (const page of ['admin.html', 'auth-callback.html']) {
-    assert.match(await readFile(new URL(`../public/${page}`, import.meta.url), 'utf8'), /<meta name="robots" content="noindex, nofollow">/);
-  }
-});
-
-test('robots.txt는 공개 페이지를 허용하고 내부 화면을 제외하며 운영 사이트맵을 안내한다', async () => {
-  await withServer(fakeService([]), async origin => {
-    const response = await fetch(`${origin}/robots.txt`);
-    assert.equal(response.status, 200);
-    assert.match(response.headers.get('content-type'), /text\/plain/);
-    const body = await response.text();
-    assert.equal(body, robotsTxt(SITE));
-    for (const line of ['Allow: /', 'Disallow: /api/auth/', 'Disallow: /?detail=', `Sitemap: ${SITE}/sitemap.xml`]) assert.ok(body.includes(line), line);
-    // 관리자·콜백은 차단하지 않아야 크롤러가 noindex 메타를 읽는다.
-    assert.ok(!body.includes('Disallow: /events') && !body.includes('admin') && !body.includes('auth-callback'));
-  });
-});
-
-test('sitemap.xml은 게시·검증·정보가 충분한 행사만 정규 URL로 포함한다', async () => {
-  await withServer(fakeService([event, thin, past]), async origin => {
-    const response = await fetch(`${origin}/sitemap.xml`);
-    assert.equal(response.status, 200);
-    assert.match(response.headers.get('content-type'), /application\/xml/);
-    assert.match(response.headers.get('cache-control'), /s-maxage=3600/);
-    const xml = await response.text();
-    assert.equal(XMLValidator.validate(xml), true);
-    const urls = [new XMLParser().parse(xml).urlset.url].flat().map(item => item.loc);
-    assert.deepEqual(urls, [`${SITE}/`, `${SITE}/discover`, `${SITE}/explore`, `${SITE}/events`, `${SITE}/events/${ID}`], '종료된 행사와 정보 부족 행사는 사이트맵에서 제외');
-    assert.ok(!xml.includes(THIN_ID) && !xml.includes('admin') && urls.every(url => !url.includes('?')));
-    for (const url of urls.slice(2)) assert.equal((await fetch(url.replace(SITE, origin))).status, 200, url);
-  });
-  await withServer(fakeService([]), async origin => {
-    const urls = [new XMLParser().parse(await (await fetch(`${origin}/sitemap.xml`)).text()).urlset.url].flat().map(item => item.loc);
-    assert.deepEqual(urls, [`${SITE}/`, `${SITE}/discover`, `${SITE}/explore`], '데이터가 없으면 가짜 행사 URL을 만들지 않는다');
-  });
-  await withServer(fakeService([], { fail: true }), async origin => {
-    const response = await fetch(`${origin}/sitemap.xml`);
-    assert.equal(response.status, 503);
-    assert.ok(response.headers.get('retry-after'));
-  });
-});
-
-test('공연 상세 페이지는 JavaScript 없이 제목·날짜·장소·설명·canonical·공유 메타·JSON-LD를 제공한다', async () => {
-  await withServer(fakeService([event, thin]), async origin => {
-    const response = await fetch(`${origin}/events/${ID}`);
-    assert.equal(response.status, 200);
-    assert.equal(response.headers.get('x-robots-tag'), null);
-    const html = await response.text();
-    assert.ok(!html.includes('<script>alert(1)</script>'), '사용자 데이터는 HTML 이스케이프한다');
-    assert.ok(html.includes('광교 가을 연극 &lt;script&gt;'));
-    for (const text of ['2099.11.10 ~ 2099.11.10', '광교 공연장', '경기도 수원시 영통구 광교로 1', '관리자가 확인한 공식 공연 소개', '연극', '일정 확인 방법', '내 달력에 담기', '찜하기']) assert.ok(html.includes(text), text);
-    assert.match(html, new RegExp(`<link rel="canonical" href="${SITE}/events/${ID}">`));
-    assert.equal(meta(html, 'property', 'og:url'), `${SITE}/events/${ID}`);
-    assert.equal(meta(html, 'property', 'og:image'), 'https://example.org/poster.jpg');
-    assert.match(meta(html, 'name', 'robots'), /^index, follow/);
-    assert.match(html, /href="\/\?detail=db%3A11111111-1111-1111-1111-111111111111&amp;action=save"/);
-    const [ld, crumbs] = ldBlocks(html);
-    assert.equal(ld['@type'], 'TheaterEvent');
-    assert.equal(ld.startDate, '2099-11-10');
-    assert.equal(ld.endDate, '2099-11-10');
-    assert.equal(ld.location.name, '광교 공연장');
-    assert.equal(ld.location.address.streetAddress, '경기도 수원시 영통구 광교로 1');
-    assert.equal(ld.eventStatus, 'https://schema.org/EventScheduled');
-    assert.ok(!('organizer' in ld) && !('offers' in ld) && !('performer' in ld), '검증되지 않은 필드는 만들지 않는다');
-    assert.equal(crumbs['@type'], 'BreadcrumbList');
-    assert.equal(crumbs.itemListElement.at(-1).item, `${SITE}/events/${ID}`);
-
-    const thinResponse = await fetch(`${origin}/events/${THIN_ID}`);
-    assert.equal(thinResponse.status, 200);
-    assert.equal(thinResponse.headers.get('x-robots-tag'), 'noindex');
-    assert.match(meta(await thinResponse.text(), 'name', 'robots'), /^noindex/);
-  });
-});
-
-test('비공개·미존재·잘못된 ID는 404, 대문자 ID는 정규 URL로 이동, DB 오류는 503이다', async () => {
-  const drafted = createPublicEventsService({ publicClient: { from() { return {
-    select() { return this; }, eq() { return this; }, in() { return this; },
-    maybeSingle: async () => ({ data: { ...row, publication_status: 'draft' }, error: null }),
-  }; } } });
-  await withServer(drafted, async origin => {
-    const response = await fetch(`${origin}/events/${ID}`);
-    assert.equal(response.status, 404, 'draft 행사는 공개 페이지가 없다');
-    assert.equal(response.headers.get('x-robots-tag'), 'noindex');
-    assert.ok(!(await response.text()).includes('광교 가을 연극'));
-  });
-  await withServer(fakeService([event]), async origin => {
-    assert.equal((await fetch(`${origin}/events/99999999-9999-9999-9999-999999999999`)).status, 404);
-    assert.equal((await fetch(`${origin}/events/not-a-uuid`)).status, 404);
-    const upper = await fetch(`${origin}/events/ABCDEF01-1111-1111-1111-111111111111`, { redirect: 'manual' });
-    assert.equal(upper.status, 301);
-    assert.equal(upper.headers.get('location'), '/events/abcdef01-1111-1111-1111-111111111111');
-    for (const path of ['/exhibitions/12345', '/shows/PF123456', '/no-such-page']) {
-      const response = await fetch(`${origin}${path}`);
-      assert.equal(response.status, 404, path);
-      assert.match(await response.text(), /<meta name="robots" content="noindex, follow">/);
-    }
-  });
-  await withServer(fakeService([], { fail: true }), async origin => {
-    for (const path of [`/events/${ID}`, '/events']) {
-      const response = await fetch(`${origin}${path}`);
-      assert.equal(response.status, 503, path);
-      assert.equal(response.headers.get('cache-control'), 'no-store');
-      assert.equal(response.headers.get('x-robots-tag'), 'noindex');
-    }
-  });
-});
-
-test('공개 행사 목록은 상세 페이지로 실제 링크를 제공하고 비어 있으면 색인하지 않는다', async () => {
-  await withServer(fakeService([event, past]), async origin => {
-    const response = await fetch(`${origin}/events`);
-    assert.equal(response.status, 200);
-    const html = await response.text();
-    assert.ok(html.includes(`<a href="/events/${ID}">`));
-    assert.ok(!html.includes(PAST_ID), '종료된 행사는 목록에서 제외');
-    assert.match(html, new RegExp(`<link rel="canonical" href="${SITE}/events">`));
-    assert.match(meta(html, 'name', 'robots'), /^index/);
-  });
-  await withServer(fakeService([]), async origin => {
-    const response = await fetch(`${origin}/events`);
-    assert.equal(response.status, 200);
-    assert.equal(response.headers.get('x-robots-tag'), 'noindex');
-  });
-});
-
 test('API 응답은 noindex 헤더를 가지며 기존 JSON 오류 형식을 유지한다', async () => {
   await withServer(fakeService([]), async origin => {
     const response = await fetch(`${origin}/api/not-found`);
@@ -233,35 +87,21 @@ test('구조화 데이터와 색인 판단은 검증된 값만 사용하고 리�
   assert.equal(eventMarkupAllowed({ ...run, category: 'festival', startDate: '2099.05.01', endDate: '2099.05.03' }), true);
 });
 
-test('JSON-LD는 스크립트 종료 문자열을 이스케이프한다', async () => {
-  await withServer(fakeService([{ ...event, synopsis: `${event.synopsis} </script><img src=x>` }]), async origin => {
-    const html = await (await fetch(`${origin}/events/${ID}`)).text();
-    const blocks = ldBlocks(html);
-    assert.ok(blocks[0].description.includes('</script>'));
-    assert.equal((html.match(/<\/script>/g) || []).length, 2);
-  });
-});
 
-test('배포 SEO 검증 스크립트는 로컬 Express에서 모든 항목을 통과한다', async () => {
-  const { verifySeo } = await import('../scripts/verify-seo.js');
-  await withServer(fakeService([event, thin]), async origin => {
-    const results = await verifySeo(origin);
-    assert.deepEqual(results.filter(row => !row.passed), []);
-    assert.ok(results.some(row => row.name === `사이트맵 URL /events/${ID}`));
+test('robots.txt와 sitemap.xml은 원하루 공개 화면(홈·서울 행사·추천 코스·정책)만 안내한다', async () => {
+  await withServer(fakeService([]), async origin => {
+    const robots = await (await fetch(origin + '/robots.txt')).text();
+    assert.match(robots, /Disallow: \/draw/);
+    assert.match(robots, /Disallow: \/settings/);
+    assert.match(robots, new RegExp(`Sitemap: ${SITE}/sitemap.xml`));
+    const response = await fetch(origin + '/sitemap.xml');
+    assert.equal(response.status, 200);
+    const xml = await response.text();
+    assert.equal(XMLValidator.validate(xml), true);
+    const urls = [new XMLParser().parse(xml).urlset.url].flat().map(item => item.loc);
+    assert.ok(urls.includes(SITE + '/'));
+    assert.ok(urls.includes(SITE + '/seoul-events'));
+    assert.ok(urls.includes(SITE + '/day/seongsu-forest-night-view'));
+    assert.ok(urls.every(url => !/\/(courses|journals|community|events)\b/.test(url)));
   });
-  await assert.rejects(verifySeo('https://user:pw@example.test/'), /인증정보/);
-});
-
-test('여러 날 이어지는 공연은 회차 정보 없이 Event 구조화 데이터를 넣지 않고 공식 링크·출처는 표시한다', async () => {
-  const linked = mapPublicEvent({ ...row, id: RUN_ID, title: '장기 공연', start_date: '2099-11-01', end_date: '2099-12-31',
-    details: { genre: '연극', official_url: 'https://example.org/official', source_name: '광교문화재단 공지' } });
-  await withServer(fakeService([linked]), async origin => {
-    const html = await (await fetch(`${origin}/events/${RUN_ID}`)).text();
-    const blocks = ldBlocks(html);
-    assert.deepEqual(blocks.map(block => block['@type']), ['BreadcrumbList']);
-    assert.match(meta(html, 'name', 'robots'), /^index/, 'Event 마크업이 없어도 페이지 색인은 유지');
-    assert.ok(html.includes('href="https://example.org/official"'));
-    assert.ok(html.includes('출처: 광교문화재단 공지'));
-  });
-  assert.deepEqual(mapPublicEvent({ ...row, details: { official_url: 'javascript:alert(1)' } }).ticketLinks, []);
 });

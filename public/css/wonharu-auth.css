@@ -75,3 +75,45 @@
   .auth-visual-title{font-size:27px}
   .auth-panel{padding:22px 18px 26px}
 }
+
+/* 스케치북 한 장(정책·내 정보·안내) */
+.sketch-sheet{position:relative;max-width:860px;margin:0 auto;padding:clamp(34px,5vw,54px) clamp(18px,4vw,48px) 30px;border:1.5px solid var(--line);border-radius:22px 30px 26px 34px / 30px 22px 34px 26px;background:var(--light) url('/assets/wonharu/paper.svg');box-shadow:0 3px 8px #7b4e1b14}
+.sketch-sheet:before{content:'';position:absolute;inset:0 0 auto;height:22px;background:radial-gradient(circle at 12px 11px,#cdb99c 0 5px,transparent 5.5px) 0 0/44px 22px repeat-x;opacity:.75;pointer-events:none}
+.sketch-sheet h1{margin:0 0 6px;font:700 clamp(38px,4.4vw,52px)/1 var(--hand);letter-spacing:-.03em}
+.sketch-sheet>header p,.settings-head p{margin:0;color:var(--soft)}
+.policy-page section{margin-top:22px}
+.policy-page h2,.settings-section h2{margin:0 0 6px;font:700 30px/1.05 var(--hand)}
+.policy-page p,.policy-page li{line-height:1.7;word-break:keep-all}
+.policy-page ul{padding-left:20px;margin:6px 0}
+.policy-page a,.settings-card a{color:var(--blue);text-decoration:underline;text-underline-offset:3px}
+.policy-draft{margin:14px 0 0;padding:8px 12px;border-radius:12px;background:#fff1b8;font-size:14px}
+.policy-links{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:28px;padding-top:14px;border-top:1.5px dashed #cdb99c;font-size:14px}
+.policy-links a{color:var(--soft);text-decoration:underline;text-underline-offset:3px}
+.policy-links a[aria-current]{color:var(--ink);font-weight:700}
+.settings-body{display:grid;gap:26px;margin-top:18px}
+.settings-section{display:grid;gap:12px;scroll-margin-top:16px}
+.settings-card{border:1.5px dashed #cdb99c;border-radius:18px;padding:14px 16px;background:#fffaf080;display:grid;gap:10px}
+.settings-card[data-danger]{border-color:#d79a9a}
+.settings-card h3{margin:0;font:700 25px/1 var(--hand)}
+.settings-card p{margin:0;word-break:keep-all}
+.settings-dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0}
+.settings-dl dt{color:var(--soft);font-size:14px}.settings-dl dd{margin:0;font-weight:650;overflow-wrap:anywhere}
+.settings-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.settings-list li{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.settings-links{margin:0;padding-left:18px;display:grid;gap:4px}
+.settings-form{display:grid;gap:12px}
+.settings-form .chip-group div{display:flex;flex-wrap:wrap;gap:7px;margin-top:6px}
+.faq details{border-bottom:1px dashed #cdb99c;padding:8px 0}
+.faq summary{cursor:pointer;font-weight:650}
+.faq p{margin:6px 0 0;color:var(--soft)}
+.badge{font-size:12px;border:1px solid #b9a78d;border-radius:20px;padding:2px 8px}
+.button{display:inline-flex;align-items:center;justify-content:center;justify-self:start;min-height:42px;padding:6px 16px;border:1.5px solid #b9a78d;border-radius:30px 26px 32px 24px / 24px 30px 26px 32px;background:#fffaf0;font:700 21px/1 var(--hand);color:var(--ink);cursor:pointer}
+.button.primary{background:repeating-linear-gradient(-27deg,#fff6c16b 0 1px,transparent 1.2px 5px),#ffda61;border-color:#d1982a77}
+.button.danger{background:#f6c3c3;border-color:#c97d7d;color:#5c1f22}
+.button.small{min-height:34px;font-size:18px}
+.status-sheet{text-align:center}.status-sheet p{color:var(--soft)}
+.status-actions{display:flex;justify-content:center;gap:10px;margin-top:18px}
+.callback-sheet{max-width:440px;text-align:center;display:grid;justify-items:center;gap:8px}
+.callback-spinner{width:34px;height:34px;border:4px solid #f2d27a;border-top-color:#1465a9;border-radius:50%;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){.callback-spinner{animation:none}}

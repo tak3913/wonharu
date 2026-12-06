@@ -21,43 +21,6 @@ test('홈은 헤더·배너·4개 카테고리·확대 달력·이번 달 공연
   assert.equal((html.match(/<h1[\s>]/g) || []).length, 1);
 });
 
-test('탐색 페이지는 고유 메타·검색·유형 탭·필터를 갖고 홈과 같은 모달·인증 영역을 공유한다', async () => {
-  const [home, explore] = await Promise.all([read('culture-calendar.html'), read('explore.html')]);
-  assert.match(explore, /<link rel="canonical" href="https:\/\/sailro\.vercel\.app\/explore">/);
-  assert.match(explore, /<title>공연·전시 찾기 \|/);
-  assert.match(explore, /<meta name="description" content="[^"]{30,}">/);
-  assert.equal((explore.match(/<h1[\s>]/g) || []).length, 1);
-  for (const id of ['searchForm', 'typeTabs', 'periodFilter', 'regionFilter', 'cityFilter', 'districtFilter', 'genreFilter', 'sortFilter', 'perfScrollTrack', 'loadMore']) assert.ok(explore.includes(`id="${id}"`), id);
-  assert.deepEqual([...explore.matchAll(/data-event-region="([a-z]+)"/g)].map(match => match[1]), ['all', 'seoul', 'gyeonggi', 'incheon']);
-  assert.deepEqual([...explore.matchAll(/data-type="([a-z_]+)"/g)].map(match => match[1]), ['all', 'performance', 'festival', 'flea_market', 'street_performance', 'indoor_performance', 'exhibition']);
-  assert.ok(shared(home).length > 1000);
-  assert.equal(shared(explore), shared(home), '모달 마크업은 두 페이지가 같아야 한다');
-  for (const id of ['categoryModal', 'showDetailModal', 'saveEventModal', 'favoritesModal', 'authModal', 'dateModal', 'toast']) assert.ok(shared(home).includes(`id="${id}"`), id);
-  assert.ok(explore.includes('<a href="/events">'), '서버 렌더링 공개 행사 목록으로 연결');
-  const vercel = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
-  // /explore는 기능 플래그(eventSearch)를 거치도록 Express가 처리한다(세일로 검증, config/sailro.json).
-  assert.deepEqual(vercel.rewrites, [{ source: '/calendar', destination: '/calendar.html' }]);
-});
-
-test('/explore와 /calendar 경로는 Express에서도 각 전용 페이지를 반환한다', async () => {
-  const { default: app } = await import('../server.js');
-  const server = app.listen(0, '127.0.0.1');
-  const previous = process.env.SAILRO_FLAGS;
-  process.env.SAILRO_FLAGS = 'eventSearch:on'; // 세일로 검증 기간에는 기본으로 숨겨져 있다.
-  try {
-    await once(server, 'listening');
-    for (const [path, id] of [['/explore', 'explorePage'], ['/calendar', 'calendarPage']]) {
-      const response = await fetch(`http://127.0.0.1:${server.address().port}${path}`);
-      assert.equal(response.status, 200);
-      assert.match(response.headers.get('content-type'), /text\/html/);
-      assert.ok((await response.text()).includes(`id="${id}"`));
-    }
-  } finally {
-    if (previous === undefined) delete process.env.SAILRO_FLAGS; else process.env.SAILRO_FLAGS = previous;
-    await new Promise(resolve => server.close(resolve));
-  }
-});
-
 test('카테고리 모달용 upcoming 조회는 종료되지 않은 게시 행사만 요청한다', async () => {
   assert.equal(parseEventFilters({ upcoming: '1', category: 'festival' }).upcoming, true);
   assert.equal(parseEventFilters({}).upcoming, false);
