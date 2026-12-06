@@ -58,9 +58,9 @@ async function withServer(service, run) {
 const ldBlocks = html => [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(match => JSON.parse(match[1]));
 const meta = (html, attr, name) => html.match(new RegExp(`<meta ${attr}="${name}" content="([^"]*)"`))?.[1];
 
-test('SAIL로 홈페이지는 메타데이터·canonical·OG·Twitter·favicon·JSON-LD를 초기 HTML로 제공한다', async () => {
+test('기존 SAIL로 홈페이지는 메타데이터·canonical·OG·Twitter·favicon·JSON-LD를 초기 HTML로 제공한다', async () => {
   await withServer(fakeService([]), async origin => {
-    const response = await fetch(origin);
+    const response = await fetch(origin + '/sailro');
     assert.equal(response.status, 200);
     const html = await response.text();
     assert.match(html, /<html lang="ko">/);
@@ -68,8 +68,8 @@ test('SAIL로 홈페이지는 메타데이터·canonical·OG·Twitter·favicon·
     assert.match(html, /<title>SAIL로 — 누군가의 항로, 나만의 모험\.<\/title>/);
     assert.equal(meta(html, 'name', 'description'), '다른 사람의 경험을 따라, 새로운 여행을 떠나보세요.');
     assert.equal(meta(html, 'property', 'og:site_name'), 'SAIL로');
-    assert.match(html, new RegExp(`<link rel="canonical" href="${SITE}/">`));
-    assert.equal(meta(html, 'property', 'og:url'), `${SITE}/`);
+    assert.match(html, new RegExp(`<link rel="canonical" href="${SITE}/sailro">`));
+    assert.equal(meta(html, 'property', 'og:url'), `${SITE}/sailro`);
     assert.equal(meta(html, 'property', 'og:image'), `${SITE}/assets/brand/share.jpg`);
     assert.equal(meta(html, 'name', 'twitter:card'), 'summary_large_image');
     assert.match(meta(html, 'name', 'robots'), /^index, follow/);

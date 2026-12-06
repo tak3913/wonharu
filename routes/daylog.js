@@ -41,6 +41,7 @@ const memberMenu = `<div class="profile-menu"><button type="button" class="avata
 const brand = (white = false) => `<img class="day-brand" src="${white ? BRAND.whiteLogo : BRAND.logo}" alt="${BRAND.name}" width="516" height="180">`;
 const pages = {
   '/': ['home', HOME_TITLE],
+  '/sailro': ['home', HOME_TITLE],
   '/discover': ['discover', brandTitle('코스 찾기')],
   '/my-log': ['saved', brandTitle('마이로그')],
   '/create-course': ['create', brandTitle('코스 만들기')],
@@ -140,9 +141,9 @@ daylogRouter.get(Object.keys(pages), (req, res) => {
   // Keep published event save/favorite links and legacy calendar entry points working.
   if (req.path === '/' && req.query.detail) return res.sendFile(legacyHome);
   const path = req.path.toLowerCase().replace(/\/$/, '') || '/';
-  if (path === '/' && enabled('validationHome')) {
+  if ((path === '/' || path === '/sailro') && enabled('validationHome')) {
     const today = seoulToday();
-    return res.type('html').send(renderPage('/', 'sailro-home', SAILRO_HOME_TITLE, { description: SAILRO_HOME_DESCRIPTION }, homeBody({ range: weekRange(today), eventSearch: enabled('eventSearch') })));
+    return res.type('html').send(renderPage(path, 'sailro-home', SAILRO_HOME_TITLE, { description: SAILRO_HOME_DESCRIPTION }, homeBody({ range: weekRange(today), eventSearch: enabled('eventSearch') })));
   }
   const [page, title] = pages[path];
   const body = memberPages.includes(page) ? authPage(page, req.query) : page === 'sailro-plans' ? plansBody() : '';

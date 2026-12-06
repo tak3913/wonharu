@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs><pattern id="c" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-30)"><path d="M0 1h6M0 4h6" stroke="#fff9e6" opacity=".65" stroke-width="1"/></pattern></defs>
+<g stroke="#745039" stroke-width=".65">
+<path d="M32 32V3A29 29 0 0 1 57 17Z" fill="#72a5e0"/>
+<path d="M32 32l25-15a29 29 0 0 1 1 29Z" fill="#a2cb75"/>
+<path d="M32 32l26 14a29 29 0 0 1-26 15Z" fill="#f7cf67"/>
+<path d="M32 32v29A29 29 0 0 1 7 47Z" fill="#f5a576"/>
+<path d="M32 32 7 47a29 29 0 0 1-1-29Z" fill="#e789ad"/>
+<path d="M32 32 6 18A29 29 0 0 1 32 3Z" fill="#f7cf67"/>
+<circle cx="32" cy="32" r="29" fill="url(#c)" stroke-width="1.5"/>
+</g><circle cx="32" cy="32" r="2.7" fill="#fff7db" stroke="#745039"/>
+</svg>

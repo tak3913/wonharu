@@ -11,6 +11,8 @@ import { seoRouter } from './routes/seo.js';
 import { renderStatusPage, siteUrl } from './lib/seo.js';
 import { flagGuard } from './lib/sailro-flags.js';
 import { sailroApi } from './routes/sailro.js';
+import { wonharuApi } from './routes/wonharu.js';
+import { wonharuPages } from './routes/wonharu-pages.js';
 
 const app = express();
 // Demo courses are disabled in production by the router; flag the misconfiguration loudly as well.
@@ -42,9 +44,11 @@ app.use('/api/exhibitions', exhibitionsRouter);
 app.use('/api/events', eventsRouter);
 app.use('/api/regions', regionsRouter);
 app.use('/api/sailro', sailroApi);
+app.use('/api/daylog/wonharu', wonharuApi);
 // 세일로 검증용 기능 플래그: 숨긴 기능의 화면 주소는 홈으로 보낸다(/explore 포함).
 app.use(flagGuard);
 app.use(seoRouter);
+app.use(wonharuPages);
 app.use(daylogRouter);
 app.use(express.static(publicDir));
 app.use('/api', (_req, res) => res.status(404).json({ error: '요청한 API가 없습니다.' }));

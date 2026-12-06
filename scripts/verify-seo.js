@@ -23,7 +23,7 @@ export async function verifySeo(origin, { fetcher = fetch, maxDetails = 20 } = {
     expect(response.status === 200, `HTTP ${response.status}`);
     const html = await response.text();
     expect(/<html lang="ko">/.test(html), 'lang="ko" 없음');
-    expect(/<title>(SAIL로 —|이번 주말 서울 행사, 앞뒤 코스까지 한 번에 \| SAIL로|누군가의 데이트 코스를 숏츠처럼)/.test(html), 'title 불일치');
+    expect(/<title>(원하루 —|SAIL로 —|이번 주말 서울 행사, 앞뒤 코스까지 한 번에 \| SAIL로|누군가의 데이트 코스를 숏츠처럼)/.test(html), 'title 불일치');
     expect(META(html, 'name', 'description'), 'description 없음');
     expect(CANONICAL(html)?.startsWith('https://'), 'canonical 없음');
     expect(META(html, 'property', 'og:image'), 'og:image 없음');

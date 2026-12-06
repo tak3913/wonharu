@@ -40,11 +40,11 @@ test('세 출처를 합쳐 동네·무료/유료·코스 수를 붙이고, 한 �
   } finally { if (previous === undefined) delete process.env.SAILRO_COURSES_FILE; else process.env.SAILRO_COURSES_FILE = previous; }
 });
 
-test('홈은 브랜드 문구 아래 추천 항로 → 지역별 코스 → 이번 주 서울 행사 모음 순서다', async () => {
+test('기존 세일로 홈은 브랜드 문구 아래 추천 항로 → 지역별 코스 → 이번 주 서울 행사 모음 순서다', async () => {
   const { default: app } = await import('../server.js');
   const server = app.listen(0); await once(server, 'listening');
   try {
-    const html = await (await fetch(`http://127.0.0.1:${server.address().port}/`)).text();
+    const html = await (await fetch(`http://127.0.0.1:${server.address().port}/sailro`)).text();
     assert.match(html, /data-page="sailro-home"/);
     // 브랜드 기본 문구는 그대로 유지한다.
     assert.match(html, /<title>SAIL로 — 누군가의 항로, 나만의 모험\.<\/title>/);

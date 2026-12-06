@@ -1,0 +1,197 @@
+import express, { Router } from 'express';
+import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { daylogResult, requireUser, serviceClient } from '../lib/supabase.js';
+import { validWebp } from '../lib/daylog-image.js';
+import { fileTypes, parseDay, sampleById, storagePath, validId } from '../lib/wonharu.js';
+import { themes, VIDEO_LIMIT } from '../public/js/wonharu/model.js';
+
+export const wonharuApi = Router();
+const bucket = 'wonharu-media';
+const json = express.json({ limit: '40kb' });
+const fields = 'id,owner,title,location,category,visibility,calendar_date,source_day,cover,stops,revision';
+const prefix = '/api/daylog/wonharu';
+const messages = {
+  400: '일정과 미디어를 확인해주세요.',
+  403: '이용이 제한된 계정이에요. 문의하기에서 확인해주세요.',
+  404: '공개된 하루를 찾을 수 없어요.',
+  409: '다른 곳에서 먼저 저장한 변경이 있어요. 보관함에서 최신 일정표를 열어주세요.',
+  413: '영상은 3MB 이하의 짧은 클립으로 추가해주세요.',
+  429: '요청이 많아요. 잠시 뒤 다시 시도해주세요.',
+  503: '하루에 연결하지 못했어요. 잠시 후 다시 시도해주세요.',
+};
+const fail = (res, status) => res.status(status).json({ error: messages[status] });
+const route = operation => async (req, res) => {
+  res.set('Cache-Control', 'no-store').vary('Authorization');
+  const db = serviceClient();
+  if (!db) return fail(res, 503);
+  try {
+    await operation(req, res, db, db.storage.from(bucket));
+  } catch (error) {
+    return fail(res, messages[error.status] ? error.status : 503);
+  }
+};
+
+const allowWrite = (db, owner, action) => daylogResult(db.rpc('wonharu_write_budget', { p_owner: owner, p_action: action }));
+
+const lookup = (db, id, owner) => {
+  if (!validId(id)) return null;
+  let query = db.from('wonharu_days').select(fields).eq('id', id);
+  query = owner ? query.or('visibility.eq.public,owner.eq.' + owner) : query.eq('visibility', 'public');
+  return daylogResult(query.maybeSingle());
+};
+
+const mediaSlots = day => [
+  ...day.stops.filter(stop => stop.media),
+  ...(day.cover ? [{ id: 'cover', media: day.cover }] : []),
+];
+
+async function present(row, storage, editing = false) {
+  const { id, title, location, category, visibility, stops, cover, revision } = row;
+  const urls = new Map();
+  if (visibility === 'private') {
+    const paths = mediaSlots(row).map(slot => storagePath(row.owner, id, slot.id, slot.media));
+    if (paths.length) {
+      const signed = await daylogResult(storage.createSignedUrls(paths, 900));
+      for (const item of signed) if (item.signedUrl) urls.set(item.path, item.signedUrl);
+    }
+  }
+  const attachment = (slot, media) => {
+    if (!media) return null;
+    const url = visibility === 'public'
+      ? `${prefix}/days/${id}/media/${slot}?v=${revision}`
+      : urls.get(storagePath(row.owner, id, slot, media));
+    if (editing) return { ...media, url: url || null };
+    return url ? { type: media.type, url } : null;
+  };
+  return {
+    id, title, location, category, visibility, date: row.calendar_date, source: row.source_day,
+    cover: attachment('cover', cover),
+    stops: stops.map(({ media, ...stop }) => ({ ...stop, media: attachment(stop.id, media) })),
+    ...(editing ? { revision } : {}),
+  };
+}
+
+wonharuApi.get('/feed', route(async (req, res, db, storage) => {
+  const { theme } = req.query;
+  if (theme !== undefined && (typeof theme !== 'string' || !Object.hasOwn(themes, theme))) return fail(res, 400);
+  let query = db.from('wonharu_days').select(fields).eq('visibility', 'public');
+  if (theme) query = query.eq('category', theme);
+  const rows = await daylogResult(query.order('created_at', { ascending: false }).order('id').limit(30));
+  res.json(await Promise.all(rows.map(row => present(row, storage))));
+}));
+
+wonharuApi.get('/days/:id/media/:stop', route(async (req, res, db, storage) => {
+  const row = await lookup(db, req.params.id);
+  const slot = row && mediaSlots(row).find(slot => slot.id === req.params.stop);
+  if (!slot) return fail(res, 404);
+  const { signedUrl } = await daylogResult(storage.createSignedUrl(storagePath(row.owner, row.id, slot.id, slot.media), 900));
+  res.redirect(302, signedUrl);
+}));
+
+const getDay = owner => route(async (req, res, db, storage) => {
+  const row = await lookup(db, req.params.id, owner ? req.user.id : undefined);
+  if (!row) return fail(res, 404);
+  res.json(await present(row, storage));
+});
+wonharuApi.get('/days/:id', getDay(false));
+wonharuApi.get('/mine/:id', requireUser, getDay(true));
+const ownDay = (db, owner, id) => db.from('wonharu_days').select(fields).eq('id', id).eq('owner', owner);
+wonharuApi.get('/edit/:id', requireUser, route(async (req, res, db, storage) => {
+  if (!validId(req.params.id)) return fail(res, 404);
+  const row = await daylogResult(ownDay(db, req.user.id, req.params.id).maybeSingle());
+  if (!row) return fail(res, 404);
+  res.json(await present(row, storage, true));
+}));
+
+wonharuApi.get('/library', requireUser, route(async (req, res, db, storage) => {
+  const owner = req.user.id;
+  const [mine, reactions] = await Promise.all([
+    daylogResult(db.from('wonharu_days').select(fields).eq('owner', owner).order('created_at', { ascending: false }).limit(60)),
+    daylogResult(db.from('wonharu_reactions').select('day_key,kind').eq('owner', owner).order('created_at', { ascending: false }).limit(300)),
+  ]);
+  const saved = reactions.filter(row => row.kind === 'bookmark').slice(0, 60);
+  const ids = saved.map(row => row.day_key).filter(validId);
+  const publicDays = ids.length ? await daylogResult(db.from('wonharu_days').select(fields).in('id', ids).eq('visibility', 'public')) : [];
+  const known = new Map(await Promise.all(publicDays.map(async row => [row.id, await present(row, storage)])));
+  res.json({
+    mine: await Promise.all(mine.map(row => present(row, storage))),
+    saved: saved.map(row => sampleById(row.day_key) || known.get(row.day_key)).filter(Boolean),
+  });
+}));
+
+wonharuApi.get('/reactions', requireUser, route(async (req, res, db) => {
+  res.json(await daylogResult(db.from('wonharu_reactions').select('day_key,kind').eq('owner', req.user.id).limit(300)));
+}));
+wonharuApi.put('/days/:id/reaction', requireUser, json, route(async (req, res, db) => {
+  const { id } = req.params;
+  const { kind, active } = req.body || {};
+  if (!['like', 'bookmark'].includes(kind) || typeof active !== 'boolean') return fail(res, 400);
+  if (active && !sampleById(id) && !await lookup(db, id)) return fail(res, 404);
+  if (!sampleById(id) && !validId(id)) return fail(res, 404);
+  const table = db.from('wonharu_reactions');
+  const owner = req.user.id;
+  await allowWrite(db, owner, 'reaction');
+  await daylogResult(active
+    ? table.upsert({ owner, day_key: id, kind }, { onConflict: 'owner,day_key,kind', ignoreDuplicates: true })
+    : table.delete().eq('owner', owner).eq('day_key', id).eq('kind', kind));
+  res.status(204).end();
+}));
+
+function videoHeader(body, type) {
+  if (!Buffer.isBuffer(body) || body.length < 16) return false;
+  if (type === 'video/mp4') return body.toString('ascii', 4, 8) === 'ftyp' && body.readUInt32BE(0) >= 16 && body.readUInt32BE(0) <= body.length;
+  return body.readUInt32BE(0) === 0x1a45dfa3 && body.subarray(0, 128).includes(Buffer.from('webm'));
+}
+
+wonharuApi.put('/uploads/:id/:stop', requireUser, express.raw({ type: fileTypes, limit: VIDEO_LIMIT }), route(async (req, res, db, storage) => {
+  const { id, stop } = req.params;
+  const type = req.get('content-type');
+  if (!validId(id) || !fileTypes.includes(type) || (stop === 'cover' ? type !== 'image/webp' : !validId(stop))) return fail(res, 400);
+  if (!(type === 'image/webp' ? validWebp(req.body) : videoHeader(req.body, type))) return fail(res, 400);
+  await allowWrite(db, req.user.id, 'upload');
+  const key = createHash('sha256').update(req.body).digest('hex');
+  const path = storagePath(req.user.id, id, stop, { type, key });
+  const { error } = await storage.upload(path, req.body, { contentType: type, cacheControl: '0', upsert: false });
+  if (error) await daylogResult(storage.info(path));
+  res.json({ type, key });
+}));
+
+wonharuApi.put('/days/:id', requireUser, json, route(async (req, res, db, storage) => {
+  const { id } = req.params;
+  const day = parseDay(req.body);
+  const revision = req.body?.revision ?? 0;
+  if (!validId(id) || !day || !Number.isInteger(revision) || revision < 0 || revision >= 2147483647) return fail(res, 400);
+  const owner = req.user.id;
+  const current = await daylogResult(ownDay(db, owner, id).maybeSingle());
+  const nextRevision = revision + 1;
+  const record = { id, owner, ...day, revision: nextRevision };
+  if (isDeepStrictEqual(current, record)) return res.json({ id, revision: nextRevision });
+  if ((current?.revision ?? 0) !== revision) return fail(res, 409);
+  if (current && current.source_day !== day.source_day) return fail(res, 400);
+  if (!current && day.source_day && !sampleById(day.source_day) && !await lookup(db, day.source_day)) return fail(res, 404);
+
+  await allowWrite(db, owner, 'save');
+  const files = await Promise.all(mediaSlots(day).map(slot => storage.info(storagePath(owner, id, slot.id, slot.media))));
+  if (files.some(file => file.error)) return fail(res, 400);
+
+  let saved;
+  if (current) {
+    saved = await daylogResult(db.from('wonharu_days').update({ ...day, revision: nextRevision })
+      .eq('id', id).eq('owner', owner).eq('revision', revision).select('id').maybeSingle());
+  } else {
+    const { error } = await db.from('wonharu_days').insert(record);
+    if (error && error.code !== '23505') await daylogResult(Promise.resolve({ error }));
+    saved = !error;
+  }
+  if (!saved) {
+    const existing = await daylogResult(ownDay(db, owner, id).maybeSingle());
+    if (!isDeepStrictEqual(existing, record)) return fail(res, 409);
+  }
+  res.json({ id, revision: nextRevision });
+}));
+
+wonharuApi.use((error, _req, res, next) => {
+  if (error.status === 413 || error.status === 400) return fail(res, error.status);
+  next(error);
+});

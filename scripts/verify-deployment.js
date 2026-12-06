@@ -27,7 +27,9 @@ export async function verifyDeployment(origin, month, fetcher = fetch) {
     assert.ok(Array.isArray((await response.json())[key]), `Expected ${key} array`);
   };
   await Promise.all([
-    check('/', 200, html('href="/login"')),
+    check('/', 200, html('data-screen="home"')),
+    check('/sailro', 200, html('href="/login"')),
+    check('/day/seongsu-saturday', 200, html('성수에서 보낸 토요일')),
     check('/login', 200, html('login-form')),
     check('/admin.html', 200, html('adminGoogleLogin')),
     check('/auth-callback.html', 200, html('callbackMessage')),

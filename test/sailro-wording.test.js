@@ -18,7 +18,7 @@ test('내비게이션·프로필 메뉴·하단 메뉴·진행 중 대화상자�
   const { default: app } = await import('../server.js');
   const server = app.listen(0); await once(server, 'listening');
   try {
-    for (const path of ['/', '/discover', '/plans']) {
+    for (const path of ['/sailro', '/discover', '/plans']) {
       const html = await (await fetch(`http://127.0.0.1:${server.address().port}${path}`)).text();
       const text = navTexts(html);
       assert.ok(!metaphor.test(text), `${path}: ${text.match(metaphor)?.[0]}`);
