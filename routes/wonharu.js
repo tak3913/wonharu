@@ -1,15 +1,15 @@
 import express, { Router } from 'express';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { daylogResult, requireUser, serviceClient } from '../lib/supabase.js';
 import { validWebp } from '../lib/daylog-image.js';
 import { fileTypes, parseDay, sampleById, storagePath, validId } from '../lib/wonharu.js';
-import { attachmentsFor, themes, VIDEO_LIMIT } from '../public/js/wonharu/model.js';
+import { attachmentsFor, stopsToFollow, themes, validDate, VIDEO_LIMIT } from '../public/js/wonharu/model.js';
 
 export const wonharuApi = Router();
 const bucket = 'wonharu-media';
 const json = express.json({ limit: '40kb' });
-const fields = 'id,owner,title,location,category,visibility,calendar_date,source_day,cover,stops,revision';
+const fields = 'id,owner,title,introduction,location,category,visibility,calendar_date,source_day,cover,stops,revision';
 const prefix = '/api/daylog/wonharu';
 const messages = {
   400: '일정과 미디어를 확인해주세요.',
@@ -47,7 +47,7 @@ const mediaSlots = day => [
 ];
 
 async function present(row, storage, editing = false) {
-  const { id, title, location, category, visibility, stops, cover, revision } = row;
+  const { id, title, introduction, location, category, visibility, stops, cover, revision } = row;
   const urls = new Map();
   if (visibility === 'private') {
     const paths = mediaSlots(row).map(slot => storagePath(row.owner, id, slot.id, slot.media));
@@ -65,7 +65,7 @@ async function present(row, storage, editing = false) {
     return url ? { type: media.type, url } : null;
   };
   return {
-    id, title, location, category, visibility, date: row.calendar_date, source: row.source_day,
+    id, title, introduction, location, category, visibility, date: row.calendar_date, source: row.source_day,
     cover: attachment('cover', cover),
     stops: stops.map(({ media, attachments, ...stop }) => {
       const visible = attachmentsFor({ id: stop.id, media, attachments }).flatMap(({ id, ...item }) => {
@@ -79,9 +79,12 @@ async function present(row, storage, editing = false) {
 }
 
 wonharuApi.get('/feed', route(async (req, res, db, storage) => {
-  const { theme } = req.query;
+  const { theme, q } = req.query;
   if (theme !== undefined && (typeof theme !== 'string' || !Object.hasOwn(themes, theme))) return fail(res, 400);
+  if (q !== undefined && (typeof q !== 'string' || q.length > 72)) return fail(res, 400);
   let query = db.from('wonharu_days').select(fields).eq('visibility', 'public');
+  const term = q?.trim();
+  if (term) query = query.ilike('title', '%' + term.replace(/[\\%_*]/g, value => '\\' + value) + '%');
   if (theme) query = query.eq('category', theme);
   const rows = await daylogResult(query.order('created_at', { ascending: false }).order('id').limit(30));
   res.json(await Promise.all(rows.map(row => present(row, storage))));
@@ -103,6 +106,38 @@ const getDay = owner => route(async (req, res, db, storage) => {
 wonharuApi.get('/days/:id', getDay(false));
 wonharuApi.get('/mine/:id', requireUser, getDay(true));
 const ownDay = (db, owner, id) => db.from('wonharu_days').select(fields).eq('id', id).eq('owner', owner);
+function followedDayId(owner, source, date) {
+  const bytes = createHash('sha256').update(JSON.stringify(['wonharu-follow', owner, source, date])).digest();
+  bytes[6] = (bytes[6] & 0x0f) | 0x80;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = bytes.subarray(0, 16).toString('hex');
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+}
+
+wonharuApi.put('/days/:source/follow/:date', requireUser, route(async (req, res, db) => {
+  const { source, date } = req.params;
+  const builtin = sampleById(source);
+  if ((!builtin && !validId(source)) || !validDate(date)) return fail(res, 400);
+  const owner = req.user.id;
+  const id = followedDayId(owner, source, date);
+  const existing = await daylogResult(ownDay(db, owner, id).maybeSingle());
+  if (existing) return res.json({ id });
+  const original = builtin || await lookup(db, source);
+  if (!original) return fail(res, 404);
+
+  await allowWrite(db, owner, 'save');
+  const { title, location, category, stops } = original;
+  const copied = parseDay({ title, location, category, date, source, visibility: 'private', stops: stopsToFollow(stops, randomUUID) });
+  if (!copied) return fail(res, 400);
+  const { error } = await db.from('wonharu_days').insert({ id, owner, ...copied, revision: 1 });
+  if (error) {
+    if (error.code !== '23505') await daylogResult(Promise.resolve({ error }));
+    const concurrent = await daylogResult(ownDay(db, owner, id).maybeSingle());
+    if (!concurrent) return fail(res, 409);
+  }
+  res.json({ id });
+}));
+
 wonharuApi.get('/edit/:id', requireUser, route(async (req, res, db, storage) => {
   if (!validId(req.params.id)) return fail(res, 404);
   const row = await daylogResult(ownDay(db, req.user.id, req.params.id).maybeSingle());

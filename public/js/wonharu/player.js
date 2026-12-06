@@ -1,68 +1,89 @@
-import { attachmentsFor, dateLabel, stopColor, themeFor, time } from './model.js';
+import { mapLink, renderMap } from '../daylog/map.js';
+import { attachmentsFor, dateLabel, hasLocation, stopColor, themeFor, time } from './model.js';
 import { dial, doodle, escape, icon } from './art.js';
+import { videoThumbnail } from './thumbnail.js';
 
-const mobile = matchMedia('(max-width: 670px)');
-const duration = 3800;
-const isVideo = stop => stop.media?.type.startsWith('video/');
-const pills = (stops, theme) => stops.map((stop, i) => `<button type="button" class="pill" data-stop="${escape(stop.id)}"
-  style="--pill:${stopColor(theme, stop, i)}" aria-pressed="false"><i aria-hidden="true"></i><span>${escape(stop.title)}</span></button>`).join('');
+const photoSceneDuration = 3800;
+const isVideo = media => media?.type.startsWith('video/');
 const playLabel = running => `${icon(running ? 'pause' : 'play', 21)} ${running ? '일시정지' : '하루 재생'}`;
-const clockLabel = minute => `${minute < 720 ? '오전' : '오후'} ${Math.floor(minute / 60) % 12 || 12}시${minute % 60 ? ' ' + minute % 60 + '분' : ''}`;
 
-function mediaMarkup(stop, peek) {
-  if (!stop.media) return `<div class="media-empty">${icon('image', 34)}<span>이 일정에는 사진이나 영상이 없어요.</span></div>`;
-  const src = escape(stop.media.url);
-  if (isVideo(stop)) return `<video src="${src}" playsinline controls preload="metadata" aria-label="${escape(stop.title)} 영상"></video>`;
-  return `<img src="${src}" alt="${escape(stop.place || stop.title)} 사진"${stop.doodle === 'coffee' ? ' class="coffee-photo"' : ''}>${peek ? `<button type="button" class="peek-play" data-action="peek" aria-label="이 장면 크게 보기">${icon('play', 30)}</button>` : ''}`;
+function mediaMarkup(stop, media) {
+  if (!media) return `<div class="media-empty">${icon('image', 34)}<span>이 일정에는 사진이나 영상이 없어요.</span></div>`;
+  const src = escape(media.url);
+  if (isVideo(media)) return `<video src="${src}" playsinline controls preload="metadata" aria-label="${escape(stop.title)} 영상"></video>`;
+  return `<img src="${src}" alt="${escape(stop.place || stop.title)} 사진">`;
 }
-const caption = stop => `<h2>${clockLabel(stop.start)} · ${escape(stop.title)}</h2>${doodle(stop.doodle, 34)}
-  ${stop.place ? `<span class="caption-place">${icon('pin', 15)}${escape(stop.place)}</span>` : ''}`;
 
 const heading = day => day.id === 'seongsu-saturday'
   ? '<em>성수</em>에서 보낸 토요일<span aria-hidden="true">♡</span>'
   : escape(day.title);
 const range = day => `${time(day.stops[0].start)}–${time(day.stops.at(-1).end)}`;
 
-export function mountPlayer(host, day, actions) {
+export function mountPlayer(host, day, actions, { detailed = false } = {}) {
   const { stops } = day;
   const canReact = day.visibility !== 'private';
   const theme = themeFor(day.category);
-  let showCover = Boolean(day.cover);
-  const coverScene = day.cover && { title: day.title, media: day.cover };
-  const coverButton = day.cover ? `<button type="button" class="pill" data-action="cover" aria-pressed="false">${icon('image', 15)} 대표 사진</button>` : '';
-  const stopControls = coverButton + pills(stops, theme);
-  const originLink = day.source ? `<a class="original-link" href="/day/${encodeURIComponent(day.source)}">원본 하루 보기</a>` : '';
+  const videoFrames = new Map();
+  const thumbnails = new AbortController();
   let index = Math.max(0, stops.findIndex(stop => stop.id === day.initial));
-  let running = false, timer, video, hasPlayed = false, mediaIndex = 0;
-  const reactionButton = kind => kind === 'like'
-    ? `<button type="button" class="plain icon-button" data-reaction="like" aria-label="좋아요" aria-pressed="false">${icon('heart', 29)}</button>`
-    : `<button type="button" class="crayon pink" data-reaction="bookmark" aria-pressed="false">${icon('save', 19)}<span>이 하루 저장</span></button>`;
-  host.innerHTML = `<article class="feature">
-  <div class="dial-column"><h1 class="sheet-title${day.id === 'seongsu-saturday' ? ' seongsu-title' : ''}">${heading(day)}</h1>
-  <p class="sheet-sub">${day.date ? dateLabel(day.date) + ' · ' : ''}${day.location ? escape(day.location) + ' · ' : ''}${range(day)} <span class="sample-tag">${escape(theme.label)}</span>${day.sample ? ' <span class="sample-tag">샘플</span>' : ''}</p>
+  let running = false, timer, video, sequenceStarted = false, mediaIndex = 0, showCover = false;
+  let returnControl, returnStop, returnMarker;
+  const originLink = day.source ? `<a class="original-link" href="/day/${encodeURIComponent(day.source)}">원본 하루 보기</a>` : '';
+  const located = detailed ? stops.filter(hasLocation) : [];
+  const detailUrl = '/day/' + encodeURIComponent(day.id);
+  const followUrl = '/draw?follow=' + encodeURIComponent(day.id);
+  const primaryFollow = detailed && canReact
+    ? `<a class="crayon follow-link primary-follow" href="${followUrl}">${icon('follow', 20)} 내 원하루에 추가</a>` : '';
+  const coverPhoto = day.cover ? `<button type="button" class="day-cover" data-action="cover" aria-label="대표 사진 크게 보기">
+    <img src="${escape(day.cover.url)}" alt="${escape(day.title)} 대표 사진"></button>` : '';
+  const row = (stop, i) => {
+    const items = attachmentsFor(stop);
+    const mediaIcon = items.some(isVideo) ? 'video' : items.length ? 'image' : 'right';
+    return `<button type="button" class="schedule-row" data-stop="${escape(stop.id)}"><time>${time(stop.start)}</time>
+      <span class="schedule-dot" style="--stop-ink:${stopColor(theme, stop, i)}" aria-hidden="true"></span>
+      <span class="schedule-text"><strong>${escape(stop.title)}</strong>${stop.place ? `<small>${escape(stop.place)}</small>` : ''}</span>
+      ${icon(mediaIcon, 19)}</button>`;
+  };
+  host.innerHTML = `<article class="feature circle-feature">
+  <header class="circle-intro"><h1 class="sheet-title${day.id === 'seongsu-saturday' ? ' seongsu-title' : ''}">${detailed ? heading(day) : `<a href="${detailUrl}">${heading(day)}</a>`}</h1>
+  <p class="sheet-sub">${day.date ? dateLabel(day.date) + ' · ' : ''}${day.location ? escape(day.location) + ' · ' : ''}${range(day)}
+  <span class="sample-tag">${escape(theme.label)}</span>${day.sample ? ' <span class="sample-tag">샘플</span>' : ''}</p>
+  ${day.introduction ? `<p class="day-introduction">${escape(day.introduction)}</p>` : ''}
+  ${primaryFollow}${coverPhoto}</header>
+  <div class="dial-column">
   <div class="dial-wrap"></div>
-  <div class="dial-actions">${canReact ? reactionButton('like') : ''}<button type="button" class="crayon" data-action="play"></button></div>
-  </div><div class="media-panel">
-  <div class="photo-frame"><div class="scene" data-scene></div></div>
-  <div class="caption" data-caption aria-live="polite"></div><div class="media-pager" data-pager></div>
-  <div class="media-actions"><div class="stop-list" aria-label="일정 선택">${stopControls}</div>
-  ${canReact ? `<div class="secondary-actions"><a class="crayon follow-link" href="/draw?follow=${encodeURIComponent(day.id)}">${icon('follow', 19)} 이 하루 따라 하기</a>${reactionButton('bookmark')}<button type="button" class="plain icon-button" data-action="share" aria-label="공유하기">${icon('share')}</button></div>` : ''}</div>${originLink}
-  </div></article>
+  <div class="dial-actions">${canReact ? `<button type="button" class="plain icon-button" data-reaction="like" aria-label="좋아요" aria-pressed="false">${icon('heart', 29)}</button>` : ''}
+  <button type="button" class="crayon" data-action="play"></button></div></div>
+  <section class="circle-itinerary" aria-label="하루의 일정">
+  <div class="schedule-list">${stops.map(row).join('')}</div>
+  ${canReact ? `<div class="secondary-actions">${detailed ? '' : `<a class="crayon follow-link" href="${followUrl}">${icon('follow', 19)} 이 하루 따라 하기</a>`}
+  <button type="button" class="crayon pink" data-reaction="bookmark" aria-pressed="false">${icon('save', 19)}<span>이 하루 저장</span></button>
+  <button type="button" class="plain icon-button" data-action="share" aria-label="공유하기">${icon('share')}</button></div>` : ''}${originLink}
+  </section>
+  ${located.length ? `<section class="day-route" aria-labelledby="day-route-title">
+    <h2 id="day-route-title">방문 순서</h2><div data-route-map></div>
+    <ol>${located.map((stop, i) => `<li><button type="button" class="plain" data-stop="${escape(stop.id)}">
+      <span>${i + 1}</span><time>${time(stop.start)}</time>${escape(stop.place || stop.title)}</button></li>`).join('')}</ol>
+  </section>` : ''}</article>
   <dialog class="story" aria-label="${escape(day.title)} 하루 재생">
     <div class="story-shell"><div class="story-head"><strong>${escape(day.title)}</strong>
     <button type="button" class="plain icon-button" data-action="close" aria-label="스토리 닫기">${icon('close')}</button></div>
     <div class="story-meter" aria-hidden="true">${stops.map(() => '<span></span>').join('')}</div>
-    <div class="scene" data-scene></div><div class="caption" data-caption aria-live="polite"></div><div class="media-pager" data-pager></div>
-    <div class="stop-list" aria-label="스토리 일정 선택">${stopControls}</div>
-    <div class="story-controls"><button type="button" class="plain" data-action="prev">${icon('left', 19)} 이전</button>
+    <div class="scene" data-scene></div><div class="caption" data-caption aria-live="polite"></div>
+    <div class="media-pager" data-pager></div>
+    <div class="stop-list" aria-label="스토리 일정 선택">${stops.map((stop, i) => `<button type="button" class="pill" data-stop="${escape(stop.id)}"
+      style="--pill:${stopColor(theme, stop, i)}" aria-pressed="false"><i aria-hidden="true"></i><span>${escape(stop.title)}</span></button>`).join('')}</div>
+    <div class="story-controls"><button type="button" class="plain" data-action="prev">${icon('left', 19)} 이전 일정</button>
     <button type="button" class="crayon" data-action="play"></button>
-    <button type="button" class="plain" data-action="next">다음 ${icon('right', 19)}</button></div></div>
+    <button type="button" class="plain" data-action="next">다음 일정 ${icon('right', 19)}</button></div></div>
   </dialog>`;
   const dialog = host.querySelector('.story');
-  const desk = host.querySelector('.media-panel');
   const dialWrap = host.querySelector('.dial-wrap');
+  const routeMap = host.querySelector('[data-route-map]');
+  const markers = located.map(stop => ({ name: stop.place || stop.title, latitude: stop.latitude, longitude: stop.longitude }));
+  const scene = dialog.querySelector('[data-scene]');
+  const pager = dialog.querySelector('[data-pager]');
   const buttons = host.querySelectorAll('[data-action="play"]');
-  let returnFocus;
 
   function syncReactions() {
     for (const button of host.querySelectorAll('[data-reaction]')) {
@@ -72,15 +93,28 @@ export function mountPlayer(host, day, actions) {
     }
   }
 
+  function renderDial() {
+    const focused = dialWrap.contains(document.activeElement) ? document.activeElement.dataset.stop : null;
+    dialWrap.innerHTML = dial(stops, { selected: showCover ? null : stops[index].id, interactive: true, category: day.category, showMedia: true, videoFrames });
+    if (focused) findWedge(focused)?.focus({ preventScroll: true });
+    if (routeMap) {
+      const marker = routeMap.contains(document.activeElement) ? document.activeElement.dataset.mapStop : undefined;
+      routeMap.innerHTML = renderMap({ stops: markers, selected: showCover ? -1 : located.findIndex(stop => stop.id === stops[index].id), interactive: true });
+      if (marker !== undefined) routeMap.querySelector(`[data-map-stop="${Number(marker)}"]`)?.focus({ preventScroll: true });
+    }
+    for (const button of host.querySelectorAll('button[data-stop]')) button.setAttribute('aria-pressed', !showCover && button.dataset.stop === stops[index].id);
+  }
+  const findWedge = id => [...dialWrap.querySelectorAll('[data-stop]')].find(node => node.dataset.stop === id);
+
   function advance() {
     if (!running) return;
     if (mediaIndex + 1 < attachmentsFor(stops[index]).length) {
       mediaIndex++;
-      render();
+      renderScene();
     } else if (index + 1 < stops.length) select(index + 1);
     else {
       running = false;
-      hasPlayed = false;
+      sequenceStarted = false;
       schedule();
     }
   }
@@ -88,61 +122,55 @@ export function mountPlayer(host, day, actions) {
   function schedule() {
     clearTimeout(timer);
     for (const button of buttons) button.innerHTML = playLabel(running);
-    if (!running) {
-      if (video && !video.paused) video.pause();
-      return;
-    }
-    if (video) {
-      const current = video;
-      if (current.ended) current.currentTime = 0;
-      current.play().catch(() => {
-        if (running && current === video) timer = setTimeout(advance, duration);
-      });
-    } else {
-      timer = setTimeout(advance, duration);
-    }
+    if (!running) { video?.pause(); return; }
+    if (!video) { timer = setTimeout(advance, photoSceneDuration); return; }
+    const current = video;
+    if (current.ended) current.currentTime = 0;
+    current.play().catch(() => {
+      if (running && current === video) timer = setTimeout(advance, photoSceneDuration);
+    });
   }
 
-  function render() {
+  function renderScene(autoplay = false) {
     const stop = stops[index];
-    const dialFocus = dialWrap.contains(document.activeElement) ? document.activeElement.dataset.stop : null;
-    dialWrap.innerHTML = dial(stops, { selected: showCover ? null : stop.id, interactive: true, category: day.category, showMedia: !day.sample });
-    if (dialFocus) [...dialWrap.querySelectorAll('[data-stop]')].find(node => node.dataset.stop === dialFocus)?.focus();
-    for (const button of host.querySelectorAll('button[data-stop]')) button.setAttribute('aria-pressed', !showCover && button.dataset.stop === stop.id);
-    for (const button of host.querySelectorAll('[data-action="cover"]')) button.setAttribute('aria-pressed', showCover);
+    const items = showCover ? [] : attachmentsFor(stop);
+    const active = showCover ? day.cover : items[mediaIndex];
+    renderDial();
     dialog.querySelectorAll('.story-meter span').forEach((bar, i) => bar.classList.toggle('on', !showCover && i <= index));
     dialog.querySelector('[data-action="prev"]').disabled = showCover || index === 0;
     dialog.querySelector('[data-action="next"]').disabled = !showCover && index === stops.length - 1;
-    const modal = dialog.open;
-    const active = modal ? dialog : desk;
-    const inactive = modal ? desk : dialog;
-    if (video) video.pause();
-    inactive.querySelector('[data-scene]').replaceChildren();
-    const scene = active.querySelector('[data-scene]');
-    const items = showCover ? [] : attachmentsFor(stop);
-    const pager = active.querySelector('[data-pager]');
-    inactive.querySelector('[data-pager]').replaceChildren();
+    video?.pause();
+    scene.innerHTML = mediaMarkup(showCover ? { title: day.title } : stop, active);
+    dialog.querySelector('[data-caption]').innerHTML = showCover ? '<h2>대표 사진</h2>'
+      : `<h2>${time(stop.start)}–${time(stop.end)} · ${escape(stop.title)}</h2>
+      ${hasLocation(stop) ? `<a class="caption-place" target="_blank" rel="noopener noreferrer" href="${escape(mapLink(stop.latitude, stop.longitude, stop.place || stop.title))}">${icon('pin', 15)}${escape(stop.place || '지도에서 위치 보기')}</a>`
+        : stop.place ? `<span class="caption-place">${icon('pin', 15)}${escape(stop.place)}</span>` : ''}${doodle(stop.doodle, 30)}`;
+    const pagerFocus = pager.contains(document.activeElement) ? document.activeElement.dataset.action : null;
     pager.innerHTML = items.length > 1 ? `<button type="button" class="pill" data-action="prev-media"${mediaIndex === 0 ? ' disabled' : ''} aria-label="이전 사진 또는 영상">${icon('left', 16)}</button>
       <span aria-live="polite">${mediaIndex + 1} / ${items.length}</span>
       <button type="button" class="pill" data-action="next-media"${mediaIndex === items.length - 1 ? ' disabled' : ''} aria-label="다음 사진 또는 영상">${icon('right', 16)}</button>` : '';
-    active.querySelector('[data-caption]').innerHTML = showCover ? '<h2>대표 사진</h2>' : caption(stop);
-    scene.innerHTML = !modal && mobile.matches ? '' : mediaMarkup(showCover ? coverScene : { ...stop, media: items[mediaIndex] }, !modal);
+    if (pagerFocus) {
+      const options = [...pager.querySelectorAll('button:not(:disabled)')];
+      (options.find(button => button.dataset.action === pagerFocus) || options[0])?.focus({ preventScroll: true });
+    }
     video = scene.querySelector('video');
-    const currentVideo = video;
-    video?.addEventListener('ended', () => { if (video === currentVideo) advance(); });
-    const media = scene.querySelector('img,video');
-    media?.addEventListener('error', () => {
-      if (!media.isConnected) return;
+    const current = video;
+    video?.addEventListener('ended', () => { if (current === video) advance(); });
+    scene.firstElementChild?.addEventListener('error', event => {
+      if (!event.target.isConnected) return;
       scene.innerHTML = '<div class="media-empty">이 장면을 불러오지 못했어요.</div>';
       video = null;
       schedule();
     }, { once: true });
     schedule();
+    if (autoplay && !running) video?.play().catch(() => {});
   }
 
   function openStory(control) {
     if (dialog.open) return;
-    returnFocus = control;
+    returnControl = control;
+    returnStop = dialWrap.contains(control) ? control.dataset.stop : null;
+    returnMarker = control?.dataset.mapStop;
     dialog.showModal();
   }
 
@@ -151,15 +179,29 @@ export function mountPlayer(host, day, actions) {
     index = next;
     mediaIndex = 0;
     showCover = false;
-    if (control && mobile.matches) openStory(control);
-    render();
+    if (control) openStory(control);
+    renderScene(Boolean(control));
+  }
+
+  function closeStory(event) {
+    event?.preventDefault();
+    running = false;
+    sequenceStarted = false;
+    schedule();
+    scene.replaceChildren();
+    video = null;
+    dialog.close();
+    const focus = returnStop ? findWedge(returnStop) : returnMarker !== undefined
+      ? routeMap?.querySelector(`[data-map-stop="${Number(returnMarker)}"]`) : returnControl;
+    focus?.focus({ preventScroll: true });
   }
 
   async function onClick(event) {
-    const control = event.target.closest('[data-stop],[data-action],[data-reaction]');
+    const control = event.target.closest('[data-stop],[data-action],[data-reaction],[data-map-stop]');
     if (!control || !host.contains(control)) return;
-    const { stop, action, reaction } = control.dataset;
-    if (stop) return select(stops.findIndex(item => item.id === stop), control);
+    const { stop, action, reaction, mapStop } = control.dataset;
+    const stopId = stop || located[Number(mapStop)]?.id;
+    if (stopId) return select(stops.findIndex(item => item.id === stopId), control);
     if (reaction) {
       control.disabled = true;
       try { await actions.react(day.id, reaction); }
@@ -167,78 +209,68 @@ export function mountPlayer(host, day, actions) {
       return;
     }
     switch (action) {
-      case 'prev': select(index - 1); break;
-      case 'next': select(showCover ? 0 : index + 1); break;
+      case 'prev': select(index - 1, control); break;
+      case 'next': select(showCover ? 0 : index + 1, control); break;
       case 'prev-media':
       case 'next-media':
         mediaIndex += action === 'prev-media' ? -1 : 1;
-        render();
+        renderScene(true);
         break;
       case 'cover':
-        if (mobile.matches) openStory(control);
+        openStory(control);
         showCover = true;
         running = false;
-        hasPlayed = false;
-        render();
+        sequenceStarted = false;
+        renderScene();
         break;
       case 'close': closeStory(); break;
       case 'share': actions.share(day); break;
-      case 'peek': openStory(control); render(); break;
       case 'play':
-        if (running) {
-          running = false;
-          schedule();
-          break;
-        }
-        running = true;
-        showCover = false;
-        const opensStory = mobile.matches && !dialog.open;
-        if (opensStory) openStory(control);
-        if (!hasPlayed) {
-          index = 0;
-          mediaIndex = 0;
-          hasPlayed = true;
-          render();
-        } else if (opensStory) {
-          render();
-        } else {
-          schedule();
-        }
+        openStory(control);
+        running = !running;
+        if (running && !sequenceStarted) {
+          sequenceStarted = true;
+          select(0);
+        } else schedule();
         break;
     }
   }
 
   function onKey(event) {
-    if (event.target.matches('.wedge[data-stop]') && ['Enter', ' '].includes(event.key)) {
-      event.preventDefault();
-      select(stops.findIndex(stop => stop.id === event.target.dataset.stop), event.target);
-    }
+    if (!event.target.matches('.wedge[data-stop],[data-map-stop]') || !['Enter', ' '].includes(event.key)) return;
+    event.preventDefault();
+    const stopId = event.target.dataset.stop || located[Number(event.target.dataset.mapStop)]?.id;
+    select(stops.findIndex(stop => stop.id === stopId), event.target);
   }
 
-  function closeStory(event) {
-    event?.preventDefault();
-    dialog.close();
-    running = false;
-    render();
-    if (returnFocus?.isConnected) returnFocus.focus();
-    else host.querySelector('[data-action="play"]')?.focus();
+  const previews = [...new Set(stops.map(stop => attachmentsFor(stop)[0]).filter(item => isVideo(item) && item.url).map(item => item.url))];
+  async function loadThumbnails() {
+    while (previews.length && !thumbnails.signal.aborted) {
+      const url = previews.shift();
+      const poster = await videoThumbnail(url, thumbnails.signal);
+      if (!poster || thumbnails.signal.aborted) continue;
+      videoFrames.set(url, poster);
+      renderDial();
+    }
   }
 
   host.addEventListener('click', onClick);
   host.addEventListener('keydown', onKey);
   dialog.addEventListener('cancel', closeStory);
-  mobile.addEventListener('change', render);
   syncReactions();
-  render();
+  renderDial();
+  schedule();
+  void loadThumbnails();
+  void loadThumbnails();
   return {
     syncReactions,
     destroy() {
+      thumbnails.abort();
       running = false;
       clearTimeout(timer);
       video?.pause();
       dialog.removeEventListener('cancel', closeStory);
       if (dialog.open) dialog.close();
-      mobile.removeEventListener('change', render);
       host.removeEventListener('click', onClick);
       host.removeEventListener('keydown', onKey);
     },

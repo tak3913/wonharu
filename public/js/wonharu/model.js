@@ -1,4 +1,5 @@
 export const DAY_MINUTES = 1440;
+export const INTRO_LIMIT = 140;
 export const MAX_STOPS = 12;
 export const MAX_STOP_MEDIA = 4;
 export const MAX_DAY_MEDIA = 20;
@@ -25,8 +26,16 @@ export const validDate = value => typeof value === 'string' && /^[1-9]\d{3}-\d{2
 export const attachmentsFor = stop => stop.attachments ?? (stop.media ? [{ id: stop.id, ...stop.media }] : []);
 export const dateLabel = value => value ? value.replaceAll('-', '.') : '';
 
+export function hasLocation(stop) {
+  return Number.isFinite(stop?.latitude) && Math.abs(stop.latitude) <= 90
+    && Number.isFinite(stop?.longitude) && Math.abs(stop.longitude) <= 180;
+}
+
 export function stopsToFollow(stops, newId) {
-  return stops.map(({ start, end, title, place }) => ({ id: newId(), start, end, title, place, media: null }));
+  return stops.map(stop => {
+    const { start, end, title, place, latitude, longitude } = stop;
+    return { id: newId(), start, end, title, place, media: null, ...(hasLocation(stop) ? { latitude, longitude } : {}) };
+  });
 }
 
 const photo = url => ({ type: 'image/webp', url });
@@ -55,6 +64,27 @@ export const samples = [
       { id: 'dog-walk', start: 480, end: 570, title: '아침 산책', place: '우리 동네', doodle: 'paw', media: shot('dog-walk') },
       { id: 'dog-cafe', start: 660, end: 780, title: '반려견 동반 카페', short: '동반 카페', place: '동네 테라스 카페', doodle: 'coffee', media: shot('dog-cafe') },
       { id: 'dog-park', start: 900, end: 1020, title: '공원', place: '동네 공원', doodle: 'leaf', media: shot('dog-park') },
+    ],
+  },
+  {
+    id: 'seongsu-one-day', title: '성수 원하루', location: '성수', category: 'date', sample: true,
+    introduction: '서울숲을 천천히 걷고 커피 한 잔, 응봉산에서 저녁 풍경까지 보는 일정 예시.',
+    cover: photo('/assets/daylog/forest.webp'),
+    stops: [
+      { id: 'forest', start: 800, end: 920, title: '서울숲 산책', place: '서울숲', latitude: 37.5446, longitude: 127.0379, doodle: 'leaf', media: photo('/assets/daylog/forest.webp') },
+      { id: 'coffee', start: 930, end: 1010, title: '커피 한 잔', place: '블루보틀 성수 카페', doodle: 'coffee', media: shot('cafe') },
+      { id: 'view', start: 1050, end: 1110, title: '응봉산 야경', place: '응봉산 팔각정', latitude: 37.54827, longitude: 127.02955 },
+    ],
+  },
+  {
+    id: 'seongsu-hogwarts-day', title: '성수 호그와트 원하루', location: '성수', category: 'date', sample: true,
+    introduction: '호그와트 특별전을 둘러보고 서울숲을 걷는 날의 일정 예시.',
+    cover: photo('/assets/courses/recommendations/seongsu-harry-potter-hogwarts.webp'),
+    stops: [
+      { id: 'lunch', start: 690, end: 765, title: '점심', place: '쵸리상경 성수점' },
+      { id: 'exhibit', start: 780, end: 950, title: '호그와트 특별전', place: '더서울라이티움', doodle: 'gallery' },
+      { id: 'forest', start: 960, end: 1040, title: '서울숲 산책', place: '서울숲', latitude: 37.5446, longitude: 127.0379, doodle: 'leaf', media: photo('/assets/daylog/forest.webp') },
+      { id: 'dinner', start: 1050, end: 1140, title: '저녁', place: '미쁘동 서울숲' },
     ],
   },
 ];

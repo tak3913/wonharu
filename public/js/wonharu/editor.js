@@ -4,7 +4,7 @@ import { imageTypes, limits } from '../daylog/config.js';
 import { dial, escape, icon } from './art.js';
 import { chooseVideoClip } from './clip.js';
 import { mountDialEditor, overlaps } from './dial-editor.js';
-import { attachmentsFor, MAX_DAY_MEDIA, MAX_STOP_MEDIA, MAX_STOPS, VIDEO_LIMIT, minuteAt, ordered, stickerLabels, stopsToFollow, themeFor, themes, time, validDate } from './model.js';
+import { attachmentsFor, hasLocation, INTRO_LIMIT, MAX_DAY_MEDIA, MAX_STOP_MEDIA, MAX_STOPS, VIDEO_LIMIT, minuteAt, ordered, stickerLabels, themeFor, themes, time, validDate } from './model.js';
 
 const uploadPrefix = '/api/daylog/wonharu/uploads/';
 const isVideo = file => file.type.startsWith('video/');
@@ -23,15 +23,15 @@ async function upload(day, slot, blob, access) {
   return result;
 }
 
-export function mountEditor(host, { login, share, source, date, existing }) {
+export function mountEditor(host, { login, share, existing }) {
   const id = existing?.id || crypto.randomUUID();
   const revision = existing?.revision || 0;
-  const origin = existing?.source || source?.id || null;
-  const initial = existing || source;
-  const initialStops = existing?.stops || (source ? stopsToFollow(source.stops, () => crypto.randomUUID()) : []);
+  const origin = existing?.source || null;
+  const initialStops = existing?.stops || [];
+  const placeSearches = new WeakMap();
   const media = new Map();
   let selected, draft, saved = false, preparingMedia = false;
-  host.innerHTML = `<section class="editor-card"><header class="editor-head"><h1>${existing ? '하루 일정표 편집' : source ? '이 하루 따라 하기' : '하루 그리기'}</h1>
+  host.innerHTML = `<section class="editor-card"><header class="editor-head"><h1>${existing ? '하루 일정표 편집' : '하루 그리기'}</h1>
   ${origin ? `<p><a class="original-link" href="/day/${encodeURIComponent(origin)}">원본 하루 보기</a></p>` : ''}</header>
   <form class="editor-form" novalidate>
   <fieldset class="form-fields">
@@ -48,16 +48,18 @@ export function mountEditor(host, { login, share, source, date, existing }) {
     <p class="draw-empty" data-empty>시간표를 그리면 이곳에서 활동 이름을 적고 사진이나 영상을 붙일 수 있어요.</p>
     <details class="day-settings" open><summary>하루 정보</summary>
       <div class="details-grid">
-        <label>하루 제목<input name="title" maxlength="72" required placeholder="예: 성수에서 보낸 토요일" value="${escape(initial?.title)}"></label>
-        <label>하루의 장소<input name="location" maxlength="80" placeholder="선택" value="${escape(initial?.location)}"></label>
-        <label>날짜<input type="date" name="date" value="${escape(existing?.date || date)}" required></label>
-        <label>테마<select name="category">${Object.entries(themes).map(([value, theme]) => `<option value="${value}"${value === (initial?.category || 'everyday') ? ' selected' : ''}>${theme.label}</option>`).join('')}</select></label>
+        <label>하루 제목<input name="title" maxlength="72" required placeholder="예: 성수에서 보낸 토요일" value="${escape(existing?.title)}"></label>
+        <label class="introduction-field">한 줄 소개<textarea name="introduction" maxlength="${INTRO_LIMIT}" rows="2" placeholder="어떤 하루인지 한 줄로 소개해 주세요.">${escape(existing?.introduction)}</textarea></label>
+        <label>하루의 장소<input name="location" maxlength="80" placeholder="선택" value="${escape(existing?.location)}"></label>
+        <label>날짜<input type="date" name="date" value="${escape(existing?.date)}" required></label>
+        <label>테마<select name="category">${Object.entries(themes).map(([value, theme]) => `<option value="${value}"${value === (existing?.category || 'everyday') ? ' selected' : ''}>${theme.label}</option>`).join('')}</select></label>
       </div>
       <fieldset data-id="cover"><legend>하루 대표 사진</legend>
       <label class="pill file-control">${icon('image', 17)} 대표 사진 추가<input class="sr-only" type="file" name="cover" accept="${imageTypes.join(',')}"></label>
       <div class="file-preview"></div></fieldset>
     </details>
     <label class="visibility"><input type="checkbox" name="public"${existing?.visibility === 'public' ? ' checked' : ''}> 홈에 공개하고 링크로 공유</label>
+    <p class="visibility-note">공개하면 등록한 장소·위치와 사진·영상을 누구나 볼 수 있어요.</p>
     <div class="editor-buttons"><button class="crayon" type="submit">${icon('save', 19)} 하루 저장</button>
     <a data-editor-login href="${escape(login())}">저장하려면 로그인</a></div>
     <p class="error" role="status"></p>
@@ -90,6 +92,8 @@ export function mountEditor(host, { login, share, source, date, existing }) {
       id: row.dataset.id,
       title: input(row, 'activity').value.trim(),
       place: input(row, 'place').value.trim(),
+      latitude: Number.isFinite(input(row, 'latitude').valueAsNumber) ? input(row, 'latitude').valueAsNumber : null,
+      longitude: Number.isFinite(input(row, 'longitude').valueAsNumber) ? input(row, 'longitude').valueAsNumber : null,
       start: minuteAt(input(row, 'start').value),
       end: input(row, 'midnight').checked ? 1440 : minuteAt(input(row, 'end').value),
       color: color === '' ? null : Number(color),
@@ -157,7 +161,11 @@ export function mountEditor(host, { login, share, source, date, existing }) {
       <label>시작 시각<input type="time" name="start" required></label>
       <label>종료 시각<input type="time" name="end" required></label>
       <label class="visibility"><input type="checkbox" name="midnight"> 자정에 종료 (24:00)</label>
-      <label>장소<input name="place" maxlength="80" placeholder="선택" value="${escape(stop?.place)}"></label>
+      <div class="stop-location"><div class="place-line"><label>장소<input name="place" maxlength="80" placeholder="선택" value="${escape(stop?.place)}"></label>
+      <button type="button" class="pill" data-find-place>위치 찾기</button></div>
+      <div data-place-results></div><details class="coordinate-fields"><summary>${hasLocation(stop) ? '등록된 위치' : '좌표 직접 입력'}</summary>
+      <div class="details-grid"><label>위도<input type="number" name="latitude" min="-90" max="90" step="any" value="${escape(stop?.latitude)}"></label>
+      <label>경도<input type="number" name="longitude" min="-180" max="180" step="any" value="${escape(stop?.longitude)}"></label></div></details></div>
       <label>색연필<select name="color"></select></label>
       <label>스티커<select name="doodle"></select></label>
       <div class="slot-media"><h3>이 칸에 순간 붙이기</h3><div class="file-tools">
@@ -307,10 +315,54 @@ export function mountEditor(host, { login, share, source, date, existing }) {
     [...steps.children].find(item => item.dataset.select === button.dataset.select)?.focus();
   });
   add.addEventListener('click', () => choose(append().dataset.id, true));
+  async function findPlace(row) {
+    const q = input(row, 'place').value.trim();
+    const results = row.querySelector('[data-place-results]');
+    const button = row.querySelector('[data-find-place]');
+    placeSearches.get(row)?.abort();
+    if (!window.daylogAuth?.token()) {
+      results.innerHTML = '<p role="status">장소 검색은 로그인 후 사용할 수 있어요. 좌표는 직접 입력할 수 있어요.</p>';
+      return;
+    }
+    if (q.length < 2) {
+      results.innerHTML = '<p role="status">장소 이름을 두 글자 이상 입력해주세요.</p>';
+      return;
+    }
+    const controller = new AbortController();
+    placeSearches.set(row, controller);
+    button.disabled = true;
+    results.innerHTML = '<p role="status">장소를 찾고 있어요…</p>';
+    try {
+      const { places } = await request('/places?' + new URLSearchParams({ q }), { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      const matches = (places || []).filter(hasLocation).slice(0, 6);
+      results.innerHTML = matches.length ? `<ul class="place-choices">${matches.map((place, i) => `<li><button class="plain" type="button" data-match="${i}"><strong>${escape(place.name)}</strong>${place.address ? `<small>${escape(place.address)}</small>` : ''}</button></li>`).join('')}</ul>`
+        : '<p role="status">위치를 찾지 못했어요. 장소 이름을 바꾸거나 좌표를 직접 입력해주세요.</p>';
+      for (const match of results.querySelectorAll('[data-match]')) {
+        match.addEventListener('click', () => {
+          const place = matches[Number(match.dataset.match)];
+          input(row, 'place').value = place.name.slice(0, 80);
+          input(row, 'latitude').value = place.latitude;
+          input(row, 'longitude').value = place.longitude;
+          row.querySelector('.coordinate-fields summary').textContent = '등록된 위치';
+          results.replaceChildren();
+          button.focus();
+          refresh();
+        });
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) results.innerHTML = `<p role="status">${escape(error.message)}</p>`;
+    } finally {
+      if (placeSearches.get(row) === controller) button.disabled = false;
+    }
+  }
+
   list.addEventListener('click', event => {
-    const remove = event.target.closest('[data-remove]');
-    if (!remove || preparingMedia) return;
-    const row = remove.closest('[data-id]');
+    const control = event.target.closest('[data-remove],[data-find-place]');
+    if (!control || preparingMedia) return;
+    const row = control.closest('[data-id]');
+    if (control.matches('[data-find-place]')) { void findPlace(row); return; }
+    placeSearches.get(row)?.abort();
     for (const item of entries(row)) removeAttachment(row, item);
     media.delete(row.dataset.id);
     row.remove();
@@ -320,6 +372,13 @@ export function mountEditor(host, { login, share, source, date, existing }) {
   form.addEventListener('input', event => {
     const row = event.target.closest('[data-id]');
     if (event.target.name === 'midnight') input(row, 'end').disabled = event.target.checked;
+    if (event.target.name === 'place') {
+      placeSearches.get(row)?.abort();
+      row.querySelector('[data-place-results]').replaceChildren();
+      input(row, 'latitude').value = '';
+      input(row, 'longitude').value = '';
+      row.querySelector('.coordinate-fields summary').textContent = '좌표 직접 입력';
+    }
     if (event.target.name === 'category') for (const item of rows()) paintOptions(item);
     if ((row && row.dataset.id !== 'cover' && event.target.type !== 'file') || event.target.name === 'category') refresh();
   });
@@ -354,8 +413,17 @@ export function mountEditor(host, { login, share, source, date, existing }) {
       return;
     }
 
+    const badLocation = stops.find(stop => (stop.latitude != null || stop.longitude != null) && !hasLocation(stop));
+    if (badLocation) {
+      choose(badLocation.id);
+      const row = getRow(badLocation.id);
+      row.querySelector('.coordinate-fields').open = true;
+      input(row, 'latitude').focus();
+      status.textContent = '위도와 경도를 모두 올바르게 입력해주세요.';
+      return;
+    }
     const visibility = form.elements.public.checked ? 'public' : 'private';
-    const record = { title, location: form.elements.location.value.trim(), category: form.elements.category.value, visibility, date, source: origin, revision, cover: null, stops };
+    const record = { title, introduction: form.elements.introduction.value.trim(), location: form.elements.location.value.trim(), category: form.elements.category.value, visibility, date, source: origin, revision, cover: null, stops };
     fields.disabled = true;
     try {
       async function store(item) {

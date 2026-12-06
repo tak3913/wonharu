@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { parseDay } from '../lib/wonharu.js';
 import { drawRange, overlaps } from '../public/js/wonharu/dial-editor.js';
-import { point, sector } from '../public/js/wonharu/art.js';
+import { dial, point, sector } from '../public/js/wonharu/art.js';
 import { minuteAt, samples, stopsToFollow, themeFor } from '../public/js/wonharu/model.js';
 
 test('원형 시간표는 실제 시각을 위쪽 00시부터 시계 방향으로 표시한다', () => {
@@ -67,6 +67,38 @@ test('한 칸의 사진·영상은 고유 저장 ID와 순서를 유지하고 �
   assert.deepEqual(parse([{ ...stop, media: first }]).stops[0].media, { type: first.type, key: first.key });
 });
 
+test('피드의 사진과 영상 프레임은 일정 버튼 안에서 해당 시간 칸의 모양대로 잘린다', () => {
+  const photo = '/assets/wonharu/cafe.jpg';
+  const video = '/media/test.webm';
+  const frame = 'data:image/webp;base64,ABC123';
+  const stops = [
+    { id: 'photo', start: 840, end: 960, title: '카페', media: { type: 'image/jpeg', url: photo } },
+    { id: 'video', start: 960, end: 1020, title: '영상', media: { type: 'video/webm', url: video } },
+  ];
+  const rendered = dial(stops, { interactive: true, showMedia: true, videoFrames: new Map([[video, frame]]) });
+  assert.match(rendered, /data-stop="photo"[\s\S]*<g class="dial-media" clip-path="url\(#dial\d+-photo-0-slice\)"[\s\S]*href="\/assets\/wonharu\/cafe.jpg"/);
+  assert.match(rendered, /data-stop="video"[\s\S]*href="data:image\/webp;base64,ABC123"/);
+});
+
+test('공개 하루 소개와 등록한 위치를 저장하며 따라 하기에는 일정과 좌표만 가져온다', () => {
+  const id = randomUUID();
+  const media = { type: 'image/webp', key: 'c'.repeat(64) };
+  const original = {
+    id, title: '서울숲 산책', place: '서울숲', start: 720, end: 825,
+    latitude: 37.5444, longitude: 127.0374, media,
+  };
+  const day = { title: '성수 원하루', introduction: '  서울숲과 카페를 걸어서 만나요.  ', category: 'date', visibility: 'public', stops: [original] };
+  assert.equal(parseDay(day).introduction, '서울숲과 카페를 걸어서 만나요.');
+  assert.equal(parseDay(day).stops[0].longitude, 127.0374);
+  assert.equal(parseDay({ ...day, introduction: '가'.repeat(141) }), null);
+  assert.equal(parseDay({ ...day, stops: [{ ...original, latitude: null }] }), null);
+  assert.equal(parseDay({ ...day, stops: [{ ...original, longitude: 200 }] }), null);
+  const [copy] = stopsToFollow([original], randomUUID);
+  assert.notEqual(copy.id, id);
+  assert.equal(copy.longitude, original.longitude);
+  assert.equal(copy.media, null);
+});
+
 test('홈과 공개 샘플은 원하루로 열리고 기존 성수 코스의 주소는 계속 열린다', async () => {
   const { default: app } = await import('../server.js');
   const server = app.listen(0, '127.0.0.1');
@@ -75,10 +107,19 @@ test('홈과 공개 샘플은 원하루로 열리고 기존 성수 코스의 주
   try {
     const home = await fetch(origin);
     assert.equal(home.status, 200);
-    assert.match(await home.text(), /<title>원하루 — 동그라미로 보는 하루<\/title>/);
+    const html = await home.text();
+    assert.match(html, /<title>원하루 — 동그라미로 보는 하루<\/title>/);
+    assert.match(html, /추천 데이트 코스/);
+    assert.match(html, /href="\/courses\/seongsu-yeonmujang-walk"/);
+    assert.match(html, /href="\/courses\/mangwon-market-river-sunset"/);
     const sample = await fetch(origin + '/day/seongsu-saturday');
     assert.equal(sample.status, 200);
     assert.match(await sample.text(), /성수에서 보낸 토요일 · 원하루/);
+    for (const [slug, title] of [['seongsu-one-day', '성수 원하루'], ['seongsu-hogwarts-day', '성수 호그와트 원하루']]) {
+      const example = await fetch(origin + '/day/' + slug);
+      assert.equal(example.status, 200);
+      assert.ok((await example.text()).includes(title + ' · 원하루'));
+    }
     const legacy = await fetch(origin + '/courses/seongsu-yeonmujang-walk');
     assert.equal(legacy.status, 200);
     assert.match(await legacy.text(), /data-sl-story/);

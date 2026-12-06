@@ -7,7 +7,7 @@ import { mountPlayer } from './player.js';
 const root = document.querySelector('#wonharu');
 const { screen, id } = root.dataset;
 const api = (path, options) => request('/wonharu' + path, options);
-const login = () => '/login?next=' + encodeURIComponent(location.pathname + location.search);
+const login = (returnTo = location.pathname + location.search) => '/login?next=' + encodeURIComponent(returnTo);
 const localKey = 'wonharu:guest-reactions:v1';
 const key = (id, kind) => kind + ':' + id;
 let accountReactions = new Set(), player, toastTimer, authEpoch = 0;
@@ -68,15 +68,17 @@ shareBox.addEventListener('close', () => { shareBox.querySelector('[data-copy]')
 const actions = { hasReaction, react, share };
 function show(host, day) {
   player?.destroy();
-  player = mountPlayer(host, day, actions);
+  player = mountPlayer(host, day, actions, { detailed: screen === 'day' });
 }
 
 function card(day, editable = false) {
   const href = '/day/' + encodeURIComponent(day.id);
-  const label = [themeFor(day.category).label, dateLabel(day.date), day.location, day.visibility === 'private' ? '비공개' : ''].filter(Boolean).join(' · ');
-  const thumbnail = day.cover ? `<img class="card-cover" loading="lazy" src="${escape(day.cover.url)}" alt="">` : icon('right', 19);
-  const link = `<a class="day-card" href="${href}">
-    ${dial(day.stops, { compact: true, category: day.category })}<div><h3>${escape(day.title)}</h3><small>${escape(label)}</small></div>${thumbnail}</a>`;
+  const label = [themeFor(day.category).label, dateLabel(day.date), day.location, day.sample ? '샘플' : '', day.visibility === 'private' ? '비공개' : ''].filter(Boolean).join(' · ');
+  const thumbnail = day.cover ? `<img class="card-cover" loading="lazy" src="${escape(day.cover.url)}" alt="">`
+    : dial(day.stops, { compact: true, category: day.category });
+  const link = `<a class="day-card${day.cover ? ' with-cover' : ''}" href="${href}">${thumbnail}
+    <div><h3>${escape(day.title)}</h3>${day.introduction ? `<p class="card-introduction">${escape(day.introduction)}</p>` : ''}
+    <small>${escape(label)}</small></div>${icon('right', 19)}</a>`;
   return editable
     ? `<article class="own-card">${link}<a class="edit-day" href="/draw?edit=${encodeURIComponent(day.id)}">${icon('pencil', 16)} 일정 편집</a></article>`
     : link;
@@ -84,38 +86,56 @@ function card(day, editable = false) {
 const sample = id => samples.find(day => day.id === id);
 
 function home() {
-  root.innerHTML = `<section class="workspace"><div class="filters" aria-label="하루 분류"></div><div data-feature></div><p class="feed-note" role="status" hidden></p></section>
-  <section class="more"><h2>다른 하루 둘러보기</h2><div class="day-grid"></div></section>`;
+  const courseShelf = root.parentElement.querySelector('.recommended-courses');
+  root.innerHTML = `<section class="workspace"><div class="feed-tools"><div class="filters" aria-label="하루 분류"></div>
+  <form class="day-search" role="search"><label class="sr-only" for="day-query">하루 제목 검색</label>
+  <input type="search" name="q" id="day-query" maxlength="72" placeholder="하루 제목 검색"><button type="submit" class="pill">검색</button></form></div><div data-feature></div><p class="feed-note" role="status" hidden></p></section>
+  <section class="more"><h2>사람들의 추천 원하루</h2><div class="day-grid"></div></section>`;
   const filterList = root.querySelector('.filters');
   const feature = root.querySelector('[data-feature]');
   const more = root.querySelector('.more');
+  if (courseShelf) more.before(courseShelf);
   const notice = root.querySelector('.feed-note');
   const filters = { all: '추천', ...Object.fromEntries(Object.entries(themes).map(([key, theme]) => [key, theme.filter])) };
   const feeds = new Map();
-  let filter = 'all', fetchId = 0;
+  const searchForm = root.querySelector('.day-search');
+  let filter = 'all', search = '', fetchId = 0;
+  const feedKey = (theme, term) => JSON.stringify([theme, term]);
   filterList.innerHTML = Object.entries(filters).map(([id, label]) => `<button class="pill" type="button" data-filter="${id}">${label}</button>`).join('');
 
   function render(keepFeatured = false) {
     for (const button of filterList.children) button.setAttribute('aria-pressed', button.dataset.filter === filter);
-    const days = [...samples, ...(feeds.get(filter) || feeds.get('all') || [])].filter(day => filter === 'all' || filter === day.category);
+    const known = feeds.get(feedKey(filter, search));
+    const fallback = feeds.get(feedKey('all', search)) || [];
+    const publicDays = (known || fallback).filter(day => filter === 'all' || filter === day.category);
+    const publicTitles = new Set(publicDays.map(day => day.title));
+    const examples = samples.filter(day => (filter === 'all' || filter === day.category) && !publicTitles.has(day.title)
+      && (!search || day.title.toLocaleLowerCase().includes(search.toLocaleLowerCase())));
+    const days = search ? [...publicDays, ...examples] : [...examples, ...publicDays];
     if (days.length) {
-      if (!keepFeatured || !feature.querySelector('.feature')) show(feature, days[0]);
+      if (!keepFeatured || feature.dataset.dayId !== days[0].id) {
+        show(feature, days[0]);
+        feature.dataset.dayId = days[0].id;
+      }
     } else {
       player?.destroy();
       player = null;
-      feature.innerHTML = `<h1 class="sheet-title">${feeds.has(filter) ? '아직 공개된 하루가 없어요' : '하루를 둘러보고 있어요…'}</h1><p><a class="crayon" href="/draw">내 하루 그리기</a></p>`;
+      delete feature.dataset.dayId;
+      feature.innerHTML = `<h1 class="sheet-title">${known ? (search ? '찾은 하루가 없어요' : '아직 공개된 하루가 없어요') : '하루를 둘러보고 있어요…'}</h1><p><a class="crayon" href="/draw">내 하루 그리기</a></p>`;
     }
     more.hidden = days.length < 2;
-    more.querySelector('.day-grid').innerHTML = days.slice(1).map(card).join('');
+    more.querySelector('.day-grid').innerHTML = days.slice(1).sort((a, b) => Number(Boolean(a.sample)) - Number(Boolean(b.sample))).map(day => card(day)).join('');
   }
   async function loadFeed() {
-    const theme = filter;
+    const theme = filter, term = search;
     const epoch = ++fetchId;
     notice.hidden = true;
     render();
     try {
-      const query = theme === 'all' ? '' : '?theme=' + theme;
-      feeds.set(theme, await api('/feed' + query, { access: null }));
+      const query = new URLSearchParams();
+      if (theme !== 'all') query.set('theme', theme);
+      if (term) query.set('q', term);
+      feeds.set(feedKey(theme, term), await api('/feed?' + query, { access: null }));
       if (epoch === fetchId) render(true);
     } catch {
       if (epoch !== fetchId) return;
@@ -130,6 +150,14 @@ function home() {
     if (!button || button.dataset.filter === filter) return;
     filter = button.dataset.filter;
     void loadFeed();
+  });
+  searchForm.addEventListener('submit', event => {
+    event.preventDefault();
+    search = searchForm.elements.q.value.trim();
+    void loadFeed();
+  });
+  searchForm.elements.q.addEventListener('input', event => {
+    if (!event.target.value && search) { search = ''; void loadFeed(); }
   });
   void loadFeed();
 }
@@ -236,31 +264,40 @@ function draw() {
   }
   if (!follow) return mountEditor(root, editorActions);
 
-  let syncAuth;
   notice('원본 하루를 불러오고 있어요…');
   const source = sample(follow) || api('/days/' + encodeURIComponent(follow), { access: null });
   Promise.resolve(source).then(day => {
-    notice('이 하루 따라 하기', `<div class="follow-choose">
+    const prefilled = query.get('date');
+    notice('내 원하루에 추가', `<div class="follow-choose">
       <div class="follow-mini">${dial(day.stops, { compact: true, category: day.category })}</div>
       <div><h2>${escape(day.title)}</h2><a class="original-link" href="/day/${encodeURIComponent(day.id)}">원본 하루 보기</a></div>
-      <form class="editor-form"><label>따라 할 날짜<input type="date" name="date" required></label>
-      <button class="crayon" type="submit">${icon('follow', 19)} 내 일정으로 가져오기</button><p role="status"></p></form>
+      <form class="editor-form"><label>따라 할 날짜<input type="date" name="date" value="${validDate(prefilled) ? escape(prefilled) : ''}" required></label>
+      <button class="crayon" type="submit">${icon('follow', 19)} 내 원하루에 추가</button><p role="status"></p></form>
       </div>`);
-    root.querySelector('form').addEventListener('submit', event => {
+    const form = root.querySelector('form');
+    const submit = form.querySelector('[type="submit"]');
+    const status = form.querySelector('[role="status"]');
+    form.addEventListener('submit', async event => {
       event.preventDefault();
-      const date = event.target.elements.date.value;
-      if (!validDate(date)) {
-        event.target.querySelector('[role="status"]').textContent = '따라 할 날짜를 선택해주세요.';
+      const date = form.elements.date.value;
+      if (submit.disabled || !validDate(date)) return;
+      const token = access();
+      if (!token) {
+        const returnTo = '/draw?' + new URLSearchParams({ follow: day.id, date });
+        location.assign(login(returnTo));
         return;
       }
-      syncAuth = mountEditor(root, { ...editorActions, source: day, date });
-      syncAuth();
-      const title = root.querySelector('h1');
-      title.tabIndex = -1;
-      title.focus();
+      submit.disabled = true;
+      status.textContent = '보관함에 내 일정으로 추가하는 중이에요…';
+      try {
+        const { id } = await api('/days/' + encodeURIComponent(day.id) + '/follow/' + date, { method: 'PUT', access: token });
+        location.assign('/draw?edit=' + encodeURIComponent(id));
+      } catch (error) {
+        status.textContent = error.message;
+        submit.disabled = false;
+      }
     });
   }).catch(error => notice(error.message, '<a class="pill" href="/">공개 피드로</a>'));
-  return () => syncAuth?.();
 }
 
 let update;
