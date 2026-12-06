@@ -1,5 +1,8 @@
 export const DAY_MINUTES = 1440;
 export const MAX_STOPS = 12;
+export const MAX_STOP_MEDIA = 4;
+export const MAX_DAY_MEDIA = 20;
+export const CLIP_SECONDS = 3;
 export const VIDEO_LIMIT = 3 * 1024 * 1024;
 
 export const themes = {
@@ -19,6 +22,7 @@ export const minuteAt = value => /^([01]\d|2[0-3]):[0-5]\d$|^24:00$/.test(value)
 export const ordered = stops => [...stops].sort((a, b) => a.start - b.start);
 export const validDate = value => typeof value === 'string' && /^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)
   && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
+export const attachmentsFor = stop => stop.attachments ?? (stop.media ? [{ id: stop.id, ...stop.media }] : []);
 export const dateLabel = value => value ? value.replaceAll('-', '.') : '';
 
 export function stopsToFollow(stops, newId) {

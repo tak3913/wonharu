@@ -1,4 +1,4 @@
-import { dateLabel, stopColor, themeFor, time } from './model.js';
+import { attachmentsFor, dateLabel, stopColor, themeFor, time } from './model.js';
 import { dial, doodle, escape, icon } from './art.js';
 
 const mobile = matchMedia('(max-width: 670px)');
@@ -33,7 +33,7 @@ export function mountPlayer(host, day, actions) {
   const stopControls = coverButton + pills(stops, theme);
   const originLink = day.source ? `<a class="original-link" href="/day/${encodeURIComponent(day.source)}">원본 하루 보기</a>` : '';
   let index = Math.max(0, stops.findIndex(stop => stop.id === day.initial));
-  let running = false, timer, video, hasPlayed = false;
+  let running = false, timer, video, hasPlayed = false, mediaIndex = 0;
   const reactionButton = kind => kind === 'like'
     ? `<button type="button" class="plain icon-button" data-reaction="like" aria-label="좋아요" aria-pressed="false">${icon('heart', 29)}</button>`
     : `<button type="button" class="crayon pink" data-reaction="bookmark" aria-pressed="false">${icon('save', 19)}<span>이 하루 저장</span></button>`;
@@ -44,7 +44,7 @@ export function mountPlayer(host, day, actions) {
   <div class="dial-actions">${canReact ? reactionButton('like') : ''}<button type="button" class="crayon" data-action="play"></button></div>
   </div><div class="media-panel">
   <div class="photo-frame"><div class="scene" data-scene></div></div>
-  <div class="caption" data-caption aria-live="polite"></div>
+  <div class="caption" data-caption aria-live="polite"></div><div class="media-pager" data-pager></div>
   <div class="media-actions"><div class="stop-list" aria-label="일정 선택">${stopControls}</div>
   ${canReact ? `<div class="secondary-actions"><a class="crayon follow-link" href="/draw?follow=${encodeURIComponent(day.id)}">${icon('follow', 19)} 이 하루 따라 하기</a>${reactionButton('bookmark')}<button type="button" class="plain icon-button" data-action="share" aria-label="공유하기">${icon('share')}</button></div>` : ''}</div>${originLink}
   </div></article>
@@ -52,7 +52,7 @@ export function mountPlayer(host, day, actions) {
     <div class="story-shell"><div class="story-head"><strong>${escape(day.title)}</strong>
     <button type="button" class="plain icon-button" data-action="close" aria-label="스토리 닫기">${icon('close')}</button></div>
     <div class="story-meter" aria-hidden="true">${stops.map(() => '<span></span>').join('')}</div>
-    <div class="scene" data-scene></div><div class="caption" data-caption aria-live="polite"></div>
+    <div class="scene" data-scene></div><div class="caption" data-caption aria-live="polite"></div><div class="media-pager" data-pager></div>
     <div class="stop-list" aria-label="스토리 일정 선택">${stopControls}</div>
     <div class="story-controls"><button type="button" class="plain" data-action="prev">${icon('left', 19)} 이전</button>
     <button type="button" class="crayon" data-action="play"></button>
@@ -74,7 +74,10 @@ export function mountPlayer(host, day, actions) {
 
   function advance() {
     if (!running) return;
-    if (index + 1 < stops.length) select(index + 1);
+    if (mediaIndex + 1 < attachmentsFor(stops[index]).length) {
+      mediaIndex++;
+      render();
+    } else if (index + 1 < stops.length) select(index + 1);
     else {
       running = false;
       hasPlayed = false;
@@ -103,7 +106,7 @@ export function mountPlayer(host, day, actions) {
   function render() {
     const stop = stops[index];
     const dialFocus = dialWrap.contains(document.activeElement) ? document.activeElement.dataset.stop : null;
-    dialWrap.innerHTML = dial(stops, { selected: showCover ? null : stop.id, interactive: true, category: day.category });
+    dialWrap.innerHTML = dial(stops, { selected: showCover ? null : stop.id, interactive: true, category: day.category, showMedia: !day.sample });
     if (dialFocus) [...dialWrap.querySelectorAll('[data-stop]')].find(node => node.dataset.stop === dialFocus)?.focus();
     for (const button of host.querySelectorAll('button[data-stop]')) button.setAttribute('aria-pressed', !showCover && button.dataset.stop === stop.id);
     for (const button of host.querySelectorAll('[data-action="cover"]')) button.setAttribute('aria-pressed', showCover);
@@ -116,10 +119,17 @@ export function mountPlayer(host, day, actions) {
     if (video) video.pause();
     inactive.querySelector('[data-scene]').replaceChildren();
     const scene = active.querySelector('[data-scene]');
+    const items = showCover ? [] : attachmentsFor(stop);
+    const pager = active.querySelector('[data-pager]');
+    inactive.querySelector('[data-pager]').replaceChildren();
+    pager.innerHTML = items.length > 1 ? `<button type="button" class="pill" data-action="prev-media"${mediaIndex === 0 ? ' disabled' : ''} aria-label="이전 사진 또는 영상">${icon('left', 16)}</button>
+      <span aria-live="polite">${mediaIndex + 1} / ${items.length}</span>
+      <button type="button" class="pill" data-action="next-media"${mediaIndex === items.length - 1 ? ' disabled' : ''} aria-label="다음 사진 또는 영상">${icon('right', 16)}</button>` : '';
     active.querySelector('[data-caption]').innerHTML = showCover ? '<h2>대표 사진</h2>' : caption(stop);
-    scene.innerHTML = !modal && mobile.matches ? '' : mediaMarkup(showCover ? coverScene : stop, !modal);
+    scene.innerHTML = !modal && mobile.matches ? '' : mediaMarkup(showCover ? coverScene : { ...stop, media: items[mediaIndex] }, !modal);
     video = scene.querySelector('video');
-    video?.addEventListener('ended', advance);
+    const currentVideo = video;
+    video?.addEventListener('ended', () => { if (video === currentVideo) advance(); });
     const media = scene.querySelector('img,video');
     media?.addEventListener('error', () => {
       if (!media.isConnected) return;
@@ -139,6 +149,7 @@ export function mountPlayer(host, day, actions) {
   function select(next, control) {
     if (next < 0 || next >= stops.length) return;
     index = next;
+    mediaIndex = 0;
     showCover = false;
     if (control && mobile.matches) openStory(control);
     render();
@@ -158,6 +169,11 @@ export function mountPlayer(host, day, actions) {
     switch (action) {
       case 'prev': select(index - 1); break;
       case 'next': select(showCover ? 0 : index + 1); break;
+      case 'prev-media':
+      case 'next-media':
+        mediaIndex += action === 'prev-media' ? -1 : 1;
+        render();
+        break;
       case 'cover':
         if (mobile.matches) openStory(control);
         showCover = true;
@@ -180,6 +196,7 @@ export function mountPlayer(host, day, actions) {
         if (opensStory) openStory(control);
         if (!hasPlayed) {
           index = 0;
+          mediaIndex = 0;
           hasPlayed = true;
           render();
         } else if (opensStory) {

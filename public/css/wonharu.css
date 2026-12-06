@@ -184,3 +184,70 @@ main{max-width:1540px;margin:0 auto;padding:16px clamp(16px,3.1vw,46px) 28px;min
   .filters{gap:5px}
   .filters .pill{padding-inline:10px;font-size:21px}
 }
+
+.editor-layout:has(.draw-paper){grid-template-columns:minmax(300px,1.17fr) minmax(0,1fr);gap:clamp(16px,3vw,42px)}
+.draw-paper{background:#fff7e8 url('/assets/wonharu/paper.svg');padding:clamp(12px,2vw,24px)}
+.draw-paper h2{font-size:clamp(27px,3vw,39px);margin:0 0 4px}
+.draw-paper>p{font-size:13px;margin:0;color:var(--soft)}
+.draw-paper .dial{max-width:500px;margin:auto;touch-action:none;user-select:none;cursor:crosshair}
+.draw-paper .dial .hour.minor{font-size:13px}
+.dial-handle{fill:#ffdd74;stroke:#735129;stroke-width:2.3;cursor:grab}
+.dial-handle:hover{fill:#ffc34e;stroke:#53341e}
+.dial-draft{fill:#f4bd49;fill-opacity:.42;stroke:#977022;stroke-width:2.6;pointer-events:none}
+.dial-draft.invalid{fill:#ed8a86;stroke:#9b3638}
+.draw-paper .draw-range{margin:2px 0 9px;font-weight:700;color:#4d3b2e;min-height:20px}
+.draw-paper .draw-range.invalid{color:#9b2d39}
+.draw-tools,.draw-stops,.file-tools{display:flex;justify-content:center;flex-wrap:wrap;gap:7px}
+.draw-stops{margin-top:10px}
+.draw-stops:empty{display:none}
+.draw-stops button{font-size:18px;gap:5px;padding-inline:8px}
+.draw-stops button span{max-width:10ch;overflow:hidden;text-overflow:ellipsis}
+.draw-stops small{font:600 11px/1 var(--system);color:var(--soft)}
+.draw-stops i{width:8px;height:8px;border-radius:50%;background:var(--pill)}
+.editor-detail{min-width:0}
+.editor-detail>[data-stops]>fieldset{margin-top:0;background:#fffaf08f;padding:13px}
+.editor-detail .activity-field,.editor-detail .slot-media{grid-column:1/-1}
+.editor-detail .slot-media{padding:9px 0;border-top:1px solid var(--line)}
+.slot-media h3,.day-settings summary{font:700 24px/1 var(--hand);margin:0 0 8px}
+.day-settings{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:16px;background:#fff9ea9c}
+.day-settings summary{cursor:pointer;margin:0}
+.day-settings[open] summary{margin-bottom:9px}
+.draw-empty{border:1px dashed #ad9371;border-radius:18px;padding:15px}
+.editor-form .file-control{display:inline-flex;align-items:center;justify-content:center;cursor:pointer;font:700 19px/1.1 var(--hand)}
+.file-control:focus-within{outline:3px solid #176eb4;outline-offset:3px}
+.file-tools{justify-content:flex-start}
+.file-preview{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(132px,100%),1fr));gap:7px;margin-top:8px}
+.file-preview:empty{display:none}
+.attachment{border:1px solid var(--line);border-radius:12px;padding:5px;min-width:0;background:#fffaf1}
+.attachment .plain{width:100%;padding:0}
+.attachment .upload-preview{display:block;width:100%;max-height:154px;aspect-ratio:4/3;object-fit:cover}
+.attachment video.upload-preview{object-fit:contain;background:#30241b}
+.attachment .text-button{font-size:13px;padding:7px 5px}
+.media-pager{display:flex;align-items:center;justify-content:center;gap:8px;margin:0 0 9px;font-size:13px}
+.media-pager:empty{display:none}
+.media-pager .pill{min-width:38px;padding-inline:6px}
+.clip-editor,.attachment-viewer{border:1px solid var(--line);color:var(--ink);border-radius:21px;padding:0;background:var(--light) url('/assets/wonharu/paper.svg');max-height:calc(100% - 18px)}
+.clip-editor::backdrop,.attachment-viewer::backdrop{background:#2a2117c2}
+.clip-editor{width:min(480px,calc(100% - 24px))}
+.clip-content{padding:16px}
+.clip-content h2{font:700 33px/1 var(--hand);margin:0 0 12px}
+.clip-content video{display:block;width:100%;height:min(42vh,290px);object-fit:contain;background:#30241b;border-radius:10px}
+.clip-controls{display:grid;gap:8px;margin-top:12px}
+.clip-controls label{display:grid;font-size:13px;font-weight:700}
+.clip-controls input{width:100%;accent-color:#ac4a69}
+.clip-controls output{font-size:13px;font-variant-numeric:tabular-nums}
+.clip-controls .pill{justify-self:start}
+.clip-content footer{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.clip-content p:empty{display:none}
+.attachment-viewer{width:min(750px,calc(100% - 26px));padding:8px}
+.attachment-viewer img{display:block;width:100%;max-height:77vh;object-fit:contain;border-radius:12px;background:#30241b}
+.attachment-viewer .icon-button{float:right;margin-bottom:4px}
+@media(max-width:670px){
+  .editor-layout:has(.draw-paper){gap:12px}
+  .editor-layout .draw-paper{padding:10px}
+  .editor-layout .draw-paper .dial{max-width:430px}
+  .editor-detail,.draw-paper{width:100%}
+}
+@media(max-width:670px){.media-panel>.media-pager{display:none}}
+.editor-form .file-control{position:relative}
+.editor-form .file-control input.sr-only{width:1px;height:1px;min-height:0;padding:0;border:0}

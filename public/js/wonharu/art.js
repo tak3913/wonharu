@@ -1,10 +1,13 @@
-import { stopColor, themeFor, time } from './model.js';
+import { attachmentsFor, stopColor, themeFor, time } from './model.js';
 
 export const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[char]));
 
 const icons = {
+  video: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/>',
+  camera: '<path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="3.5"/>',
+  scissors: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8 8 13 13M8 16l13-13"/>',
   follow: '<rect x="7" y="7" width="13" height="14" rx="2"/><path d="M17 3H5a2 2 0 0 0-2 2v12m8-3h5m-2.5-2.5v5"/>',
   home: '<path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z"/>',
   box: '<path d="m3 8 3-4h12l3 4v11H3zm0 0h18m-11 4h4"/>',
@@ -57,7 +60,7 @@ export const doodle = (name, size = 28) => {
 };
 
 let nextDial = 0;
-export function dial(stops, { selected, interactive = false, compact = false, category } = {}) {
+export function dial(stops, { selected, interactive = false, compact = false, category, editing = false, draft = null, showMedia = false } = {}) {
   const key = 'dial' + ++nextDial;
   const theme = themeFor(category);
   const active = stops.find(stop => stop.id === selected);
@@ -78,6 +81,16 @@ export function dial(stops, { selected, interactive = false, compact = false, ca
       const [stickerX, stickerY] = point(mid, 74);
       wedgeLabels.push(`<g class="wedge-label" transform="translate(${stickerX - 8} ${stickerY - 8})">${doodle(stop.doodle, 16)}</g>`);
     }
+    const media = showMedia && attachmentsFor(stop);
+    if (media?.length) {
+      const photo = media.find(item => item.type.startsWith('image/') && item.url);
+      const [mx, my] = point(mid, 72);
+      const frame = key + '-photo-' + i;
+      const marker = photo
+        ? `<clipPath id="${frame}"><circle r="11"/></clipPath><image href="${escape(photo.url)}" x="-11" y="-11" width="22" height="22" preserveAspectRatio="xMidYMid slice" clip-path="url(#${frame})"/>`
+        : `<g transform="translate(-7 -7)">${icon('play', 14)}</g>`;
+      wedgeLabels.push(`<g class="wedge-label dial-media" transform="translate(${mx} ${my})"><circle r="12" fill="#fff7e5" stroke="#775c48" stroke-width="1.3"/>${marker}</g>`);
+    }
     return `<g${a11y} class="wedge${selected === stop.id ? ' selected' : ''}">
       <path d="${arc}" fill="${color}" fill-opacity=".80" stroke="${color}" stroke-width="2"/>
       <path d="${arc}" fill="url(#${key}-crayon)" class="marks"/></g>`;
@@ -88,20 +101,25 @@ export function dial(stops, { selected, interactive = false, compact = false, ca
     const at = point(i * 60, i % 6 ? 140 : 143);
     const end = point(i * 60, i % 6 ? 145 : 153);
     const [x, y] = point(i * 60, 166);
-    return `<path d="M ${at} L ${end}" stroke="#46362c" stroke-width="${i % 6 ? .8 : 2.3}" opacity="${i % 6 ? .48 : 1}"/>${i % 6 ? '' : `<text class="hour" x="${x}" y="${y + 5}">${String(i).padStart(2, '0')}</text>`}`;
+    return `<path d="M ${at} L ${end}" stroke="#46362c" stroke-width="${i % 6 ? .8 : 2.3}" opacity="${i % 6 ? .48 : 1}"/>${i % 6 && !editing ? '' : `<text class="hour${i % 6 ? ' minor' : ''}" x="${x}" y="${y + 5}">${String(i).padStart(2, '0')}</text>`}`;
   }).join('');
   const position = active && (active.start + active.end) / 2;
-  const pointer = active ? `<g class="dial-pointer" transform="rotate(${position * .25} 180 180)">
+  const pointer = active && !editing ? `<g class="dial-pointer" transform="rotate(${position * .25} 180 180)">
     <path d="M176 180V125l4-10 4 10v55Z" fill="#ffcf40" stroke="#4c3426" stroke-width="2"/>
     <path d="M180 173v-44" stroke="#e78b34" stroke-width="1.5"/>
     <g transform="translate(180 121) scale(.83)">${hand}</g>
   </g>` : '';
+  const draftArc = draft ? `<path class="dial-draft${draft.invalid ? ' invalid' : ''}" d="${sector(draft.start, draft.end)}"/>` : '';
+  const handles = active && editing ? ['start', 'end'].map((edge, index) => {
+    const [x, y] = point(active[edge], 118 + 24 * index);
+    return `<circle class="dial-handle" data-edge="${edge}" data-stop-id="${escape(active.id)}" cx="${x}" cy="${y}" r="11"/>`;
+  }).join('') : '';
   return `<svg class="dial${compact ? ' mini-dial' : ''}" viewBox="${compact ? '29 29 302 302' : '0 0 360 360'}" xmlns="http://www.w3.org/2000/svg" ${interactive ? 'role="group" aria-label="24시간 원형 시간표"' : 'aria-hidden="true"'}>
     <defs><pattern id="${key}-crayon" width="22" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(-32)">
     <path d="M-2 1q12-2 26 .3M-2 4q11 1 25-.5M-2 8 24 7.4M0 11l20 .5M1 13h12" stroke="#fffdf5" stroke-opacity=".64" stroke-width=".8" fill="none"/>
     <path d="M0 6h15m-8 6 14-1" stroke="#735546" stroke-opacity=".22" stroke-width=".65"/></pattern></defs>
     <circle cx="180" cy="180" r="${radius}" fill="#dce9f4" stroke="#7399c1" stroke-width="1.6"/>
-    <circle cx="180" cy="180" r="${radius}" fill="url(#${key}-crayon)"/>${compact ? '' : stamps}${wedges}${ticks}${wedgeLabels.join('')}${pointer}
+    <circle cx="180" cy="180" r="${radius}" fill="url(#${key}-crayon)"/>${compact ? '' : stamps}${wedges}${ticks}${wedgeLabels.join('')}${pointer}${draftArc}${handles}
     <circle class="dial-pin" cx="180" cy="180" r="${compact ? 7 : 9}" fill="#f3a7bf" stroke="#50382f" stroke-width="1.8"/>
     <path class="dial-pin" d="M176 177l7-2m-6 6 7-2" stroke="#fff4e9" stroke-width="1.2"/>
   </svg>`;

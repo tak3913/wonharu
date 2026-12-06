@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { daylogResult, requireUser, serviceClient } from '../lib/supabase.js';
 import { validWebp } from '../lib/daylog-image.js';
 import { fileTypes, parseDay, sampleById, storagePath, validId } from '../lib/wonharu.js';
-import { themes, VIDEO_LIMIT } from '../public/js/wonharu/model.js';
+import { attachmentsFor, themes, VIDEO_LIMIT } from '../public/js/wonharu/model.js';
 
 export const wonharuApi = Router();
 const bucket = 'wonharu-media';
@@ -42,7 +42,7 @@ const lookup = (db, id, owner) => {
 };
 
 const mediaSlots = day => [
-  ...day.stops.filter(stop => stop.media),
+  ...day.stops.flatMap(stop => attachmentsFor(stop).map(({ id, ...media }) => ({ id, media }))),
   ...(day.cover ? [{ id: 'cover', media: day.cover }] : []),
 ];
 
@@ -67,7 +67,13 @@ async function present(row, storage, editing = false) {
   return {
     id, title, location, category, visibility, date: row.calendar_date, source: row.source_day,
     cover: attachment('cover', cover),
-    stops: stops.map(({ media, ...stop }) => ({ ...stop, media: attachment(stop.id, media) })),
+    stops: stops.map(({ media, attachments, ...stop }) => {
+      const visible = attachmentsFor({ id: stop.id, media, attachments }).flatMap(({ id, ...item }) => {
+        const value = attachment(id, item);
+        return value ? [{ id, ...value }] : [];
+      });
+      return { ...stop, media: visible[0] ?? null, attachments: visible };
+    }),
     ...(editing ? { revision } : {}),
   };
 }

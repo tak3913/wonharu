@@ -2,14 +2,18 @@ import { request } from '../daylog/api.js';
 import { compress, uploadWebp } from '../daylog/image.js';
 import { imageTypes, limits } from '../daylog/config.js';
 import { dial, escape, icon } from './art.js';
-import { MAX_STOPS, VIDEO_LIMIT, minuteAt, ordered, stickerLabels, stopsToFollow, themeFor, themes, time, validDate } from './model.js';
+import { chooseVideoClip } from './clip.js';
+import { mountDialEditor, overlaps } from './dial-editor.js';
+import { attachmentsFor, MAX_DAY_MEDIA, MAX_STOP_MEDIA, MAX_STOPS, VIDEO_LIMIT, minuteAt, ordered, stickerLabels, stopsToFollow, themeFor, themes, time, validDate } from './model.js';
 
 const uploadPrefix = '/api/daylog/wonharu/uploads/';
-const videoTypes = ['video/mp4', 'video/webm'];
+const isVideo = file => file.type.startsWith('video/');
+const rangeLabel = ({ start, end }) => start < end ? time(start) + '–' + time(end) : '시간 입력';
 
-async function upload(day, stop, blob, access) {
-  const url = uploadPrefix + day + '/' + stop;
+async function upload(day, slot, blob, access) {
+  const url = uploadPrefix + day + '/' + slot;
   if (blob.type === 'image/webp') return uploadWebp(url, blob, access, () => {});
+  if (blob.size > VIDEO_LIMIT) throw new Error('영상을 3MB 이하의 짧은 구간으로 다듬어주세요.');
   const response = await fetch(url, {
     method: 'PUT', headers: { 'Content-Type': blob.type, Authorization: 'Bearer ' + access },
     body: blob, signal: AbortSignal.timeout(30000),
@@ -24,232 +28,359 @@ export function mountEditor(host, { login, share, source, date, existing }) {
   const revision = existing?.revision || 0;
   const origin = existing?.source || source?.id || null;
   const initial = existing || source;
-  const initialDate = existing?.date || date || '';
   const initialStops = existing?.stops || (source ? stopsToFollow(source.stops, () => crypto.randomUUID()) : []);
   const media = new Map();
-  let selected;
-  let saved = false;
+  let selected, draft, saved = false, preparingMedia = false;
   host.innerHTML = `<section class="editor-card"><header class="editor-head"><h1>${existing ? '하루 일정표 편집' : source ? '이 하루 따라 하기' : '하루 그리기'}</h1>
-  ${origin ? `<p><a class="original-link" href="/day/${encodeURIComponent(origin)}">원본 하루 보기</a>${source ? ' · 시간과 장소를 바꾸고 내 사진을 붙여보세요.' : ''}</p>` : '<p>시간과 장면을 더하면 나만의 원형 시간표가 돼요.</p>'}</header>
-  <div class="editor-layout">
-  <form class="editor-form">
+  ${origin ? `<p><a class="original-link" href="/day/${encodeURIComponent(origin)}">원본 하루 보기</a></p>` : ''}</header>
+  <form class="editor-form" novalidate>
   <fieldset class="form-fields">
-  <div class="details-grid">
-  <label>하루 제목<input name="title" maxlength="72" required placeholder="예: 성수에서 보낸 토요일" value="${escape(initial?.title)}"></label>
-  <label>하루의 장소<input name="location" maxlength="80" placeholder="선택" value="${escape(initial?.location)}"></label>
-  <label>날짜<input type="date" name="date" value="${escape(initialDate)}" required></label>
-  <label>테마<select name="category">${Object.entries(themes).map(([value, theme]) => `<option value="${value}"${value === (initial?.category || 'everyday') ? ' selected' : ''}>${theme.label}</option>`).join('')}</select></label>
-  </div>
-  <fieldset data-id="cover"><legend>하루 대표 사진</legend>
-  <label>대표 사진 추가<input type="file" name="cover" accept="${imageTypes.join(',')}"></label>
-  <div class="file-preview"></div></fieldset>
-  <div data-stops></div>
-  <button type="button" class="pill" data-add>+ 일정 추가</button>
-  <fieldset><legend>공개 범위</legend>
-  <label class="visibility"><input type="checkbox" name="public"${existing?.visibility === 'public' ? ' checked' : ''}> 홈에 공개하고 링크로 공유</label>
-  <p>공개하면 로그인 없이 시간표와 사진·영상을 볼 수 있어요.</p></fieldset>
-  <div class="editor-buttons"><button class="crayon" type="submit">${icon('save', 19)} 하루 저장</button>
-  <a data-editor-login href="${escape(login())}">저장하려면 로그인</a></div>
-  </fieldset>
-  <p class="error" role="status"></p>
-  </form>
-  <aside class="editor-preview" aria-label="시간표 미리보기"><h2>시간표 미리보기</h2><div class="preview-palette" data-palette aria-hidden="true"></div><div data-preview></div><small>00시부터 24시까지</small></aside>
-  </div></section>`;
+  <div class="editor-layout">
+  <section class="editor-preview draw-paper" aria-labelledby="draw-clock">
+    <h2 id="draw-clock">나의 원형 생활계획표</h2><p>빈 곳을 그어 일정을 만들고, 칸 끝을 끌어 시간을 바꿔요.</p>
+    <div class="preview-palette" data-palette aria-hidden="true"></div>
+    <div data-preview></div><p class="draw-range" data-range aria-live="polite"></p>
+    <div class="draw-tools"><button type="button" class="pill" data-add>${icon('pencil', 18)} 시간 직접 입력</button></div>
+    <div class="draw-stops" data-steps aria-label="작성 중인 일정"></div>
+  </section>
+  <div class="editor-detail">
+    <div data-stops></div>
+    <p class="draw-empty" data-empty>시간표를 그리면 이곳에서 활동 이름을 적고 사진이나 영상을 붙일 수 있어요.</p>
+    <details class="day-settings" open><summary>하루 정보</summary>
+      <div class="details-grid">
+        <label>하루 제목<input name="title" maxlength="72" required placeholder="예: 성수에서 보낸 토요일" value="${escape(initial?.title)}"></label>
+        <label>하루의 장소<input name="location" maxlength="80" placeholder="선택" value="${escape(initial?.location)}"></label>
+        <label>날짜<input type="date" name="date" value="${escape(existing?.date || date)}" required></label>
+        <label>테마<select name="category">${Object.entries(themes).map(([value, theme]) => `<option value="${value}"${value === (initial?.category || 'everyday') ? ' selected' : ''}>${theme.label}</option>`).join('')}</select></label>
+      </div>
+      <fieldset data-id="cover"><legend>하루 대표 사진</legend>
+      <label class="pill file-control">${icon('image', 17)} 대표 사진 추가<input class="sr-only" type="file" name="cover" accept="${imageTypes.join(',')}"></label>
+      <div class="file-preview"></div></fieldset>
+    </details>
+    <label class="visibility"><input type="checkbox" name="public"${existing?.visibility === 'public' ? ' checked' : ''}> 홈에 공개하고 링크로 공유</label>
+    <div class="editor-buttons"><button class="crayon" type="submit">${icon('save', 19)} 하루 저장</button>
+    <a data-editor-login href="${escape(login())}">저장하려면 로그인</a></div>
+    <p class="error" role="status"></p>
+  </div></div>
+  </fieldset></form></section>
+  <dialog class="clip-editor" aria-labelledby="clip-title"></dialog>
+  <dialog class="attachment-viewer" aria-label="일정 사진 보기"><button type="button" class="plain icon-button" aria-label="닫기">${icon('close')}</button><img alt="일정 사진"></dialog>`;
+
   const form = host.querySelector('form');
   const fields = form.querySelector('.form-fields');
   const list = form.querySelector('[data-stops]');
-  const add = form.querySelector('[data-add]');
   const preview = host.querySelector('[data-preview]');
+  const chosenRange = host.querySelector('[data-range]');
   const palette = host.querySelector('[data-palette]');
+  const steps = host.querySelector('[data-steps]');
   const status = host.querySelector('.error');
+  const add = form.querySelector('[data-add]');
   const loginLink = host.querySelector('[data-editor-login]');
+  const clipDialog = host.querySelector('.clip-editor');
+  const viewer = host.querySelector('.attachment-viewer');
+  viewer.querySelector('button').addEventListener('click', () => viewer.close());
 
-  function rowData(row) {
-    const get = name => row.querySelector(`[name="${name}"]`);
+  const entries = row => media.get(row.dataset.id) || [];
+  const rows = () => [...list.children];
+  const getRow = id => rows().find(row => row.dataset.id === id);
+  const input = (row, name) => row.querySelector(`[name="${name}"]`);
+  const stopValues = row => {
+    const color = input(row, 'color').value;
     return {
-      id: row.dataset.id, title: get('activity').value.trim(), place: get('place').value.trim(),
-      start: minuteAt(get('start').value), end: get('midnight').checked ? 1440 : minuteAt(get('end').value),
-      media: null,
-      color: get('color').value ? Number(get('color').value) : null,
-      doodle: get('doodle').value || null,
+      id: row.dataset.id,
+      title: input(row, 'activity').value.trim(),
+      place: input(row, 'place').value.trim(),
+      start: minuteAt(input(row, 'start').value),
+      end: input(row, 'midnight').checked ? 1440 : minuteAt(input(row, 'end').value),
+      color: color === '' ? null : Number(color),
+      doodle: input(row, 'doodle').value || null,
     };
-  }
+  };
 
-  function paintOptions(row, color = row.querySelector('[name="color"]').value, sticker = row.querySelector('[name="doodle"]').value) {
+  function paintOptions(row, color = input(row, 'color').value, sticker = input(row, 'doodle').value) {
     const theme = themeFor(form.elements.category.value);
-    const colors = row.querySelector('[name="color"]');
+    const colors = input(row, 'color');
     colors.innerHTML = '<option value="">기본색</option>' + theme.palette.map(([name], i) => `<option value="${i}">${name}</option>`).join('');
     colors.value = theme.palette[color] ? color : '';
-    const doodles = row.querySelector('[name="doodle"]');
+    const doodles = input(row, 'doodle');
     doodles.innerHTML = '<option value="">스티커 없음</option>' + theme.stickers.map(name => `<option value="${name}">${stickerLabels[name]}</option>`).join('');
     doodles.value = theme.stickers.includes(sticker) ? sticker : '';
   }
 
-  function refresh() {
-    const rows = [...list.children];
-    rows.forEach((row, i) => {
-      row.querySelector('legend').textContent = '일정 ' + (i + 1);
-      row.querySelector('[data-remove]').hidden = rows.length === 1;
-    });
-    add.disabled = rows.length >= MAX_STOPS;
-    const stops = ordered(rows.map(rowData).filter(stop => stop.start < stop.end));
+  const dialStops = () => ordered(rows().map(stopValues).filter(stop => stop.start < stop.end));
+  function renderDial() {
     const category = form.elements.category.value;
-    palette.innerHTML = themeFor(category).palette.map(([, color]) => `<i style="--swatch:${color}"></i>`).join('');
-    preview.innerHTML = dial(stops.map(stop => ({ ...stop, title: stop.title || '일정' })), {
-      category, selected, interactive: true,
+    const stops = dialStops().map(stop => {
+      const attachments = entries(getRow(stop.id)).map(({ file, uploaded, url }) => ({ type: file?.type || uploaded.type, url }));
+      return { ...stop, title: stop.title || '새 일정', attachments };
     });
+    preview.innerHTML = dial(stops, { category, selected, interactive: true, editing: true, draft, showMedia: true });
+    const current = draft || stops.find(stop => stop.id === selected);
+    chosenRange.textContent = current ? rangeLabel(current) + (draft?.invalid ? ' · 다른 일정과 겹쳐요' : '') : '00시부터 24시까지';
+    chosenRange.classList.toggle('invalid', Boolean(draft?.invalid));
   }
 
-  function append(stop, focus = false) {
+  function refresh() {
+    for (const row of rows()) row.hidden = row.dataset.id !== selected;
+    form.querySelector('[data-empty]').hidden = Boolean(selected);
+    add.disabled = rows().length >= MAX_STOPS;
+    const theme = themeFor(form.elements.category.value);
+    palette.innerHTML = theme.palette.map(([, color]) => `<i style="--swatch:${color}"></i>`).join('');
+    steps.innerHTML = rows().map(stopValues).map((stop, i) => `<button type="button" class="pill" data-select="${stop.id}" aria-pressed="${stop.id === selected}">
+      <i style="--pill:${theme.palette[stop.color ?? i % theme.palette.length][1]}" aria-hidden="true"></i><span>${escape(stop.title || '새 일정')}</span>
+      <small>${rangeLabel(stop)}</small></button>`).join('');
+    renderDial();
+  }
+
+  function choose(id, focus = false) {
+    selected = id;
+    status.textContent = '';
+    refresh();
+    if (focus) input(getRow(id), 'activity').focus();
+  }
+
+  function setRange(row, { start, end }) {
+    input(row, 'start').value = time(start);
+    input(row, 'midnight').checked = end === 1440;
+    input(row, 'end').disabled = end === 1440;
+    input(row, 'end').value = end === 1440 ? '' : time(end);
+  }
+
+  const pick = (label, glyph, name, accept, attributes = '') => `<label class="pill file-control">${icon(glyph, 17)} ${label}
+    <input class="sr-only" type="file" name="${name}" accept="${accept}" ${attributes}></label>`;
+
+  function append(stop) {
     const row = document.createElement('fieldset');
     row.dataset.id = stop?.id || crypto.randomUUID();
-    row.innerHTML = `<legend></legend><div class="stop-editor">
-    <label>시작 시각<input type="time" name="start" required value="${stop ? time(stop.start) : ''}"></label>
-    <label>종료 시각<input type="time" name="end" required${stop?.end === 1440 ? ' disabled' : ''} value="${stop && stop.end < 1440 ? time(stop.end) : ''}"></label>
-    <label class="visibility"><input type="checkbox" name="midnight"${stop?.end === 1440 ? ' checked' : ''}> 자정에 종료 (24:00)</label>
-    <span></span>
-    <label>활동 이름<input name="activity" maxlength="48" required placeholder="예: 전시" value="${escape(stop?.title)}"></label>
-    <label>장소<input name="place" maxlength="80" placeholder="선택" value="${escape(stop?.place)}"></label>
-    <label>색연필<select name="color"></select></label>
-    <label>스티커<select name="doodle"></select></label>
-    <label class="upload">사진 또는 영상<input type="file" name="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"></label>
-    <div class="stop-tail"><span>JPG·PNG·WebP 또는 3MB 이하 MP4·WebM</span><button type="button" class="text-button" data-remove>일정 삭제</button></div>
-    <div class="file-preview"></div></div>`;
+    row.innerHTML = `<legend>선택한 일정</legend><div class="stop-editor">
+      <label class="activity-field">활동 이름<input name="activity" maxlength="48" required placeholder="예: 전시 보기" value="${escape(stop?.title)}"></label>
+      <label>시작 시각<input type="time" name="start" required></label>
+      <label>종료 시각<input type="time" name="end" required></label>
+      <label class="visibility"><input type="checkbox" name="midnight"> 자정에 종료 (24:00)</label>
+      <label>장소<input name="place" maxlength="80" placeholder="선택" value="${escape(stop?.place)}"></label>
+      <label>색연필<select name="color"></select></label>
+      <label>스티커<select name="doodle"></select></label>
+      <div class="slot-media"><h3>이 칸에 순간 붙이기</h3><div class="file-tools">
+        ${pick('사진·영상 선택', 'image', 'file', 'image/jpeg,image/png,image/webp,video/*', 'multiple')}
+        ${pick('사진 촬영', 'camera', 'camera-photo', 'image/*', 'capture="environment"')}
+        ${pick('영상 촬영', 'video', 'camera-video', 'video/*', 'capture="environment"')}
+      </div><div class="file-preview"></div></div>
+      <button type="button" class="text-button" data-remove>일정 삭제</button>
+    </div>`;
     list.append(row);
+    if (stop) setRange(row, stop);
     paintOptions(row, stop?.color ?? '', stop?.doodle || '');
-    if (stop?.media) useExisting(row, stop.media);
-    if (focus) refresh();
-    if (focus) row.querySelector('[name="start"]').focus();
-  }
-
-  function clearMedia(row) {
-    const previous = media.get(row.dataset.id);
-    if (previous?.file) URL.revokeObjectURL(previous.url);
-    media.delete(row.dataset.id);
-    row.querySelector('.file-preview').replaceChildren();
-  }
-
-  function useExisting(row, attachment) {
-    media.set(row.dataset.id, { url: attachment.url, uploaded: { type: attachment.type, key: attachment.key } });
-    previewAttachment(row, attachment.type, attachment.url);
-  }
-
-  function previewAttachment(row, type, url) {
-    const container = row.querySelector('.file-preview');
-    if (url) {
-      const video = videoTypes.includes(type);
-      const thumbnail = document.createElement(video ? 'video' : 'img');
-      thumbnail.src = url;
-      thumbnail.className = 'upload-preview';
-      if (video) {
-        thumbnail.preload = 'metadata';
-        thumbnail.controls = true;
-        thumbnail.playsInline = true;
-        thumbnail.setAttribute('aria-label', '첨부한 영상 미리보기');
-      } else thumbnail.alt = '첨부한 사진 미리보기';
-      container.append(thumbnail);
+    const previous = stop ? attachmentsFor(stop) : [];
+    if (previous.length) {
+      media.set(row.dataset.id, previous.map(({ id, url, type, key }) => ({ id, url, uploaded: { type, key } })));
+      renderAttachments(row);
     }
-    const remove = document.createElement('button');
-    remove.type = 'button';
-    remove.className = 'text-button';
-    remove.textContent = '첨부 삭제';
-    remove.addEventListener('click', () => {
-      row.querySelector('input[type="file"]').value = '';
-      clearMedia(row);
-    });
-    container.append(remove);
+    return row;
   }
 
+  function removeAttachment(row, item) {
+    if (item.file) URL.revokeObjectURL(item.url);
+    media.set(row.dataset.id, entries(row).filter(entry => entry !== item));
+  }
+
+  function renderAttachments(row) {
+    const container = row.querySelector('.file-preview');
+    container.replaceChildren();
+    for (const item of entries(row)) {
+      const video = isVideo(item.file || item.uploaded);
+      const figure = document.createElement('div');
+      figure.className = 'attachment';
+      const asset = document.createElement(video ? 'video' : 'img');
+      asset.className = 'upload-preview';
+      if (item.url) asset.src = item.url;
+      if (video) {
+        asset.preload = 'metadata';
+        asset.controls = true;
+        asset.playsInline = true;
+        asset.setAttribute('aria-label', '첨부한 영상');
+        figure.append(asset);
+      } else {
+        const open = document.createElement('button');
+        open.type = 'button';
+        open.className = 'plain';
+        open.setAttribute('aria-label', '첨부한 사진 크게 보기');
+        asset.alt = '';
+        open.append(asset);
+        open.addEventListener('click', () => {
+          viewer.querySelector('img').src = item.url;
+          viewer.showModal();
+        });
+        figure.append(open);
+      }
+      const tools = document.createElement('div');
+      if (video) {
+        const edit = document.createElement('button');
+        edit.type = 'button';
+        edit.className = 'text-button';
+        edit.textContent = '영상 다듬기';
+        edit.addEventListener('click', () => withMedia(async () => {
+          const original = item.source || item.file || await fetch(item.url).then(response => {
+            if (!response.ok) throw new Error('저장된 영상을 열지 못했어요.');
+            return response.blob();
+          });
+          const result = await chooseVideoClip(clipDialog, original, true);
+          if (!result) return;
+          if (item.file) URL.revokeObjectURL(item.url);
+          Object.assign(item, { file: result, source: original, url: URL.createObjectURL(result), uploaded: null });
+          renderAttachments(row);
+          renderDial();
+        }));
+        tools.append(edit);
+      }
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'text-button';
+      remove.textContent = '첨부 삭제';
+      remove.addEventListener('click', () => { removeAttachment(row, item); renderAttachments(row); renderDial(); });
+      tools.append(remove);
+      figure.append(tools);
+      container.append(figure);
+    }
+  }
+
+  async function withMedia(work) {
+    if (preparingMedia || fields.disabled) return;
+    preparingMedia = true;
+    status.textContent = '';
+    try { await work(); }
+    catch (error) { status.textContent = error.message; }
+    finally { preparingMedia = false; }
+  }
+
+  form.addEventListener('change', event => {
+    const picker = event.target;
+    if (picker.type !== 'file') return;
+    const row = picker.closest('[data-id]');
+    const files = [...picker.files];
+    picker.value = '';
+    if (!files.length) return;
+    const cover = row.dataset.id === 'cover';
+    void withMedia(async () => {
+      for (const file of files) {
+        const video = !cover && isVideo(file);
+        if (video ? file.size > 100 * 1024 * 1024 : !imageTypes.includes(file.type) || file.size > limits.sourceImageBytes) {
+          throw new Error(cover ? '대표 사진은 20MB 이하 JPG, PNG, WebP로 추가해주세요.' : '20MB 이하 JPG·PNG·WebP 사진이나 100MB 이하 영상을 골라주세요.');
+        }
+        const dayTotal = [...media.entries()].reduce((n, [slot, items]) => slot === 'cover' ? n : n + items.length, 0);
+        if (!cover && (entries(row).length >= MAX_STOP_MEDIA || dayTotal >= MAX_DAY_MEDIA)) {
+          throw new Error(`사진과 영상은 한 칸에 ${MAX_STOP_MEDIA}개, 하루에 ${MAX_DAY_MEDIA}개까지 붙일 수 있어요.`);
+        }
+        const stored = video ? await chooseVideoClip(clipDialog, file) : file;
+        if (!stored) continue;
+        if (cover) for (const previous of entries(row)) removeAttachment(row, previous);
+        media.set(row.dataset.id, [...entries(row), {
+          id: cover ? 'cover' : crypto.randomUUID(), file: stored, source: video ? file : null, url: URL.createObjectURL(stored),
+        }]);
+        renderAttachments(row);
+        renderDial();
+      }
+    });
+  });
+
+  mountDialEditor(preview, {
+    enabled: () => !fields.disabled && !preparingMedia && !saved,
+    stops: dialStops,
+    preview(next) { draft = next; renderDial(); },
+    select: choose,
+    reject() { status.textContent = '다른 일정과 시간이 겹쳐요. 빈 시간이나 일정 끝을 다시 그어주세요.'; },
+    commit(range, stopId) {
+      const incomplete = rows().find(row => !input(row, 'start').value && !input(row, 'end').value && !input(row, 'activity').value);
+      const row = stopId ? getRow(stopId) : incomplete;
+      if (!row && rows().length >= MAX_STOPS) {
+        status.textContent = `일정은 하루에 ${MAX_STOPS}개까지 만들 수 있어요.`;
+        return;
+      }
+      const target = row || append();
+      setRange(target, range);
+      choose(target.dataset.id, !stopId);
+    },
+  });
+  steps.addEventListener('click', event => {
+    const button = event.target.closest('[data-select]');
+    if (!button) return;
+    choose(button.dataset.select);
+    [...steps.children].find(item => item.dataset.select === button.dataset.select)?.focus();
+  });
+  add.addEventListener('click', () => choose(append().dataset.id, true));
+  list.addEventListener('click', event => {
+    const remove = event.target.closest('[data-remove]');
+    if (!remove || preparingMedia) return;
+    const row = remove.closest('[data-id]');
+    for (const item of entries(row)) removeAttachment(row, item);
+    media.delete(row.dataset.id);
+    row.remove();
+    choose(list.firstElementChild?.dataset.id);
+    add.focus();
+  });
   form.addEventListener('input', event => {
     const row = event.target.closest('[data-id]');
-    if (event.target.name === 'midnight') row.querySelector('[name="end"]').disabled = event.target.checked;
-    if (event.target.name === 'category') for (const item of list.children) paintOptions(item);
-    if ((row && row.dataset.id !== 'cover' && event.target.name !== 'file') || event.target.name === 'category') refresh();
-  });
-  form.addEventListener('change', event => {
-    if (event.target.type !== 'file') return;
-    const row = event.target.closest('[data-id]');
-    const isCover = row.dataset.id === 'cover';
-    status.textContent = '';
-    const file = event.target.files[0];
-    if (!file) return;
-    const video = !isCover && videoTypes.includes(file.type);
-    if (video ? file.size > VIDEO_LIMIT : !imageTypes.includes(file.type) || file.size > limits.sourceImageBytes) {
-      event.target.value = '';
-      status.textContent = isCover
-        ? '대표 사진은 20MB 이하 JPG, PNG, WebP로 추가해주세요.'
-        : '20MB 이하 JPG, PNG, WebP 사진 또는 3MB 이하 MP4, WebM 영상을 선택해주세요.';
-      return;
-    }
-    clearMedia(row);
-    const url = URL.createObjectURL(file);
-    media.set(row.dataset.id, { file, url, uploaded: null });
-    previewAttachment(row, file.type, url);
-  });
-
-  function selectSlice(event) {
-    if (event.type === 'keydown' && !['Enter', ' '].includes(event.key)) return;
-    const slice = event.target.closest('[data-stop]');
-    if (!slice) return;
-    event.preventDefault();
-    selected = slice.dataset.stop;
-    refresh();
-    [...list.children].find(row => row.dataset.id === selected)?.querySelector('[name="start"]').focus();
-  }
-  preview.addEventListener('click', selectSlice);
-  preview.addEventListener('keydown', selectSlice);
-  add.addEventListener('click', () => append(null, true));
-  list.addEventListener('click', event => {
-    if (!event.target.closest('[data-remove]') || list.children.length <= 1) return;
-    const row = event.target.closest('[data-id]');
-    clearMedia(row);
-    row.remove();
-    refresh();
-    add.focus();
+    if (event.target.name === 'midnight') input(row, 'end').disabled = event.target.checked;
+    if (event.target.name === 'category') for (const item of rows()) paintOptions(item);
+    if ((row && row.dataset.id !== 'cover' && event.target.type !== 'file') || event.target.name === 'category') refresh();
   });
 
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    if (saved || fields.disabled) return;
+    if (saved || fields.disabled || preparingMedia) return;
     const access = window.daylogAuth?.token();
     if (!access) {
       status.textContent = '하루를 저장하려면 로그인해주세요.';
       loginLink.focus();
       return;
     }
-    const stops = ordered([...list.children].map(rowData));
+    const stops = ordered(rows().map(stopValues));
     const title = form.elements.title.value.trim();
-    if (!title || stops.some(stop => !stop.title || !(stop.start < stop.end))) {
-      status.textContent = '제목과 활동명을 입력하고, 시작 시각보다 늦은 종료 시각을 선택해주세요.';
+    const date = form.elements.date.value;
+    if (!title || !validDate(date)) {
+      status.textContent = '하루 제목과 날짜를 입력해주세요.';
+      form.querySelector('.day-settings').open = true;
+      form.elements[title ? 'date' : 'title'].focus();
       return;
     }
-    if (stops.some((stop, i) => i > 0 && stops[i - 1].end > stop.start)) {
-      status.textContent = '시간이 겹치는 일정이 있어요. 시작·종료 시각을 확인해주세요.';
+    if (!stops.length) {
+      status.textContent = '원에서 빈 시간을 그어 첫 일정을 만들어주세요.';
+      add.focus();
+      return;
+    }
+    const invalid = stops.find(stop => !stop.title || !(stop.start < stop.end) || overlaps(stops, stop, stop.id));
+    if (invalid) {
+      choose(invalid.id, true);
+      status.textContent = '활동 이름을 적고 시작·종료 시각과 겹치는 일정이 있는지 확인해주세요.';
       return;
     }
 
     const visibility = form.elements.public.checked ? 'public' : 'private';
-    const date = form.elements.date.value;
-    if (!validDate(date)) {
-      status.textContent = '하루의 날짜를 선택해주세요.';
-      return;
-    }
     const record = { title, location: form.elements.location.value.trim(), category: form.elements.category.value, visibility, date, source: origin, revision, cover: null, stops };
     fields.disabled = true;
     try {
-      for (const [i, slot] of [...stops, { id: 'cover' }].entries()) {
-        const attachment = media.get(slot.id);
-        if (!attachment) continue;
-        status.textContent = slot.id === 'cover' ? '대표 사진을 올리고 있어요…' : `${i + 1}번째 일정의 미디어를 올리고 있어요…`;
-        const { file } = attachment;
-        if (!attachment.uploaded) attachment.uploaded = await upload(id, slot.id, videoTypes.includes(file.type) ? file : await compress(file), access);
-        if (slot.id === 'cover') record.cover = attachment.uploaded;
-        else slot.media = attachment.uploaded;
+      async function store(item) {
+        if (!item.uploaded) {
+          const blob = isVideo(item.file) ? item.file : await compress(item.file);
+          item.uploaded = await upload(id, item.id, blob, access);
+        }
+        return { id: item.id, ...item.uploaded };
       }
+
+      for (const [i, stop] of stops.entries()) {
+        stop.attachments = [];
+        for (const item of entries(getRow(stop.id))) {
+          status.textContent = `${i + 1}번째 일정의 사진과 영상을 올리고 있어요…`;
+          stop.attachments.push(await store(item));
+        }
+      }
+      const cover = entries(form.querySelector('[data-id="cover"]'))[0];
+      if (cover) record.cover = await store(cover);
       status.textContent = '하루를 저장하고 있어요…';
       await request('/wonharu/days/' + id, { method: 'PUT', access, body: record });
       saved = true;
-      for (const attachment of media.values()) if (attachment.file) URL.revokeObjectURL(attachment.url);
+      for (const items of media.values()) for (const attachment of items) {
+        if (attachment.file) URL.revokeObjectURL(attachment.url);
+      }
       host.querySelector('.editor-card').innerHTML = `<header class="editor-head"><h1>하루를 저장했어요</h1><p>${escape(title)}</p></header>
       <div class="editor-buttons"><a class="crayon" href="/day/${id}">내 하루 보기</a>
       ${visibility === 'public' ? '<button type="button" class="pill" data-share-new>공유 링크</button>' : '<a href="/library">보관함으로</a>'}</div>`;
@@ -262,13 +393,16 @@ export function mountEditor(host, { login, share, source, date, existing }) {
       if (!saved) fields.disabled = false;
     }
   });
-  const today = new Date();
-  if (!form.elements.date.value) {
-    form.elements.date.value = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+  const now = new Date();
+  if (!form.elements.date.value) form.elements.date.value = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  if (existing?.cover) {
+    const cover = form.querySelector('[data-id="cover"]');
+    media.set('cover', [{ id: 'cover', url: existing.cover.url, uploaded: { type: existing.cover.type, key: existing.cover.key } }]);
+    renderAttachments(cover);
   }
-  if (existing?.cover) useExisting(form.querySelector('[data-id="cover"]'), existing.cover);
-  if (initialStops.length) initialStops.forEach(stop => append(stop));
-  else append();
+  initialStops.forEach(append);
+  selected = initialStops[0]?.id;
   refresh();
   return function syncAuth() { loginLink.hidden = Boolean(window.daylogAuth?.token()); };
 }

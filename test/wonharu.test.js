@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { parseDay } from '../lib/wonharu.js';
+import { drawRange, overlaps } from '../public/js/wonharu/dial-editor.js';
 import { point, sector } from '../public/js/wonharu/art.js';
 import { minuteAt, samples, stopsToFollow, themeFor } from '../public/js/wonharu/model.js';
 
@@ -41,6 +42,29 @@ test('따라 할 일정에는 새 식별자와 원본의 시간·장소만 들�
   assert.equal(parseDay({ ...day, date: '2026-02-30' }), null);
   assert.equal(parseDay({ ...day, category: 'date' }), null);
   assert.equal(parseDay({ ...day, cover: { type: 'video/webm', key: 'a'.repeat(64) } }), null);
+});
+
+test('원에서 그린 범위와 드래그한 일정 끝은 15분 단위로 맞추고 자정과 겹침을 처리한다', () => {
+  const stop = { id: 'existing', start: 540, end: 660 };
+  assert.deepEqual(drawRange(801, -83), { start: 720, end: 795 });
+  assert.deepEqual(drawRange(1380, 95), { start: 1380, end: 1440 });
+  assert.deepEqual(drawRange(660, 23, stop, 'end'), { start: 540, end: 690 });
+  assert.deepEqual(drawRange(2, -90, { start: 0, end: 2 }, 'start'), { start: 0, end: 2 });
+  assert.equal(overlaps([stop], { start: 660, end: 690 }), false);
+  assert.equal(overlaps([stop], { start: 525, end: 550 }), true);
+  assert.equal(overlaps([stop], { start: 540, end: 690 }, stop.id), false);
+});
+
+test('한 칸의 사진·영상은 고유 저장 ID와 순서를 유지하고 기존 단일 미디어도 읽을 수 있다', () => {
+  const first = { id: randomUUID(), type: 'image/webp', key: 'a'.repeat(64) };
+  const clip = { id: randomUUID(), type: 'video/webm', key: 'b'.repeat(64) };
+  const stop = { id: randomUUID(), title: '카페', start: 540, end: 660 };
+  const day = { title: '하루', category: 'everyday', visibility: 'private' };
+  const parse = stops => parseDay({ ...day, stops });
+  assert.deepEqual(parse([{ ...stop, attachments: [first, clip] }]).stops[0].attachments, [first, clip]);
+  assert.equal(parse([{ ...stop, attachments: [first, first] }]), null);
+  assert.equal(parse([{ ...stop, media: first, attachments: [clip] }]), null);
+  assert.deepEqual(parse([{ ...stop, media: first }]).stops[0].media, { type: first.type, key: first.key });
 });
 
 test('홈과 공개 샘플은 원하루로 열리고 기존 성수 코스의 주소는 계속 열린다', async () => {
