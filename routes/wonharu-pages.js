@@ -3,6 +3,7 @@ import { escapeHtml, siteUrl } from '../lib/seo.js';
 import { durationLabel, expired, toStoryCourse } from '../lib/curated-courses.js';
 import { recommendation, recommendationCover, recommendationSlugs } from '../lib/sailro-recommendations.js';
 import { sampleById, validId } from '../lib/wonharu.js';
+import { validEvent } from '../lib/wonharu-events.js';
 import { icon } from '../public/js/wonharu/art.js';
 
 export const wonharuPages = Router();
@@ -25,7 +26,7 @@ function recommendedCourses() {
   </a>`).join('')}</div></section>`;
 }
 
-function render(path, screen, title, id = '') {
+function render(path, screen, title, id = '', source = '') {
   const fullTitle = title ? title + ' · 원하루' : '원하루 — 동그라미로 보는 하루';
   const canonical = siteUrl() + path;
   const robots = screen === 'home' ? 'index, follow' : 'noindex, follow';
@@ -47,10 +48,10 @@ ${screen === 'home' ? `<script type="application/ld+json">${JSON.stringify({ '@c
 <body>
 <header class="top"><div class="top-inner">
 <a class="wordmark" href="/" aria-label="원하루 홈"><img src="/assets/wonharu/mark.svg" width="49" height="49" alt=""><span>원하루</span><i class="rays" aria-hidden="true"></i></a>
-<nav class="main-nav" aria-label="주 메뉴">${nav('/', path, '홈', 'home')}${nav('/library', path, '보관함', 'box')}</nav>
+<nav class="main-nav" aria-label="주 메뉴">${nav('/', path, '홈', 'home')}${nav('/library', path, '보관함', 'box')}${nav('/my-calendar', path, '내 달력', 'calendar')}</nav>
 ${nav('/draw', path, '하루 그리기', 'pencil', 'crayon draw-link')}
 </div></header>
-<main><div id="wonharu" data-screen="${screen}" data-id="${escapeHtml(id)}">
+<main><div id="wonharu" data-screen="${screen}" data-id="${escapeHtml(id)}" data-source="${escapeHtml(source)}">
 <h1 class="sr-only">${escapeHtml(title || '원하루')}</h1>
 <noscript>원하루의 원형 시간표를 보려면 JavaScript를 켜주세요.</noscript>
 </div>
@@ -70,7 +71,7 @@ wonharuPages.get('/', (req, res, next) => {
   if (req.query.detail || req.query.category || req.query.region) return next();
   res.type('html').send(render('/', 'home'));
 });
-for (const [path, screen, title] of [['/draw', 'draw', '하루 그리기'], ['/library', 'library', '보관함']]) {
+for (const [path, screen, title] of [['/draw', 'draw', '하루 그리기'], ['/library', 'library', '보관함'], ['/my-calendar', 'calendar', '내 달력'], ['/seoul-events', 'events', '서울 행사 둘러보기']]) {
   wonharuPages.get(path, (_req, res) => res.type('html').send(render(path, screen, title)));
 }
 wonharuPages.get('/day/:id', (req, res, next) => {
@@ -78,4 +79,10 @@ wonharuPages.get('/day/:id', (req, res, next) => {
   const sample = sampleById(id);
   if (!sample && !validId(id)) return next();
   res.set('Cache-Control', 'no-store').type('html').send(render('/day/' + id, 'day', sample?.title, id));
+});
+
+wonharuPages.get('/seoul-events/:source/:id', (req, res, next) => {
+  const { source, id } = req.params;
+  if (!validEvent(source, id)) return next();
+  return res.type('html').send(render('/seoul-events/' + source + '/' + id, 'event', '서울 행사', id, source));
 });

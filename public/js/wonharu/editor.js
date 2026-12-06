@@ -1,3 +1,4 @@
+import { seoulDate } from '../calendar-grid.js';
 import { request } from '../daylog/api.js';
 import { compress, uploadWebp } from '../daylog/image.js';
 import { imageTypes, limits } from '../daylog/config.js';
@@ -23,7 +24,7 @@ async function upload(day, slot, blob, access) {
   return result;
 }
 
-export function mountEditor(host, { login, share, existing }) {
+export function mountEditor(host, { login, share, existing, date, selectedStop }) {
   const id = existing?.id || crypto.randomUUID();
   const revision = existing?.revision || 0;
   const origin = existing?.source || null;
@@ -51,7 +52,8 @@ export function mountEditor(host, { login, share, existing }) {
         <label>하루 제목<input name="title" maxlength="72" required placeholder="예: 성수에서 보낸 토요일" value="${escape(existing?.title)}"></label>
         <label class="introduction-field">한 줄 소개<textarea name="introduction" maxlength="${INTRO_LIMIT}" rows="2" placeholder="어떤 하루인지 한 줄로 소개해 주세요.">${escape(existing?.introduction)}</textarea></label>
         <label>하루의 장소<input name="location" maxlength="80" placeholder="선택" value="${escape(existing?.location)}"></label>
-        <label>날짜<input type="date" name="date" value="${escape(existing?.date)}" required></label>
+        <label>날짜<input type="date" name="date" value="${escape(existing?.date || date)}" required></label>
+        <label>하루 구분<select name="kind"><option value="">날짜에 따라 표시</option><option value="plan"${existing?.kind === 'plan' ? ' selected' : ''}>예정</option><option value="record"${existing?.kind === 'record' ? ' selected' : ''}>기록</option></select></label>
         <label>테마<select name="category">${Object.entries(themes).map(([value, theme]) => `<option value="${value}"${value === (existing?.category || 'everyday') ? ' selected' : ''}>${theme.label}</option>`).join('')}</select></label>
       </div>
       <fieldset data-id="cover"><legend>하루 대표 사진</legend>
@@ -166,6 +168,7 @@ export function mountEditor(host, { login, share, existing }) {
       <div data-place-results></div><details class="coordinate-fields"><summary>${hasLocation(stop) ? '등록된 위치' : '좌표 직접 입력'}</summary>
       <div class="details-grid"><label>위도<input type="number" name="latitude" min="-90" max="90" step="any" value="${escape(stop?.latitude)}"></label>
       <label>경도<input type="number" name="longitude" min="-180" max="180" step="any" value="${escape(stop?.longitude)}"></label></div></details></div>
+      ${stop?.event ? `<a class="pill event-reference" href="${escape(stop.event.url || '/seoul-events/' + encodeURIComponent(stop.event.source) + '/' + encodeURIComponent(stop.event.id) + '?date=' + encodeURIComponent(existing.date || ''))}" target="_blank" rel="noopener noreferrer">원본 행사 보기 ↗</a>` : ''}
       <label>색연필<select name="color"></select></label>
       <label>스티커<select name="doodle"></select></label>
       <div class="slot-media"><h3>이 칸에 순간 붙이기</h3><div class="file-tools">
@@ -423,7 +426,7 @@ export function mountEditor(host, { login, share, existing }) {
       return;
     }
     const visibility = form.elements.public.checked ? 'public' : 'private';
-    const record = { title, introduction: form.elements.introduction.value.trim(), location: form.elements.location.value.trim(), category: form.elements.category.value, visibility, date, source: origin, revision, cover: null, stops };
+    const record = { title, introduction: form.elements.introduction.value.trim(), location: form.elements.location.value.trim(), category: form.elements.category.value, visibility, date, kind: form.elements.kind.value || null, source: origin, revision, cover: null, stops };
     fields.disabled = true;
     try {
       async function store(item) {
@@ -451,6 +454,7 @@ export function mountEditor(host, { login, share, existing }) {
       }
       host.querySelector('.editor-card').innerHTML = `<header class="editor-head"><h1>하루를 저장했어요</h1><p>${escape(title)}</p></header>
       <div class="editor-buttons"><a class="crayon" href="/day/${id}">내 하루 보기</a>
+      <a class="pill" href="/my-calendar?date=${escape(date)}">내 달력에서 보기</a>
       ${visibility === 'public' ? '<button type="button" class="pill" data-share-new>공유 링크</button>' : '<a href="/library">보관함으로</a>'}</div>`;
       host.querySelector('[data-share-new]')?.addEventListener('click', () => share({ id, title }));
       host.querySelector('h1').tabIndex = -1;
@@ -462,15 +466,14 @@ export function mountEditor(host, { login, share, existing }) {
     }
   });
 
-  const now = new Date();
-  if (!form.elements.date.value) form.elements.date.value = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  if (!form.elements.date.value) form.elements.date.value = seoulDate();
   if (existing?.cover) {
     const cover = form.querySelector('[data-id="cover"]');
     media.set('cover', [{ id: 'cover', url: existing.cover.url, uploaded: { type: existing.cover.type, key: existing.cover.key } }]);
     renderAttachments(cover);
   }
   initialStops.forEach(append);
-  selected = initialStops[0]?.id;
+  selected = initialStops.find(stop => stop.id === selectedStop)?.id || initialStops[0]?.id;
   refresh();
   return function syncAuth() { loginLink.hidden = Boolean(window.daylogAuth?.token()); };
 }

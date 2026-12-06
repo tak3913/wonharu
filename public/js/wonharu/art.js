@@ -10,6 +10,7 @@ const icons = {
   scissors: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8 8 13 13M8 16l13-13"/>',
   follow: '<rect x="7" y="7" width="13" height="14" rx="2"/><path d="M17 3H5a2 2 0 0 0-2 2v12m8-3h5m-2.5-2.5v5"/>',
   home: '<path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4m-9 8h3m4 0h3"/>',
   box: '<path d="m3 8 3-4h12l3 4v11H3zm0 0h18m-11 4h4"/>',
   pencil: '<path fill="#f8ca33" d="m4 16 11-12q2-2 4 0l1 1q2 2 0 4L9 20z"/><path fill="#ffebc8" d="m4 16-1 6 6-2z"/><path d="m14 5 5 5"/>',
   heart: '<path d="M12 21C8 17 2 13 2 8a5 5 0 0 1 10-2 5 5 0 0 1 10 2c0 5-6 9-10 13Z"/>',

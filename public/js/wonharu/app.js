@@ -1,5 +1,7 @@
 import { request } from '../daylog/api.js';
 import { dial, escape, icon } from './art.js';
+import { mountCalendar } from './calendar.js';
+import { mountEvent, mountEvents } from './events.js';
 import { mountEditor } from './editor.js';
 import { dateLabel, samples, themeFor, themes, validDate } from './model.js';
 import { mountPlayer } from './player.js';
@@ -94,6 +96,9 @@ function home() {
   const filterList = root.querySelector('.filters');
   const feature = root.querySelector('[data-feature]');
   const more = root.querySelector('.more');
+  const eventsShelf = document.createElement('div');
+  more.before(eventsShelf);
+  mountEvents(eventsShelf, { api }, true);
   if (courseShelf) more.before(courseShelf);
   const notice = root.querySelector('.feed-note');
   const filters = { all: '추천', ...Object.fromEntries(Object.entries(themes).map(([key, theme]) => [key, theme.filter])) };
@@ -241,7 +246,8 @@ function draw() {
   const query = new URLSearchParams(location.search);
   const edit = query.get('edit');
   const follow = query.get('follow');
-  const editorActions = { login, share };
+  const date = query.get('date');
+  const editorActions = { login, share, date: validDate(date) ? date : null, selectedStop: query.get('stop') };
   const notice = (title, body = '') => {
     root.innerHTML = `<section class="editor-card"><header class="editor-head"><h1>${escape(title)}</h1></header>${body}</section>`;
   };
@@ -305,6 +311,9 @@ if (screen === 'home') home();
 if (screen === 'draw') update = draw();
 if (screen === 'library') update = library();
 if (screen === 'day') update = dayPage();
+if (screen === 'calendar') update = mountCalendar(root, { api, login, access });
+if (screen === 'events') mountEvents(root, { api });
+if (screen === 'event') update = mountEvent(root, { api, login, access, source: root.dataset.source, id });
 
 let lastUser;
 async function authChanged() {

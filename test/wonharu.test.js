@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
+import { calendarDates } from '../public/js/calendar-grid.js';
 import { parseDay } from '../lib/wonharu.js';
 import { drawRange, overlaps } from '../public/js/wonharu/dial-editor.js';
 import { dial, point, sector } from '../public/js/wonharu/art.js';
@@ -110,6 +111,13 @@ test('홈과 공개 샘플은 원하루로 열리고 기존 성수 코스의 주
     const html = await home.text();
     assert.match(html, /<title>원하루 — 동그라미로 보는 하루<\/title>/);
     assert.match(html, /추천 데이트 코스/);
+    assert.match(html, /href="\/my-calendar"/);
+    for (const [path, screen] of [['/my-calendar?date=2026-12-12', 'calendar'],
+      ['/seoul-events', 'events'], ['/seoul-events/culture/501', 'event']]) {
+      const page = await fetch(origin + path);
+      assert.equal(page.status, 200);
+      assert.ok((await page.text()).includes('data-screen="' + screen + '"'));
+    }
     assert.match(html, /href="\/courses\/seongsu-yeonmujang-walk"/);
     assert.match(html, /href="\/courses\/mangwon-market-river-sunset"/);
     const sample = await fetch(origin + '/day/seongsu-saturday');
@@ -124,4 +132,12 @@ test('홈과 공개 샘플은 원하루로 열리고 기존 성수 코스의 주
     assert.equal(legacy.status, 200);
     assert.match(await legacy.text(), /data-sl-story/);
   } finally { await new Promise(resolve => server.close(resolve)); }
+});
+
+test('두 달력의 월 격자는 일요일부터 토요일까지 실제 날짜를 배치한다', () => {
+  const cells = calendarDates(2026, 12);
+  assert.equal(cells.length % 7, 0);
+  assert.equal(cells.indexOf('2026-12-12') % 7, 6);
+  assert.equal(cells.filter(Boolean).length, 31);
+  assert.equal(calendarDates(2028, 2).filter(Boolean).at(-1), '2028-02-29');
 });

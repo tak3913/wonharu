@@ -144,7 +144,8 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
     dialog.querySelector('[data-caption]').innerHTML = showCover ? '<h2>대표 사진</h2>'
       : `<h2>${time(stop.start)}–${time(stop.end)} · ${escape(stop.title)}</h2>
       ${hasLocation(stop) ? `<a class="caption-place" target="_blank" rel="noopener noreferrer" href="${escape(mapLink(stop.latitude, stop.longitude, stop.place || stop.title))}">${icon('pin', 15)}${escape(stop.place || '지도에서 위치 보기')}</a>`
-        : stop.place ? `<span class="caption-place">${icon('pin', 15)}${escape(stop.place)}</span>` : ''}${doodle(stop.doodle, 30)}`;
+        : stop.place ? `<span class="caption-place">${icon('pin', 15)}${escape(stop.place)}</span>` : ''}${doodle(stop.doodle, 30)}
+      ${stop.event ? `<a class="caption-place" href="${escape(stop.event.url || '/seoul-events/' + encodeURIComponent(stop.event.source) + '/' + encodeURIComponent(stop.event.id) + '?date=' + encodeURIComponent(day.date || ''))}" target="_blank" rel="noopener noreferrer">원본 행사 보기 ↗</a>` : ''}`;
     const pagerFocus = pager.contains(document.activeElement) ? document.activeElement.dataset.action : null;
     pager.innerHTML = items.length > 1 ? `<button type="button" class="pill" data-action="prev-media"${mediaIndex === 0 ? ' disabled' : ''} aria-label="이전 사진 또는 영상">${icon('left', 16)}</button>
       <span aria-live="polite">${mediaIndex + 1} / ${items.length}</span>

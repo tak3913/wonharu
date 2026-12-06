@@ -2,6 +2,8 @@ import express, { Router } from 'express';
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { daylogResult, requireUser, serviceClient } from '../lib/supabase.js';
+import { monthRange } from '../lib/date-range.js';
+import { seoulEvent, seoulEvents, validEvent } from '../lib/wonharu-events.js';
 import { validWebp } from '../lib/daylog-image.js';
 import { fileTypes, parseDay, sampleById, storagePath, validId } from '../lib/wonharu.js';
 import { attachmentsFor, stopsToFollow, themes, validDate, VIDEO_LIMIT } from '../public/js/wonharu/model.js';
@@ -9,7 +11,7 @@ import { attachmentsFor, stopsToFollow, themes, validDate, VIDEO_LIMIT } from '.
 export const wonharuApi = Router();
 const bucket = 'wonharu-media';
 const json = express.json({ limit: '40kb' });
-const fields = 'id,owner,title,introduction,location,category,visibility,calendar_date,source_day,cover,stops,revision';
+const fields = 'id,owner,title,introduction,location,category,visibility,calendar_date,source_day,cover,stops,revision,day_kind';
 const prefix = '/api/daylog/wonharu';
 const messages = {
   400: '일정과 미디어를 확인해주세요.',
@@ -74,7 +76,7 @@ async function present(row, storage, editing = false) {
       });
       return { ...stop, media: visible[0] ?? null, attachments: visible };
     }),
-    ...(editing ? { revision } : {}),
+    ...(editing ? { revision, kind: row.day_kind } : {}),
   };
 }
 
@@ -106,8 +108,8 @@ const getDay = owner => route(async (req, res, db, storage) => {
 wonharuApi.get('/days/:id', getDay(false));
 wonharuApi.get('/mine/:id', requireUser, getDay(true));
 const ownDay = (db, owner, id) => db.from('wonharu_days').select(fields).eq('id', id).eq('owner', owner);
-function followedDayId(owner, source, date) {
-  const bytes = createHash('sha256').update(JSON.stringify(['wonharu-follow', owner, source, date])).digest();
+function stableId(...parts) {
+  const bytes = createHash('sha256').update(JSON.stringify(parts)).digest();
   bytes[6] = (bytes[6] & 0x0f) | 0x80;
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
   const hex = bytes.subarray(0, 16).toString('hex');
@@ -119,7 +121,7 @@ wonharuApi.put('/days/:source/follow/:date', requireUser, route(async (req, res,
   const builtin = sampleById(source);
   if ((!builtin && !validId(source)) || !validDate(date)) return fail(res, 400);
   const owner = req.user.id;
-  const id = followedDayId(owner, source, date);
+  const id = stableId('wonharu-follow', owner, source, date);
   const existing = await daylogResult(ownDay(db, owner, id).maybeSingle());
   if (existing) return res.json({ id });
   const original = builtin || await lookup(db, source);
@@ -129,13 +131,115 @@ wonharuApi.put('/days/:source/follow/:date', requireUser, route(async (req, res,
   const { title, location, category, stops } = original;
   const copied = parseDay({ title, location, category, date, source, visibility: 'private', stops: stopsToFollow(stops, randomUUID) });
   if (!copied) return fail(res, 400);
-  const { error } = await db.from('wonharu_days').insert({ id, owner, ...copied, revision: 1 });
+  const { error } = await db.from('wonharu_days').insert({ id, owner, ...copied, day_kind: 'plan', revision: 1 });
   if (error) {
     if (error.code !== '23505') await daylogResult(Promise.resolve({ error }));
     const concurrent = await daylogResult(ownDay(db, owner, id).maybeSingle());
     if (!concurrent) return fail(res, 409);
   }
   res.json({ id });
+}));
+
+const calendarFields = 'id,title,calendar_date,day_kind,visibility';
+const calendarQuery = (db, owner) => db.from('wonharu_days').select(calendarFields).eq('owner', owner);
+wonharuApi.get('/calendar', requireUser, route(async (req, res, db) => {
+  const { month } = req.query;
+  if (typeof month !== 'string' || !validDate(month + '-01')) return fail(res, 400);
+  const { from, to } = monthRange(month);
+  const days = [];
+  const pageSize = 200;
+  for (let offset = 0; ; offset += pageSize) {
+    const page = await daylogResult(calendarQuery(db, req.user.id).gte('calendar_date', from).lte('calendar_date', to)
+      .order('calendar_date').order('id').range(offset, offset + pageSize - 1));
+    days.push(...page);
+    if (page.length < pageSize) break;
+  }
+  res.json(days.map(({ calendar_date: date, day_kind: kind, ...day }) => ({ ...day, date, kind })));
+}));
+
+const eventsRoute = operation => async (req, res) => {
+  try {
+    const result = await operation(req, res);
+    if (result && !res.headersSent) {
+      res.set('Cache-Control', result.partial ? 'public, max-age=30' : 'public, max-age=60, s-maxage=300').json(result);
+    }
+  } catch { return fail(res, 503); }
+};
+
+wonharuApi.get('/seoul-events', eventsRoute((req, res) => {
+  const { date } = req.query;
+  if (date !== undefined && !validDate(date)) return fail(res, 400);
+  return seoulEvents(date);
+}));
+
+wonharuApi.get('/seoul-events/:source/:id', eventsRoute(async (req, res) => {
+  const { date } = req.query;
+  if (date !== undefined && !validDate(date)) return fail(res, 400);
+  const event = await seoulEvent(req.params.source, req.params.id, date);
+  return event || fail(res, 404);
+}));
+
+wonharuApi.put('/calendar/:date/events/:source/:id', requireUser, json, route(async (req, res, db) => {
+  const { date, source, id: sourceId } = req.params;
+  const { dayId, createSeparate = false, allowPublic = false, start, end } = req.body || {};
+  if (!validDate(date) || !validEvent(source, sourceId) || (dayId != null && !validId(dayId)) ||
+      typeof createSeparate !== 'boolean' || typeof allowPublic !== 'boolean' || (createSeparate && dayId) ||
+      !Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end > 1440 || start >= end) {
+    return res.status(400).json({ error: '방문 날짜와 시작·종료 시간을 확인해주세요.' });
+  }
+
+  const owner = req.user.id;
+  const id = dayId || (createSeparate
+    ? stableId('wonharu-calendar-separate-day', owner, date, source, sourceId, start, end)
+    : stableId('wonharu-calendar-day', owner, date));
+  const stopId = stableId('wonharu-calendar-event', id, source, sourceId, start, end);
+  const read = () => daylogResult(ownDay(db, owner, id).maybeSingle());
+  let current = await read();
+  if ((dayId && !current) || (current && current.calendar_date !== date)) return fail(res, 404);
+  if (current?.stops.some(stop => stop.id === stopId)) return res.json({ id, stopId });
+
+  const event = await seoulEvent(source, sourceId, date);
+  if (!event) return fail(res, 404);
+  if (date < event.startDate || date > event.endDate) {
+    return res.status(400).json({ error: '행사 개최 기간 안에서 방문 날짜를 선택해주세요.' });
+  }
+
+  const title = event.title.slice(0, 48);
+  const place = event.place.slice(0, 80);
+  const slot = { id: stopId, title, place, start, end, latitude: event.latitude, longitude: event.longitude, media: null };
+  const provenance = { source, id: sourceId, startDate: event.startDate, endDate: event.endDate, url: event.links[0]?.url ?? null };
+  await allowWrite(db, owner, 'save');
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if ((dayId && !current) || (current && current.calendar_date !== date)) return fail(res, 404);
+    if (current?.stops.some(stop => stop.id === stopId)) return res.json({ id, stopId });
+    if (current?.visibility === 'public' && !allowPublic) {
+      return res.status(409).json({ error: '이 일정표가 공개 상태로 바뀌었어요. 날짜를 다시 골라 확인해주세요.' });
+    }
+    if (current?.stops.some(stop => stop.start < end && start < stop.end)) {
+      return res.status(409).json({ error: '기존 일정과 방문 시간이 겹쳐요. 다른 시간을 선택해주세요.' });
+    }
+    const originalStops = current?.stops || [];
+    const next = parseDay({
+      title: current?.title || event.title.slice(0, 72), introduction: current?.introduction, location: current?.location ?? place,
+      category: current?.category || 'everyday', visibility: current?.visibility || 'private',
+      date, source: current?.source_day, cover: current?.cover, stops: [...originalStops, slot],
+    });
+    if (!next) return res.status(400).json({ error: '이 일정표에 행사를 추가할 수 없어요. 일정 칸 수를 확인해주세요.' });
+    const stops = [...originalStops, { ...next.stops.find(stop => stop.id === stopId), event: provenance }].sort((a, b) => a.start - b.start);
+
+    if (current) {
+      const updated = await daylogResult(db.from('wonharu_days').update({ stops, revision: current.revision + 1 })
+        .eq('id', id).eq('owner', owner).eq('calendar_date', date).eq('revision', current.revision).select('id').maybeSingle());
+      if (updated) return res.json({ id, stopId });
+    } else {
+      const { error } = await db.from('wonharu_days').insert({ id, owner, ...next, stops, day_kind: 'plan', revision: 1 });
+      if (!error) return res.json({ id, stopId });
+      if (error.code !== '23505') await daylogResult(Promise.resolve({ error }));
+    }
+    current = await read();
+  }
+  if (current?.stops.some(stop => stop.id === stopId)) return res.json({ id, stopId });
+  return fail(res, 409);
 }));
 
 wonharuApi.get('/edit/:id', requireUser, route(async (req, res, db, storage) => {
@@ -205,6 +309,14 @@ wonharuApi.put('/days/:id', requireUser, json, route(async (req, res, db, storag
   if (!validId(id) || !day || !Number.isInteger(revision) || revision < 0 || revision >= 2147483647) return fail(res, 400);
   const owner = req.user.id;
   const current = await daylogResult(ownDay(db, owner, id).maybeSingle());
+  const kind = req.body?.kind;
+  if (kind !== undefined && kind !== null && !['plan', 'record'].includes(kind)) return fail(res, 400);
+  day.day_kind = kind === undefined ? current?.day_kind ?? null : kind;
+  const eventByStop = new Map((current?.stops || []).map(stop => [stop.id, stop.event]));
+  for (const stop of day.stops) {
+    const sourceEvent = eventByStop.get(stop.id);
+    if (sourceEvent) stop.event = sourceEvent;
+  }
   const nextRevision = revision + 1;
   const record = { id, owner, ...day, revision: nextRevision };
   if (isDeepStrictEqual(current, record)) return res.json({ id, revision: nextRevision });

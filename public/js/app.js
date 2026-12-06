@@ -1,3 +1,4 @@
+import { calendarDates, weekdays } from './calendar-grid.js';
 // 덕질달력 화면 스크립트. 홈(/)과 공연·전시 찾기(/explore)가 같은 카드·모달·저장 로직을 공유한다.
 // 저장 형식(localStorage 키·값)은 기존과 동일하게 유지한다.
 const $ = id => document.getElementById(id);
@@ -405,17 +406,19 @@ async function loadMonthlyShows() {
 }
 
 // ---------- 홈: 내 달력 ----------
-const dateKey = day => `${state.year}-${String(state.month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 function renderCalendar() {
   const grid = $('calendarGrid'); if (!grid) return;
   $('monthDisplay').textContent = `${state.year}년 ${state.month}월`;
   grid.replaceChildren();
-  for (const day of ['일', '월', '화', '수', '목', '금', '토']) { const el = document.createElement('div'); el.className = 'day-header'; el.textContent = day; grid.append(el); }
-  const first = new Date(state.year, state.month - 1, 1).getDay();
-  const last = new Date(state.year, state.month, 0).getDate();
-  for (let i = 0; i < first; i++) { const el = document.createElement('div'); el.className = 'day-cell other-month'; grid.append(el); }
-  for (let day = 1; day <= last; day++) {
-    const key = dateKey(day);
+  for (const day of weekdays) { const el = document.createElement('div'); el.className = 'day-header'; el.textContent = day; grid.append(el); }
+  for (const key of calendarDates(state.year, state.month)) {
+    if (!key) {
+      const gap = document.createElement('div');
+      gap.className = 'day-cell other-month';
+      grid.append(gap);
+      continue;
+    }
+    const day = Number(key.slice(-2));
     const list = savedFor(key);
     const cell = document.createElement('button'); cell.type = 'button'; cell.className = 'day-cell';
     if (key === todayKey()) cell.classList.add('today');
@@ -431,8 +434,7 @@ function renderCalendar() {
     cell.addEventListener('click', () => selectDate(key));
     grid.append(cell);
   }
-  const trailing = (7 - ((first + last) % 7)) % 7;
-  for (let i = 0; i < trailing; i++) { const el = document.createElement('div'); el.className = 'day-cell other-month'; grid.append(el); }
+
 }
 function selectDate(key) {
   state.selectedDate = key;
