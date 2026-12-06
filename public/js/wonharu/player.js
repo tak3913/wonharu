@@ -1,5 +1,5 @@
 import { mapLink, renderMap } from '../daylog/map.js';
-import { attachmentsFor, dateLabel, hasLocation, stopColor, themeFor, time } from './model.js';
+import { attachmentsFor, dateLabel, hasLocation, stopColor, themeFor, time, transitLabel } from './model.js';
 import { dial, doodle, escape, icon } from './art.js';
 import { videoThumbnail } from './thumbnail.js';
 
@@ -18,6 +18,13 @@ const heading = day => day.id === 'seongsu-saturday'
   ? '<em>성수</em>에서 보낸 토요일<span aria-hidden="true">♡</span>'
   : escape(day.title);
 const range = day => `${time(day.stops[0].start)}–${time(day.stops.at(-1).end)}`;
+// 그림일기 아래 줄: 한줄평과 이전 장소에서 온 방법. 둘 다 없으면 빈 줄만 그린다.
+function diaryLines(stop, index) {
+  const label = transitLabel(stop.transit);
+  const move = label || stop.transit?.note
+    ? `<p class="diary-move"><span class="diary-tag">${index ? '이전 장소에서' : '출발'}</span>${label ? `<b>${escape(label)}</b>` : ''}${stop.transit?.note ? ` <span>${escape(stop.transit.note)}</span>` : ''}</p>` : '';
+  return `<div class="diary-lines">${stop.review ? `<p class="diary-review">${escape(stop.review)}</p>` : '<p class="diary-review empty" aria-hidden="true"></p>'}${move}</div>`;
+}
 
 export function mountPlayer(host, day, actions, { detailed = false } = {}) {
   const { stops } = day;
@@ -36,10 +43,17 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
     ? `<a class="crayon follow-link primary-follow" href="${followUrl}">${icon('follow', 20)} 내 원하루에 추가</a>` : '';
   const coverPhoto = day.cover ? `<button type="button" class="day-cover" data-action="cover" aria-label="대표 사진 크게 보기">
     <img src="${escape(day.cover.url)}" alt="${escape(day.title)} 대표 사진"></button>` : '';
+  // 일정 사이의 이동은 목록에서도 한 줄로 보여준다(첫 장소는 '출발').
+  const transitLine = (stop, i) => {
+    const label = transitLabel(stop.transit);
+    const note = stop.transit?.note;
+    if (!label && !note) return '';
+    return `<p class="schedule-transit"><span aria-hidden="true">${i ? '↓' : '→'}</span>${i ? '' : '<b>출발</b> '}${escape([label, note].filter(Boolean).join(' · '))}</p>`;
+  };
   const row = (stop, i) => {
     const items = attachmentsFor(stop);
     const mediaIcon = items.some(isVideo) ? 'video' : items.length ? 'image' : 'right';
-    return `<button type="button" class="schedule-row" data-stop="${escape(stop.id)}"><time>${time(stop.start)}</time>
+    return `${transitLine(stop, i)}<button type="button" class="schedule-row" data-stop="${escape(stop.id)}"><time>${time(stop.start)}</time>
       <span class="schedule-dot" style="--stop-ink:${stopColor(theme, stop, i)}" aria-hidden="true"></span>
       <span class="schedule-text"><strong>${escape(stop.title)}</strong>${stop.place ? `<small>${escape(stop.place)}</small>` : ''}</span>
       ${icon(mediaIcon, 19)}</button>`;
@@ -65,8 +79,8 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
     <ol>${located.map((stop, i) => `<li><button type="button" class="plain" data-stop="${escape(stop.id)}">
       <span>${i + 1}</span><time>${time(stop.start)}</time>${escape(stop.place || stop.title)}</button></li>`).join('')}</ol>
   </section>` : ''}</article>
-  <dialog class="story" aria-label="${escape(day.title)} 하루 재생">
-    <div class="story-shell"><div class="story-head"><strong>${escape(day.title)}</strong>
+  <dialog class="story diary" aria-label="${escape(day.title)} 그림일기">
+    <div class="story-shell"><div class="story-head"><p class="diary-date">${day.date ? escape(dateLabel(day.date)) + ' · ' : ''}<strong>${escape(day.title)}</strong></p>
     <button type="button" class="plain icon-button" data-action="close" aria-label="스토리 닫기">${icon('close')}</button></div>
     <div class="story-meter" aria-hidden="true">${stops.map(() => '<span></span>').join('')}</div>
     <div class="scene" data-scene></div><div class="caption" data-caption aria-live="polite"></div>
@@ -95,7 +109,7 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
 
   function renderDial() {
     const focused = dialWrap.contains(document.activeElement) ? document.activeElement.dataset.stop : null;
-    dialWrap.innerHTML = dial(stops, { selected: showCover ? null : stops[index].id, interactive: true, category: day.category, showMedia: true, videoFrames });
+    dialWrap.innerHTML = dial(stops, { selected: showCover ? null : stops[index].id, interactive: true, category: day.category, showMedia: true, videoFrames, range: day.range });
     if (focused) findWedge(focused)?.focus({ preventScroll: true });
     if (routeMap) {
       const marker = routeMap.contains(document.activeElement) ? document.activeElement.dataset.mapStop : undefined;
@@ -145,7 +159,8 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
       : `<h2>${time(stop.start)}–${time(stop.end)} · ${escape(stop.title)}</h2>
       ${hasLocation(stop) ? `<a class="caption-place" target="_blank" rel="noopener noreferrer" href="${escape(mapLink(stop.latitude, stop.longitude, stop.place || stop.title))}">${icon('pin', 15)}${escape(stop.place || '지도에서 위치 보기')}</a>`
         : stop.place ? `<span class="caption-place">${icon('pin', 15)}${escape(stop.place)}</span>` : ''}${doodle(stop.doodle, 30)}
-      ${stop.event ? `<a class="caption-place" href="${escape(stop.event.url || '/seoul-events/' + encodeURIComponent(stop.event.source) + '/' + encodeURIComponent(stop.event.id) + '?date=' + encodeURIComponent(day.date || ''))}" target="_blank" rel="noopener noreferrer">원본 행사 보기 ↗</a>` : ''}`;
+      ${stop.event ? `<a class="caption-place" href="${escape(stop.event.url || '/seoul-events/' + encodeURIComponent(stop.event.source) + '/' + encodeURIComponent(stop.event.id) + '?date=' + encodeURIComponent(day.date || ''))}" target="_blank" rel="noopener noreferrer">원본 행사 보기 ↗</a>` : ''}
+      ${diaryLines(stop, index)}`;
     const pagerFocus = pager.contains(document.activeElement) ? document.activeElement.dataset.action : null;
     pager.innerHTML = items.length > 1 ? `<button type="button" class="pill" data-action="prev-media"${mediaIndex === 0 ? ' disabled' : ''} aria-label="이전 사진 또는 영상">${icon('left', 16)}</button>
       <span aria-live="polite">${mediaIndex + 1} / ${items.length}</span>

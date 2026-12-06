@@ -1,4 +1,4 @@
-import { attachmentsFor, stopColor, themeFor, time } from './model.js';
+import { attachmentsFor, DAY_MINUTES, rangeOf, stopColor, themeFor, time, transitLabel } from './model.js';
 
 export const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -26,25 +26,34 @@ const icons = {
 };
 export const icon = (name, size = 24) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
 
+
 const center = 180;
 const radius = 146;
-export const point = (minute, r = radius) => {
-  const angle = (minute * .25 - 90) * Math.PI / 180;
-  return [center + r * Math.cos(angle), center + r * Math.sin(angle)];
+const polar = (angle, r = radius) => {
+  const radians = (angle - 90) * Math.PI / 180;
+  return [center + r * Math.cos(radians), center + r * Math.sin(radians)];
 };
-export const sector = (start, end) => {
-  const at = point(start);
-  const endAt = point(end);
-  const arc = end - start === 1440
-    ? `A ${radius} ${radius} 0 0 1 ${point(start + 720)} A ${radius} ${radius} 0 0 1 ${at}`
-    : `A ${radius} ${radius} 0 ${end - start > 720 ? 1 : 0} 1 ${endAt}`;
+const wedge = (from, to) => {
+  const at = polar(from);
+  const sweep = to - from;
+  const arc = sweep >= 359.99
+    ? `A ${radius} ${radius} 0 0 1 ${polar(from + 180)} A ${radius} ${radius} 0 0 1 ${at}`
+    : `A ${radius} ${radius} 0 ${sweep > 180 ? 1 : 0} 1 ${polar(to)}`;
   return `M ${center} ${center} L ${at} ${arc} Z`;
 };
-const moonSun = `<g stroke="#d98d21" stroke-width="1.5" stroke-linecap="round">
+// 원의 범위(range)에 따라 분 → 각도. 범위가 없으면 0시~24시 한 바퀴.
+export const scale = (range = { start: 0, end: DAY_MINUTES }) => {
+  const span = range.end - range.start;
+  return minute => (minute - range.start) / span * 360;
+};
+export const point = (minute, r = radius) => polar(minute * .25, r);
+export const sector = (start, end) => wedge(start * .25, end * .25);
+
+const moon = `<g stroke="#d98d21" stroke-width="1.5" stroke-linecap="round" transform="translate(-262 -86)">
 <path d="M250 73q-14 14 0 26q8 6 18 1a22 22 0 1 1-18-27z" fill="#ffe38a"/>
-<path d="m276 86 2 5 5 1-4 3 1 5-4-3-4 3 1-5-4-3 5-1z" fill="#ffe38a"/>
-<circle cx="263" cy="250" r="12" fill="#ffdd6e"/><path d="M259 253q4 5 8 0m-8-6v1m8-1v1m-4-19v6m0 29v6m-21-20h6m29 0h6m-35-15 4 4m21 21 4 4m0-29-4 4m-21 21-4 4" fill="none"/>
-</g>`;
+<path d="m276 86 2 5 5 1-4 3 1 5-4-3-4 3 1-5-4-3 5-1z" fill="#ffe38a"/></g>`;
+const sun = `<g stroke="#d98d21" stroke-width="1.5" stroke-linecap="round" transform="translate(-263 -250)">
+<circle cx="263" cy="250" r="12" fill="#ffdd6e"/><path d="M259 253q4 5 8 0m-8-6v1m8-1v1m-4-19v6m0 29v6m-21-20h6m29 0h6m-35-15 4 4m21 21 4 4m0-29-4 4m-21 21-4 4" fill="none"/></g>`;
 const hand = `<path d="M-5 6V-11l-3 2c-3 2-5-1-3-4l8-9c2-2 5-1 5 2v10l2-2c2-2 6 0 5 3 2-1 5 1 4 4 3 0 4 2 3 5l-3 7c-1 2-3 3-5 3H-1q-3 0-4-4Z" fill="#fffdf5" stroke="#392719" stroke-width="2.1" stroke-linejoin="round"/><path d="M2-10v5m7-4-1 5m5-1-1 3" fill="none" stroke="#392719" stroke-width="1.4"/>`;
 
 export const doodle = (name, size = 28) => {
@@ -60,40 +69,52 @@ export const doodle = (name, size = 28) => {
   return art ? `<svg width="${size}" height="${size}" viewBox="0 0 32 32" stroke="#503626" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${art}</svg>` : '';
 };
 
+
+// 같은 시각이 원 안에 있으면 그 자리(자정을 넘는 원은 다음 날 시각도 본다).
+const within = (range, minute) => [minute, minute + DAY_MINUTES].find(value => value >= range.start && value <= range.end);
+const hourLabel = minute => String(Math.floor((minute % DAY_MINUTES) / 60)).padStart(2, '0');
+
 let nextDial = 0;
-export function dial(stops, { selected, interactive = false, compact = false, category, editing = false, draft = null, showMedia = false, videoFrames } = {}) {
+export function dial(stops, { selected, interactive = false, compact = false, category, editing = false, draft = null, showMedia = false, videoFrames, range: given } = {}) {
   const key = 'dial' + ++nextDial;
   const theme = themeFor(category);
+  const range = rangeOf({ range: given });
+  const span = range.end - range.start;
+  const full = span === DAY_MINUTES;
+  const angle = scale(range);
+  const at = (minute, r) => polar(angle(minute), r);
+  const arc = (start, end) => wedge(angle(start), angle(end));
   const active = stops.find(stop => stop.id === selected);
   const wedgeLabels = [];
+  const ordered = [...stops].sort((a, b) => a.start - b.start);
   const wedges = stops.map((stop, i) => {
     const color = stopColor(theme, stop, i);
     const label = stop.short || stop.title;
-    const arc = sector(stop.start, stop.end);
+    const path = arc(stop.start, stop.end);
     const mid = (stop.start + stop.end) / 2;
-    const span = stop.end - stop.start;
+    const degrees = angle(stop.end) - angle(stop.start);
     const media = showMedia ? attachmentsFor(stop) : [];
     const first = media[0];
     const inStory = Boolean(first && !editing);
-    const [x, y] = point(mid, inStory ? 62 : 113);
-    const short = span < (inStory ? 60 : 34) ? '' : Array.from(label).slice(0, inStory ? 4 : 5).join('');
-    const detail = !inStory && stop.doodle && span >= 90;
+    const [x, y] = at(mid, inStory ? 62 : 113);
+    const short = degrees < (inStory ? 15 : 8.5) ? '' : Array.from(label).slice(0, inStory ? 4 : 5).join('');
+    const detail = !inStory && stop.doodle && degrees >= 22.5;
     const a11y = interactive ? ` data-stop="${escape(stop.id)}" role="button" tabindex="0" aria-pressed="${selected === stop.id}" aria-label="${escape(time(stop.start) + ' ' + stop.title)}"` : '';
     if (!compact && short) {
       wedgeLabels.push(`<g class="wedge-label" transform="translate(${x} ${y})"><text y="${detail ? -6 : 6}">${escape(short)}</text>${detail ? `<g transform="translate(-11 0)">${doodle(stop.doodle, 22)}</g>` : ''}</g>`);
     }
     if (!compact && stop.doodle && !detail && !inStory) {
-      const [stickerX, stickerY] = point(mid, 74);
+      const [stickerX, stickerY] = at(mid, 74);
       wedgeLabels.push(`<g class="wedge-label" transform="translate(${stickerX - 8} ${stickerY - 8})">${doodle(stop.doodle, 16)}</g>`);
     }
     let thumbnail = '';
     if (first) {
       const hasVideo = media.some(item => item.type.startsWith('video/'));
       const image = first.type.startsWith('video/') ? videoFrames?.get(first.url) : first.url;
-      const size = editing ? 22 : Math.min(62, Math.max(32, 22 + span * .22));
-      const [mx, my] = point(mid, editing ? 72 : 109);
+      const size = editing ? 22 : Math.min(62, Math.max(32, 22 + degrees * .88));
+      const [mx, my] = at(mid, editing ? 72 : 109);
       const frame = key + '-photo-' + i;
-      const clip = `<clipPath id="${frame}-slice"><path d="${arc}"/></clipPath>
+      const clip = `<clipPath id="${frame}-slice"><path d="${path}"/></clipPath>
         <clipPath id="${frame}"><rect x="${-size / 2}" y="${-size / 2}" width="${size}" height="${size}" rx="${editing ? 11 : 9}"/></clipPath>`;
       const picture = image
         ? `<image href="${escape(image)}" x="${-size / 2}" y="${-size / 2}" width="${size}" height="${size}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${frame})"/>`
@@ -105,34 +126,70 @@ export function dial(stops, { selected, interactive = false, compact = false, ca
         ${picture}${badge}</g></g>`;
     }
     return `<g${a11y} class="wedge${selected === stop.id ? ' selected' : ''}">
-      <path d="${arc}" fill="${color}" fill-opacity=".80" stroke="${color}" stroke-width="2"/>
-      <path d="${arc}" fill="url(#${key}-crayon)" class="marks"/>${thumbnail}</g>`;
+      <path d="${path}" fill="${color}" fill-opacity=".80" stroke="${color}" stroke-width="2"/>
+      <path d="${path}" fill="url(#${key}-crayon)" class="marks"/>${thumbnail}</g>`;
   }).join('');
-  const stamps = category === 'date' ? moonSun : theme.stickers.map((name, i) =>
-    `<g transform="translate(${i ? '247 232' : '233 86'}) rotate(${i ? 8 : -12} 16 16)">${doodle(name, 34)}</g>`).join('');
-  const ticks = compact ? '' : Array.from({length: 24}, (_, i) => {
-    const at = point(i * 60, i % 6 ? 140 : 143);
-    const end = point(i * 60, i % 6 ? 145 : 153);
-    const [x, y] = point(i * 60, 166);
-    return `<path d="M ${at} L ${end}" stroke="#46362c" stroke-width="${i % 6 ? .8 : 2.3}" opacity="${i % 6 ? .48 : 1}"/>${i % 6 && !editing ? '' : `<text class="hour${i % 6 ? ' minor' : ''}" x="${x}" y="${y + 5}">${String(i).padStart(2, '0')}</text>`}`;
+
+  // 칸 사이 빈 시간은 이동 구간: 원 바깥에 점선, 뒤 칸에 적힌 이동 수단이 있으면 작은 글씨.
+  const gaps = compact ? '' : ordered.slice(1).map((stop, i) => {
+    const before = ordered[i];
+    if (stop.start <= before.end) return '';
+    const from = angle(before.end), to = angle(stop.start);
+    const r = 153;
+    const [sx, sy] = polar(from, r), [ex, ey] = polar(to, r);
+    const label = !editing && stop.transit ? transitLabel(stop.transit) : '';
+    const [lx, ly] = polar((from + to) / 2, 176);
+    return `<g class="dial-gap"><path d="M ${sx} ${sy} A ${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${ex} ${ey}"/>${label && to - from >= 6 ? `<text class="gap-label" x="${lx}" y="${ly + 4}">${escape(label)}</text>` : ''}</g>`;
   }).join('');
-  const position = active && (active.start + active.end) / 2;
-  const pointer = active && !editing ? `<g class="dial-pointer" transform="rotate(${position * .25} 180 180)">
+
+  let stamps = '';
+  if (!compact) {
+    if (category === 'date') {
+      const sunAt = within(range, 720), moonAt = within(range, 1260) ?? within(range, 0);
+      if (sunAt !== undefined) { const [x, y] = at(sunAt, 92); stamps += `<g transform="translate(${x} ${y})">${sun}</g>`; }
+      if (moonAt !== undefined && Math.abs(angle(moonAt) - angle(sunAt ?? -9999)) > 40) { const [x, y] = at(moonAt, 96); stamps += `<g transform="translate(${x} ${y})">${moon}</g>`; }
+    } else {
+      stamps = theme.stickers.map((name, i) => `<g transform="translate(${i ? '247 232' : '233 86'}) rotate(${i ? 8 : -12} 16 16)">${doodle(name, 34)}</g>`).join('');
+    }
+  }
+
+  // 시간 눈금: 범위가 짧을수록 촘촘하게 숫자를 쓴다. 그릴 때는 정시마다 숫자.
+  const every = editing ? 60 : full ? 360 : span <= 480 ? 60 : span <= 900 ? 120 : 180;
+  let ticks = '';
+  if (!compact) {
+    for (let minute = Math.ceil(range.start / 60) * 60; minute <= range.end; minute += 60) {
+      if (!full && minute === range.end) continue;
+      const major = (minute - range.start) % every === 0 || (full && minute % 360 === 0);
+      const a = angle(minute);
+      const [x1, y1] = polar(a, major ? 143 : 140), [x2, y2] = polar(a, major ? 153 : 145);
+      const [x, y] = polar(a, 166);
+      const labelled = !full && minute === range.start ? false : major || editing;
+      ticks += `<path d="M ${x1} ${y1} L ${x2} ${y2}" stroke="#46362c" stroke-width="${major ? 2.3 : .8}" opacity="${major ? 1 : .48}"/>${labelled ? `<text class="hour${major ? '' : ' minor'}" x="${x}" y="${y + 5}">${hourLabel(minute)}</text>` : ''}`;
+    }
+    if (!full) {
+      const [x1, y1] = polar(0, 138), [x2, y2] = polar(0, 158);
+      ticks += `<path class="range-seam" d="M ${x1} ${y1} L ${x2} ${y2}"/>
+        <text class="range-mark end" x="${center - 7}" y="18">${time(range.end)} 끝</text>
+        <text class="range-mark start" x="${center + 7}" y="18">${time(range.start)} 시작</text>`;
+    }
+  }
+  const position = active && angle((active.start + active.end) / 2);
+  const pointer = active && !editing ? `<g class="dial-pointer" transform="rotate(${position} 180 180)">
     <path d="M176 180V140l4-10 4 10v40Z" fill="#ffcf40" stroke="#4c3426" stroke-width="2"/>
     <path d="M180 173v-31" stroke="#e78b34" stroke-width="1.5"/>
     <g transform="translate(180 139) scale(.65)">${hand}</g>
   </g>` : '';
-  const draftArc = draft ? `<path class="dial-draft${draft.invalid ? ' invalid' : ''}" d="${sector(draft.start, draft.end)}"/>` : '';
+  const draftArc = draft ? `<path class="dial-draft${draft.invalid ? ' invalid' : ''}" d="${arc(draft.start, draft.end)}"/>` : '';
   const handles = active && editing ? ['start', 'end'].map((edge, index) => {
-    const [x, y] = point(active[edge], 118 + 24 * index);
+    const [x, y] = at(active[edge], 118 + 24 * index);
     return `<circle class="dial-handle" data-edge="${edge}" data-stop-id="${escape(active.id)}" cx="${x}" cy="${y}" r="11"/>`;
   }).join('') : '';
-  return `<svg class="dial${compact ? ' mini-dial' : ''}" viewBox="${compact ? '29 29 302 302' : '0 0 360 360'}" xmlns="http://www.w3.org/2000/svg" ${interactive ? 'role="group" aria-label="24시간 원형 시간표"' : 'aria-hidden="true"'}>
+  return `<svg class="dial${compact ? ' mini-dial' : ''}${full ? '' : ' ranged'}" viewBox="${compact ? '29 29 302 302' : '-8 -8 376 376'}" xmlns="http://www.w3.org/2000/svg" ${interactive ? `role="group" aria-label="${escape(time(range.start) + '부터 ' + time(range.end) + '까지 원형 시간표')}"` : 'aria-hidden="true"'}>
     <defs><pattern id="${key}-crayon" width="22" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(-32)">
     <path d="M-2 1q12-2 26 .3M-2 4q11 1 25-.5M-2 8 24 7.4M0 11l20 .5M1 13h12" stroke="#fffdf5" stroke-opacity=".64" stroke-width=".8" fill="none"/>
     <path d="M0 6h15m-8 6 14-1" stroke="#735546" stroke-opacity=".22" stroke-width=".65"/></pattern></defs>
     <circle cx="180" cy="180" r="${radius}" fill="#dce9f4" stroke="#7399c1" stroke-width="1.6"/>
-    <circle cx="180" cy="180" r="${radius}" fill="url(#${key}-crayon)"/>${compact ? '' : stamps}${wedges}${ticks}${wedgeLabels.join('')}${pointer}${draftArc}${handles}
+    <circle cx="180" cy="180" r="${radius}" fill="url(#${key}-crayon)"/>${stamps}${wedges}${gaps}${ticks}${wedgeLabels.join('')}${pointer}${draftArc}${handles}
     <circle class="dial-pin" cx="180" cy="180" r="${compact ? 7 : 9}" fill="#f3a7bf" stroke="#50382f" stroke-width="1.8"/>
     <path class="dial-pin" d="M176 177l7-2m-6 6 7-2" stroke="#fff4e9" stroke-width="1.2"/>
   </svg>`;

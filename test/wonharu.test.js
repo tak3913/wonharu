@@ -141,3 +141,41 @@ test('두 달력의 월 격자는 일요일부터 토요일까지 실제 날짜�
   assert.equal(cells.filter(Boolean).length, 31);
   assert.equal(calendarDates(2028, 2).filter(Boolean).at(-1), '2028-02-29');
 });
+
+test('시간대 원형표는 정한 시작 시각을 위쪽에 두고 끝 시각까지 한 바퀴로 그린다', async () => {
+  const { scale } = await import('../public/js/wonharu/art.js');
+  const { fitRange, time, validRange, widenRange } = await import('../public/js/wonharu/model.js');
+  const angle = scale({ start: 600, end: 1200 });
+  assert.deepEqual([600, 750, 900, 1200].map(angle), [0, 90, 180, 360]);
+  const svg = dial([{ id: 'a', title: '전시', start: 660, end: 780 }, { id: 'b', title: '카페', start: 800, end: 860, transit: { mode: 'walk', minutes: 7 } }],
+    { category: 'date', range: { start: 600, end: 1200 } });
+  assert.match(svg, /20:00 끝/);
+  assert.match(svg, /10:00 시작/);
+  assert.match(svg, /도보 7분/);
+  assert.deepEqual(fitRange([{ start: 690, end: 765 }, { start: 1050, end: 1140 }]), { start: 660, end: 1140 });
+  assert.deepEqual(fitRange([{ start: 600, end: 660 }]), { start: 600, end: 780 });
+  assert.equal(validRange({ start: 600, end: 700 }), false);
+  assert.equal(validRange({ start: 1200, end: 1560 }), true);
+  assert.equal(time(1500), '01:00');
+  assert.equal(time(1440), '24:00');
+  assert.deepEqual(widenRange({ start: 600, end: 1200 }, [{ start: 1230, end: 1290 }]), { start: 600, end: 1320 });
+  assert.equal(widenRange(null, []), null);
+  assert.deepEqual(drawRange(700, 1000, null, undefined, { start: 600, end: 1200 }), { start: 705, end: 1200 });
+});
+
+test('원 범위 밖 일정은 거부하고, 자정을 넘는 원과 그림일기 이동 정보를 저장한다', () => {
+  const day = { title: '밤 데이트', category: 'date', visibility: 'private', range: { start: 1200, end: 1560 } };
+  const late = { id: randomUUID(), title: '야경', start: 1380, end: 1500, review: '바람이 차요', transit: { mode: 'taxi', minutes: 15, note: ' 정문 앞 ' } };
+  const parsed = parseDay({ ...day, stops: [late] });
+  assert.deepEqual([parsed.range_start, parsed.range_end], [1200, 1560]);
+  assert.deepEqual(parsed.stops[0].transit, { mode: 'taxi', minutes: 15, note: '정문 앞' });
+  assert.equal(parsed.stops[0].review, '바람이 차요');
+  assert.equal(parseDay({ ...day, stops: [{ ...late, start: 1100 }] }), null);
+  assert.equal(parseDay({ ...day, range: { start: 600, end: 700 }, stops: [late] }), null);
+  assert.equal(parseDay({ ...day, stops: [{ ...late, transit: { mode: 'rocket' } }] }), null);
+  assert.equal(parseDay({ ...day, stops: [{ ...late, review: 'ㄱ'.repeat(61) }] }), null);
+  const legacy = parseDay({ title: '예전', category: 'everyday', visibility: 'private', stops: [{ id: randomUUID(), title: '잠', start: 0, end: 420, transit: {} }] });
+  assert.deepEqual([legacy.range_start, legacy.range_end], [null, null]);
+  assert.equal('transit' in legacy.stops[0], false);
+  assert.equal(parseDay({ title: '예전', category: 'everyday', visibility: 'private', stops: [{ id: randomUUID(), title: '늦게', start: 1400, end: 1500 }] }), null);
+});

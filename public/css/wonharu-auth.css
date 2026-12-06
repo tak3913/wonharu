@@ -1,0 +1,77 @@
+/* 원하루 회원 화면: 스케치북 한 장 위에 손글씨 칸 */
+.auth-main{max-width:1060px;margin:0 auto;padding:22px clamp(14px,3vw,40px) 34px}
+.auth-layout{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);min-height:560px;border:1.5px solid var(--line);border-radius:22px 30px 26px 34px / 30px 22px 34px 26px;background:var(--light) url('/assets/wonharu/paper.svg');box-shadow:0 3px 8px #7b4e1b14,inset 0 0 0 2px #fffbed90;overflow:hidden;position:relative}
+.auth-layout:before{content:'';position:absolute;inset:0 0 auto;height:22px;background:radial-gradient(circle at 12px 11px,#cdb99c 0 5px,transparent 5.5px) 0 0/44px 22px repeat-x;opacity:.75;pointer-events:none}
+.welcome-page{grid-template-columns:1fr;max-width:640px;margin:auto}
+.auth-visual{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:46px 30px 30px;text-align:center;border-right:1.5px dashed #cdb99c}
+.auth-visual-dial{width:min(100%,330px)}
+.auth-visual-dial .dial text{font-size:21px}
+.auth-visual-title{margin:6px 0 0;font:700 clamp(28px,3vw,38px)/1.05 var(--hand);color:var(--blue);word-break:keep-all}
+.auth-visual p:not(.auth-visual-title){margin:0;color:var(--soft);font-size:14px;word-break:keep-all}
+.auth-panel{padding:clamp(34px,5vw,58px) clamp(20px,4vw,52px) 30px;display:flex;flex-direction:column;justify-content:center}
+.auth-panel>*{width:min(100%,420px);margin-inline:auto}
+.auth-head{margin-bottom:16px}
+.auth-head h1,.auth-state h1,.welcome-step h1,.welcome-step h2,.state-panel h2{margin:0 0 6px;font:700 clamp(36px,4vw,48px)/1 var(--hand);letter-spacing:-.03em}
+.auth-head p,.auth-state p,.welcome-step>p{margin:0;color:var(--soft);word-break:keep-all}
+.eyebrow{margin:0 0 4px!important;font:700 21px/1 var(--hand);color:var(--pink)!important}
+.auth-form-v2{display:grid;gap:14px}
+.field{display:grid;gap:2px}
+.field label,.chip-group legend{font:700 22px/1.1 var(--hand)}
+.field input{width:100%;min-height:44px;padding:6px 4px;border:0;border-bottom:2px solid #9c8466;border-radius:0;background:repeating-linear-gradient(transparent 0 40px,#cdb99c55 40px 41px);font-size:17px;color:var(--ink)}
+.field input:focus-visible{outline:none;border-bottom-color:var(--blue);background-color:#fff7d680}
+.field input[aria-invalid=true]{border-bottom-color:#b5383f}
+.field-hint{margin:2px 0 0;color:var(--soft);font-size:12.5px}
+.field-error{margin:2px 0 0;color:#a3303a;font-size:13px;font-weight:650}
+.password-field{position:relative}
+.password-field input{padding-right:64px}
+.password-toggle{position:absolute;right:0;top:50%;transform:translateY(-50%);border:0;background:none;font:700 19px/1 var(--hand);color:var(--blue);min-height:40px;padding:0 8px}
+.check{display:flex;align-items:flex-start;gap:8px;font-size:14px;line-height:1.4;cursor:pointer}
+.check input{width:19px;height:19px;margin:1px 0 0;accent-color:#d69b24;flex:none}
+.auth-row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.text-link{color:var(--blue);text-decoration:underline;text-underline-offset:3px}
+.text-link.small{font-size:13.5px}
+.block{width:100%}
+.crayon.block{margin-top:4px;transform:rotate(-.6deg)}
+.pill.block{font-size:20px}
+.consents{border:1.5px dashed #cdb99c;border-radius:16px;padding:12px 14px;margin:2px 0;display:grid;gap:8px}
+.consents .check.all{padding-bottom:8px;border-bottom:1px dashed #cdb99c;font-weight:700}
+.form-status{margin:0;font-size:14px;min-height:1.2em;color:var(--soft)}
+.form-status[data-tone=error]{color:#a3303a}
+.form-status[data-tone=success]{color:#3c7a3a}
+.notice-inline{margin:0 0 10px;padding:8px 12px;border-radius:12px;background:#ffefb0;font-size:14px}
+.divider{display:flex;align-items:center;gap:10px;color:var(--soft);font:700 19px/1 var(--hand);margin:18px 0 12px}
+.divider:before,.divider:after{content:'';flex:1;height:2px;background:repeating-linear-gradient(90deg,#cdb99c 0 6px,transparent 6px 10px)}
+.social-list{display:grid;gap:9px}
+.social-button{min-height:46px;display:flex;align-items:center;justify-content:center;gap:9px;border:1.5px solid #b9a78d;border-radius:30px 26px 32px 24px / 24px 30px 26px 32px;background:#fffaf0;font-weight:700;font-size:15px;color:var(--ink);cursor:pointer}
+.social-button:hover{background:#fff3dc}
+.social-button.kakao{background:#fee500;border-color:#e2c900;color:#191600}
+.social-button.naver{background:#03c75a;border-color:#02a94c;color:#fff}
+.auth-switch{margin:20px 0 0;text-align:center;color:var(--soft);font-size:14px}
+.auth-actions{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 10px}
+.state-panel p{word-break:keep-all}
+.welcome-steps{display:flex;gap:6px;list-style:none;padding:0;margin:0 0 18px;font:700 19px/1 var(--hand);color:var(--soft)}
+.welcome-steps li{flex:1;text-align:center;padding:7px 4px;border-bottom:3px solid #e2d3bb}
+.welcome-steps li.done,.welcome-steps li[aria-current]{color:var(--ink);border-bottom-color:#f2c63e}
+.welcome-step{display:grid;gap:12px;margin-bottom:16px}
+.chip-group{border:0;padding:0;margin:0}
+.chip-group [data-interest-list],.chip-group [data-region-list]{display:flex;flex-wrap:wrap;gap:7px;margin-top:6px}
+.chip-check{position:relative}
+.chip-check input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.chip-check span{display:inline-flex;align-items:center;min-height:36px;padding:3px 13px;border:1.5px solid #b9a78d;border-radius:100px;background:#fff9ee;font:700 20px/1 var(--hand)}
+.chip-check input:checked+span{background:repeating-linear-gradient(-25deg,#fff1a2a8 0 1px,transparent 1px 5px),#ffdb68;border-color:#d69b24}
+.chip-check input:focus-visible+span{outline:3px solid #176eb4;outline-offset:2px}
+.chip-check input:disabled+span{opacity:.45}
+.welcome-summary dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0}
+.welcome-summary dt{color:var(--soft);font-size:14px}
+.welcome-summary dd{margin:0;font-weight:700}
+.welcome-actions{display:flex;gap:9px;flex-wrap:wrap;justify-content:flex-end}
+.welcome-actions [data-welcome-back]{margin-right:auto}
+@media (max-width:760px){
+  .auth-layout{grid-template-columns:1fr;min-height:0}
+  .auth-visual{border-right:0;border-bottom:1.5px dashed #cdb99c;padding:34px 20px 16px;flex-direction:row;text-align:left;gap:14px}
+  .auth-visual-dial{width:96px;flex:none}
+  .auth-visual-dial .dial text,.auth-visual-dial .wedge-label{display:none}
+  .auth-visual p:not(.auth-visual-title){display:none}
+  .auth-visual-title{font-size:27px}
+  .auth-panel{padding:22px 18px 26px}
+}

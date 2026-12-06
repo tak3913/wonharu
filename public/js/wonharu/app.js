@@ -77,7 +77,7 @@ function card(day, editable = false) {
   const href = '/day/' + encodeURIComponent(day.id);
   const label = [themeFor(day.category).label, dateLabel(day.date), day.location, day.sample ? '샘플' : '', day.visibility === 'private' ? '비공개' : ''].filter(Boolean).join(' · ');
   const thumbnail = day.cover ? `<img class="card-cover" loading="lazy" src="${escape(day.cover.url)}" alt="">`
-    : dial(day.stops, { compact: true, category: day.category });
+    : dial(day.stops, { compact: true, category: day.category, range: day.range });
   const link = `<a class="day-card${day.cover ? ' with-cover' : ''}" href="${href}">${thumbnail}
     <div><h3>${escape(day.title)}</h3>${day.introduction ? `<p class="card-introduction">${escape(day.introduction)}</p>` : ''}
     <small>${escape(label)}</small></div>${icon('right', 19)}</a>`;
@@ -275,7 +275,7 @@ function draw() {
   Promise.resolve(source).then(day => {
     const prefilled = query.get('date');
     notice('내 원하루에 추가', `<div class="follow-choose">
-      <div class="follow-mini">${dial(day.stops, { compact: true, category: day.category })}</div>
+      <div class="follow-mini">${dial(day.stops, { compact: true, category: day.category, range: day.range })}</div>
       <div><h2>${escape(day.title)}</h2><a class="original-link" href="/day/${encodeURIComponent(day.id)}">원본 하루 보기</a></div>
       <form class="editor-form"><label>따라 할 날짜<input type="date" name="date" value="${validDate(prefilled) ? escape(prefilled) : ''}" required></label>
       <button class="crayon" type="submit">${icon('follow', 19)} 내 원하루에 추가</button><p role="status"></p></form>

@@ -3,12 +3,14 @@ import { DAY_MINUTES } from './model.js';
 const STEP = 15;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const snap = minute => Math.round(minute / STEP) * STEP;
-const around = (minute, base) => ((minute - base + DAY_MINUTES * 1.5) % DAY_MINUTES) - DAY_MINUTES / 2;
+const full = { start: 0, end: DAY_MINUTES };
+// 원 한 바퀴(span) 안에서 두 시각의 가장 가까운 차이.
+const around = (minute, base, span = DAY_MINUTES) => ((minute - base + span * 1.5) % span) - span / 2;
 
-export function drawRange(anchor, travel, original, edge) {
-  const extent = clamp(snap(anchor + travel), 0, DAY_MINUTES);
+export function drawRange(anchor, travel, original, edge, range = full) {
+  const extent = clamp(snap(anchor + travel), range.start, range.end);
   if (!original) {
-    const first = clamp(snap(anchor), 0, DAY_MINUTES);
+    const first = clamp(snap(anchor), range.start, range.end);
     return { start: Math.min(first, extent), end: Math.max(first, extent) };
   }
   const minimum = Math.min(STEP, original.end - original.start);
@@ -20,11 +22,12 @@ export function overlaps(stops, { start, end }, excluded) {
   return stops.some(stop => stop.id !== excluded && start < stop.end && stop.start < end);
 }
 
-function nearEdge(stops, minute) {
+function nearEdge(stops, minute, range) {
+  const span = range.end - range.start;
   let closest = null;
-  let distance = 12;
+  let distance = Math.max(4, 12 * span / DAY_MINUTES);
   for (const stop of stops) for (const edge of ['start', 'end']) {
-    const gap = Math.abs(around(stop[edge], minute));
+    const gap = Math.abs(around(stop[edge], minute, span));
     if (gap < distance) {
       closest = { stop, edge };
       distance = gap;
@@ -44,7 +47,8 @@ export function mountDialEditor(element, actions) {
     const local = new DOMPoint(event.clientX, event.clientY).matrixTransform(transform.inverse());
     const x = local.x - 180, y = local.y - 180;
     const angle = (Math.atan2(y, x) * 180 / Math.PI + 450) % 360;
-    return { minute: angle * 4, radius: Math.hypot(x, y) };
+    const range = actions.range?.() || full;
+    return { minute: range.start + angle / 360 * (range.end - range.start), radius: Math.hypot(x, y) };
   };
 
   element.addEventListener('pointerdown', event => {
@@ -54,7 +58,7 @@ export function mountDialEditor(element, actions) {
     const handle = event.target.closest('[data-edge]');
     if (!location || (!handle && (location.radius < 25 || location.radius > 150))) return;
     const stops = actions.stops();
-    const nearby = !handle && location.radius >= 106 ? nearEdge(stops, location.minute) : null;
+    const nearby = !handle && location.radius >= 106 ? nearEdge(stops, location.minute, actions.range?.() || full) : null;
     const original = handle ? stops.find(stop => stop.id === handle.dataset.stopId) : nearby?.stop;
     const edge = original && (handle?.dataset.edge || nearby.edge);
     const hit = stops.find(stop => stop.start <= location.minute && location.minute < stop.end);
@@ -69,13 +73,14 @@ export function mountDialEditor(element, actions) {
     if (current?.id !== event.pointerId) return;
     const located = locate(event);
     if (!located || located.radius < 20) return;
-    current.travel += around(located.minute, current.last);
+    const range = actions.range?.() || full;
+    current.travel += around(located.minute, current.last, range.end - range.start);
     current.last = located.minute;
     if (Math.hypot(current.x - event.clientX, current.y - event.clientY) >= 5) current.moved = true;
     if (!current.moved || (current.hit && !current.edge)) return;
-    const range = drawRange(current.anchor, current.travel, current.original, current.edge);
-    const invalid = overlaps(actions.stops(), range, current.original?.id);
-    const next = range.start < range.end ? { ...range, invalid } : null;
+    const drawn = drawRange(current.anchor, current.travel, current.original, current.edge, range);
+    const invalid = overlaps(actions.stops(), drawn, current.original?.id);
+    const next = drawn.start < drawn.end ? { ...drawn, invalid } : null;
     if (next?.start === current.draft?.start && next?.end === current.draft?.end) return;
     current.draft = next;
     actions.preview(next);

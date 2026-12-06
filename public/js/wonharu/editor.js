@@ -5,7 +5,7 @@ import { imageTypes, limits } from '../daylog/config.js';
 import { dial, escape, icon } from './art.js';
 import { chooseVideoClip } from './clip.js';
 import { mountDialEditor, overlaps } from './dial-editor.js';
-import { attachmentsFor, hasLocation, INTRO_LIMIT, MAX_DAY_MEDIA, MAX_STOP_MEDIA, MAX_STOPS, VIDEO_LIMIT, minuteAt, ordered, stickerLabels, themeFor, themes, time, validDate } from './model.js';
+import { attachmentsFor, clockValue, DAY_MINUTES, DEFAULT_RANGE, fitRange, FULL_RANGE, fullDay, hasLocation, insideRange, INTRO_LIMIT, MAX_DAY_MEDIA, MAX_STOP_MEDIA, MAX_STOPS, MIN_RANGE, VIDEO_LIMIT, minuteAt, ordered, rangeOf, REVIEW_LIMIT, stickerLabels, themeFor, themes, time, TRANSIT_NOTE_LIMIT, transitModes, validDate, validRange } from './model.js';
 
 const uploadPrefix = '/api/daylog/wonharu/uploads/';
 const isVideo = file => file.type.startsWith('video/');
@@ -32,15 +32,23 @@ export function mountEditor(host, { login, share, existing, date, selectedStop }
   const placeSearches = new WeakMap();
   const media = new Map();
   let selected, draft, saved = false, preparingMedia = false;
+  // 원의 시작·끝. 새 하루는 10:00~22:00, 예전에 저장한 하루는 0시~24시.
+  let range = existing ? rangeOf(existing) : { ...DEFAULT_RANGE };
   host.innerHTML = `<section class="editor-card"><header class="editor-head"><h1>${existing ? '하루 일정표 편집' : '하루 그리기'}</h1>
   ${origin ? `<p><a class="original-link" href="/day/${encodeURIComponent(origin)}">원본 하루 보기</a></p>` : ''}</header>
   <form class="editor-form" novalidate>
   <fieldset class="form-fields">
   <div class="editor-layout">
   <section class="editor-preview draw-paper" aria-labelledby="draw-clock">
-    <h2 id="draw-clock">나의 원형 생활계획표</h2><p>빈 곳을 그어 일정을 만들고, 칸 끝을 끌어 시간을 바꿔요.</p>
+    <h2 id="draw-clock">나의 원하루 시간표</h2><p>빈 곳을 그어 일정을 만들고, 칸 끝을 끌어 시간을 바꿔요.</p>
     <div class="preview-palette" data-palette aria-hidden="true"></div>
     <div data-preview></div><p class="draw-range" data-range aria-live="polite"></p>
+    <fieldset class="range-tools"><legend>원의 시간</legend>
+      <label>시작<input type="time" name="range-start" step="900"></label><span aria-hidden="true">~</span>
+      <label>끝<input type="time" name="range-end" step="900"></label>
+      <button type="button" class="pill" data-range="fit">일정에 맞추기</button>
+      <button type="button" class="pill" data-range="full">24시간</button>
+      <p class="range-note" data-range-note aria-live="polite"></p></fieldset>
     <div class="draw-tools"><button type="button" class="pill" data-add>${icon('pencil', 18)} 시간 직접 입력</button></div>
     <div class="draw-stops" data-steps aria-label="작성 중인 일정"></div>
   </section>
@@ -88,18 +96,29 @@ export function mountEditor(host, { login, share, existing, date, selectedStop }
   const rows = () => [...list.children];
   const getRow = id => rows().find(row => row.dataset.id === id);
   const input = (row, name) => row.querySelector(`[name="${name}"]`);
+  // 시각 입력(00:00~23:59)을 원의 시간선으로. 자정을 넘는 원이면 시작 전 시각은 다음 날로 본다.
+  const onLine = minute => Number.isFinite(minute) && range.end > DAY_MINUTES && minute < range.start ? minute + DAY_MINUTES : minute;
   const stopValues = row => {
     const color = input(row, 'color').value;
+    const start = onLine(minuteAt(input(row, 'start').value));
+    let end = onLine(minuteAt(input(row, 'end').value));
+    if (Number.isFinite(start) && Number.isFinite(end) && end <= start) end += DAY_MINUTES;
+    const mode = input(row, 'transit-mode').value;
+    const minutes = input(row, 'transit-minutes').valueAsNumber;
+    const note = input(row, 'transit-note').value.trim();
+    const transit = mode || Number.isFinite(minutes) || note
+      ? { mode: mode || null, minutes: Number.isFinite(minutes) ? Math.round(minutes) : null, note } : null;
     return {
       id: row.dataset.id,
       title: input(row, 'activity').value.trim(),
       place: input(row, 'place').value.trim(),
       latitude: Number.isFinite(input(row, 'latitude').valueAsNumber) ? input(row, 'latitude').valueAsNumber : null,
       longitude: Number.isFinite(input(row, 'longitude').valueAsNumber) ? input(row, 'longitude').valueAsNumber : null,
-      start: minuteAt(input(row, 'start').value),
-      end: input(row, 'midnight').checked ? 1440 : minuteAt(input(row, 'end').value),
+      start, end,
       color: color === '' ? null : Number(color),
       doodle: input(row, 'doodle').value || null,
+      review: input(row, 'review').value.trim(),
+      transit,
     };
   };
 
@@ -120,9 +139,9 @@ export function mountEditor(host, { login, share, existing, date, selectedStop }
       const attachments = entries(getRow(stop.id)).map(({ file, uploaded, url }) => ({ type: file?.type || uploaded.type, url }));
       return { ...stop, title: stop.title || '새 일정', attachments };
     });
-    preview.innerHTML = dial(stops, { category, selected, interactive: true, editing: true, draft, showMedia: true });
+    preview.innerHTML = dial(stops, { category, selected, interactive: true, editing: true, draft, showMedia: true, range });
     const current = draft || stops.find(stop => stop.id === selected);
-    chosenRange.textContent = current ? rangeLabel(current) + (draft?.invalid ? ' · 다른 일정과 겹쳐요' : '') : '00시부터 24시까지';
+    chosenRange.textContent = current ? rangeLabel(current) + (draft?.invalid ? ' · 다른 일정과 겹쳐요' : '') : time(range.start) + '부터 ' + time(range.end) + '까지';
     chosenRange.classList.toggle('invalid', Boolean(draft?.invalid));
   }
 
@@ -146,10 +165,34 @@ export function mountEditor(host, { login, share, existing, date, selectedStop }
   }
 
   function setRange(row, { start, end }) {
-    input(row, 'start').value = time(start);
-    input(row, 'midnight').checked = end === 1440;
-    input(row, 'end').disabled = end === 1440;
-    input(row, 'end').value = end === 1440 ? '' : time(end);
+    input(row, 'start').value = clockValue(start);
+    input(row, 'end').value = clockValue(end);
+  }
+
+  // 원 범위 바꾸기: 일정이 원 밖으로 나가면 바꾸지 않고 알려준다.
+  const rangeNote = host.querySelector('[data-range-note]');
+  function showRange() {
+    form.elements['range-start'].value = clockValue(range.start);
+    form.elements['range-end'].value = clockValue(range.end);
+  }
+  function applyRange(next) {
+    const outside = dialStops().filter(stop => !insideRange(next, stop));
+    if (!validRange(next)) { rangeNote.textContent = `원은 ${MIN_RANGE / 60}시간 이상, 24시간 이하로 정해주세요.`; showRange(); return; }
+    if (outside.length) { rangeNote.textContent = `'${outside[0].title || '새 일정'}'이 원 밖으로 나가요. 일정을 먼저 옮겨주세요.`; showRange(); return; }
+    // 시간선 값이 바뀌면 일정 시각도 같은 날짜 기준으로 다시 적는다.
+    const stops = dialStops();
+    range = next;
+    for (const stop of stops) setRange(getRow(stop.id), stop);
+    rangeNote.textContent = fullDay(range) ? '하루 전체(24시간)를 한 바퀴로 그려요.' : '';
+    showRange();
+    refresh();
+  }
+  function rangeFromInputs() {
+    const start = minuteAt(form.elements['range-start'].value);
+    let end = minuteAt(form.elements['range-end'].value);
+    if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
+    if (end <= start) end += DAY_MINUTES;
+    return { start, end };
   }
 
   const pick = (label, glyph, name, accept, attributes = '') => `<label class="pill file-control">${icon(glyph, 17)} ${label}
@@ -162,7 +205,13 @@ export function mountEditor(host, { login, share, existing, date, selectedStop }
       <label class="activity-field">활동 이름<input name="activity" maxlength="48" required placeholder="예: 전시 보기" value="${escape(stop?.title)}"></label>
       <label>시작 시각<input type="time" name="start" required></label>
       <label>종료 시각<input type="time" name="end" required></label>
-      <label class="visibility"><input type="checkbox" name="midnight"> 자정에 종료 (24:00)</label>
+      <fieldset class="diary-fields"><legend>그림일기</legend>
+        <label class="review-field">한줄평<input name="review" maxlength="${REVIEW_LIMIT}" placeholder="예: 창가 자리가 금방 차요" value="${escape(stop?.review)}"></label>
+        <div class="transit-line"><label>이전 장소에서<select name="transit-mode"><option value="">이동 방법</option>
+        ${Object.entries(transitModes).map(([value, [label]]) => `<option value="${value}"${stop?.transit?.mode === value ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
+        <label>걸린 시간(분)<input type="number" name="transit-minutes" min="0" max="600" step="1" inputmode="numeric" value="${escape(stop?.transit?.minutes)}"></label></div>
+        <label class="review-field">이동 메모<input name="transit-note" maxlength="${TRANSIT_NOTE_LIMIT}" placeholder="예: 성수역 3번 출구에서 5분" value="${escape(stop?.transit?.note)}"></label>
+      </fieldset>
       <div class="stop-location"><div class="place-line"><label>장소<input name="place" maxlength="80" placeholder="선택" value="${escape(stop?.place)}"></label>
       <button type="button" class="pill" data-find-place>위치 찾기</button></div>
       <div data-place-results></div><details class="coordinate-fields"><summary>${hasLocation(stop) ? '등록된 위치' : '좌표 직접 입력'}</summary>
@@ -293,7 +342,26 @@ export function mountEditor(host, { login, share, existing, date, selectedStop }
     });
   });
 
+  form.addEventListener('change', event => {
+    // 시작을 바꾸면 원의 길이는 그대로 두고 함께 옮긴다. 끝을 바꾸면 길이가 바뀐다.
+    if (event.target.name === 'range-start') {
+      const start = minuteAt(event.target.value);
+      if (Number.isFinite(start)) applyRange({ start, end: start + range.end - range.start });
+    }
+    if (event.target.name === 'range-end') {
+      const next = rangeFromInputs();
+      if (next) applyRange(next);
+    }
+  });
+  host.querySelector('.range-tools').addEventListener('click', event => {
+    const button = event.target.closest('[data-range]');
+    if (!button) return;
+    const stops = dialStops();
+    applyRange(button.dataset.range === 'full' ? (stops.some(stop => stop.end > DAY_MINUTES) ? fitRange(stops) : { ...FULL_RANGE }) : fitRange(stops));
+  });
+
   mountDialEditor(preview, {
+    range: () => range,
     enabled: () => !fields.disabled && !preparingMedia && !saved,
     stops: dialStops,
     preview(next) { draft = next; renderDial(); },
@@ -374,7 +442,6 @@ export function mountEditor(host, { login, share, existing, date, selectedStop }
   });
   form.addEventListener('input', event => {
     const row = event.target.closest('[data-id]');
-    if (event.target.name === 'midnight') input(row, 'end').disabled = event.target.checked;
     if (event.target.name === 'place') {
       placeSearches.get(row)?.abort();
       row.querySelector('[data-place-results]').replaceChildren();
@@ -415,6 +482,12 @@ export function mountEditor(host, { login, share, existing, date, selectedStop }
       status.textContent = '활동 이름을 적고 시작·종료 시각과 겹치는 일정이 있는지 확인해주세요.';
       return;
     }
+    const outside = stops.find(stop => !insideRange(range, stop));
+    if (outside) {
+      choose(outside.id, true);
+      status.textContent = `일정 시간이 원(${time(range.start)}~${time(range.end)}) 밖에 있어요. 시각이나 원의 시간을 바꿔주세요.`;
+      return;
+    }
 
     const badLocation = stops.find(stop => (stop.latitude != null || stop.longitude != null) && !hasLocation(stop));
     if (badLocation) {
@@ -426,7 +499,13 @@ export function mountEditor(host, { login, share, existing, date, selectedStop }
       return;
     }
     const visibility = form.elements.public.checked ? 'public' : 'private';
-    const record = { title, introduction: form.elements.introduction.value.trim(), location: form.elements.location.value.trim(), category: form.elements.category.value, visibility, date, kind: form.elements.kind.value || null, source: origin, revision, cover: null, stops };
+    const record = { title, introduction: form.elements.introduction.value.trim(), location: form.elements.location.value.trim(), category: form.elements.category.value, visibility, date, kind: form.elements.kind.value || null, source: origin, revision, cover: null,
+      range: fullDay(range) && range.start === 0 ? null : range,
+      stops: stops.map(stop => {
+        if (!stop.review) delete stop.review;
+        if (!stop.transit) delete stop.transit;
+        return stop;
+      }) };
     fields.disabled = true;
     try {
       async function store(item) {
@@ -473,6 +552,7 @@ export function mountEditor(host, { login, share, existing, date, selectedStop }
     renderAttachments(cover);
   }
   initialStops.forEach(append);
+  showRange();
   selected = initialStops.find(stop => stop.id === selectedStop)?.id || initialStops[0]?.id;
   refresh();
   return function syncAuth() { loginLink.hidden = Boolean(window.daylogAuth?.token()); };

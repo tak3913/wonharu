@@ -17,7 +17,56 @@ export const stickerLabels = { heart: '하트', spark: '반짝이', paw: '발자
 export function stopColor(theme, stop, index) {
   return theme.palette[stop.color ?? index % theme.palette.length][1];
 }
-export const time = minute => [Math.floor(minute / 60), minute % 60].map(n => String(n).padStart(2, '0')).join(':');
+// 시각은 하루 시간선의 분(0~2880)이다. 자정을 넘는 원(예: 20:00~02:00)은 1440을 넘는 값으로 이어 붙인다.
+export const time = minute => {
+  const clock = ((minute % DAY_MINUTES) + DAY_MINUTES) % DAY_MINUTES;
+  if (minute > 0 && clock === 0) return '24:00';
+  return [Math.floor(clock / 60), clock % 60].map(n => String(n).padStart(2, '0')).join(':');
+};
+export const clockValue = minute => time(minute % DAY_MINUTES === 0 && minute > 0 ? 0 : minute);
+
+// 원의 시작과 끝. 없으면 0시~24시 한 바퀴(예전 하루와 같음).
+export const MIN_RANGE = 180;
+export const FULL_RANGE = Object.freeze({ start: 0, end: DAY_MINUTES });
+export const DEFAULT_RANGE = Object.freeze({ start: 600, end: 1320 });
+export function validRange(range) {
+  if (!range || typeof range !== 'object') return false;
+  const { start, end } = range;
+  return Number.isInteger(start) && Number.isInteger(end) && start >= 0 && start < DAY_MINUTES
+    && end - start >= MIN_RANGE && end - start <= DAY_MINUTES;
+}
+export const rangeOf = day => validRange(day?.range) ? { start: day.range.start, end: day.range.end } : { ...FULL_RANGE };
+export const fullDay = range => range.end - range.start === DAY_MINUTES;
+export const insideRange = (range, stop) => stop.start >= range.start && stop.end <= range.end;
+// 일정에 딱 맞는 원: 첫 일정 시작 정시부터 마지막 일정 끝 정시까지, 최소 3시간.
+export function fitRange(stops) {
+  if (!stops.length) return { ...DEFAULT_RANGE };
+  let start = Math.floor(Math.min(...stops.map(stop => stop.start)) / 60) * 60;
+  let end = Math.ceil(Math.max(...stops.map(stop => stop.end)) / 60) * 60;
+  if (end - start < MIN_RANGE) end = start + MIN_RANGE;
+  if (end - start >= DAY_MINUTES) return { ...FULL_RANGE };
+  if (start >= DAY_MINUTES) { start -= DAY_MINUTES; end -= DAY_MINUTES; }
+  return { start, end };
+}
+// 일정이 원 밖으로 나가면 원을 넓힌다. 하루를 넘으면 0시~24시로 돌아간다.
+export function widenRange(range, stops) {
+  if (!validRange(range)) return null;
+  const all = [range, ...stops];
+  const start = Math.floor(Math.min(...all.map(item => item.start)) / 60) * 60;
+  const end = Math.ceil(Math.max(...all.map(item => item.end)) / 60) * 60;
+  if (start === range.start && end === range.end) return range;
+  return end - start >= DAY_MINUTES || start < 0 ? null : { start, end };
+}
+
+// 그림일기: 이전 장소에서 온 방법과 한줄평.
+export const REVIEW_LIMIT = 60;
+export const TRANSIT_NOTE_LIMIT = 60;
+export const transitModes = { walk: ['도보', 'walk'], subway: ['지하철', 'subway'], bus: ['버스', 'bus'], taxi: ['택시', 'taxi'], car: ['자동차', 'car'], bike: ['자전거', 'bike'] };
+export const transitLabel = transit => {
+  if (!transit) return '';
+  const mode = transitModes[transit.mode]?.[0] || '';
+  return [mode, Number.isInteger(transit.minutes) ? transit.minutes + '분' : ''].filter(Boolean).join(' ');
+};
 export const minuteAt = value => /^([01]\d|2[0-3]):[0-5]\d$|^24:00$/.test(value)
   ? Number(value.slice(0, 2)) * 60 + Number(value.slice(3)) : NaN;
 export const ordered = stops => [...stops].sort((a, b) => a.start - b.start);
@@ -33,8 +82,8 @@ export function hasLocation(stop) {
 
 export function stopsToFollow(stops, newId) {
   return stops.map(stop => {
-    const { start, end, title, place, latitude, longitude } = stop;
-    return { id: newId(), start, end, title, place, media: null, ...(hasLocation(stop) ? { latitude, longitude } : {}) };
+    const { start, end, title, place, latitude, longitude, transit } = stop;
+    return { id: newId(), start, end, title, place, media: null, ...(hasLocation(stop) ? { latitude, longitude } : {}), ...(transit ? { transit } : {}) };
   });
 }
 
@@ -42,16 +91,16 @@ const photo = url => ({ type: 'image/webp', url });
 const shot = name => ({ type: 'image/jpeg', url: '/assets/wonharu/' + name + '.jpg' });
 export const samples = [
   {
-    id: 'seongsu-saturday', title: '성수에서 보낸 토요일', location: '성수', category: 'date', sample: true, initial: 'cafe',
+    id: 'seongsu-saturday', title: '성수에서 보낸 토요일', location: '성수', category: 'date', sample: true, initial: 'cafe', range: { start: 780, end: 1260 },
     stops: [
-      { id: 'gallery', start: 840, end: 960, title: '전시', place: '성수 전시장', doodle: 'gallery', media: photo('/assets/daylog/gallery.webp') },
-      { id: 'cafe', start: 960, end: 1020, title: '카페', place: '성수 카페', doodle: 'coffee', media: shot('cafe') },
-      { id: 'walk', start: 1020, end: 1080, title: '산책', place: '서울숲', doodle: 'leaf', media: photo('/assets/daylog/forest.webp') },
-      { id: 'dinner', start: 1080, end: 1200, title: '저녁', place: '성수 골목', doodle: 'dinner', media: shot('dinner') },
+      { id: 'gallery', start: 840, end: 960, title: '전시', place: '성수 전시장', doodle: 'gallery', media: photo('/assets/daylog/gallery.webp'), review: '조명 방이 제일 좋았어요. 평일 오후가 한산해요.', transit: { mode: 'subway', minutes: 10, note: '성수역 3번 출구에서 걸어서 5분' } },
+      { id: 'cafe', start: 960, end: 1020, title: '카페', place: '성수 카페', doodle: 'coffee', media: shot('cafe'), review: '창가 자리가 금방 차요.', transit: { mode: 'walk', minutes: 7, note: '전시장에서 연무장길 방향' } },
+      { id: 'walk', start: 1020, end: 1080, title: '산책', place: '서울숲', doodle: 'leaf', media: photo('/assets/daylog/forest.webp'), review: '해 질 무렵 은행나무길이 예뻐요.', transit: { mode: 'walk', minutes: 12 } },
+      { id: 'dinner', start: 1080, end: 1200, title: '저녁', place: '성수 골목', doodle: 'dinner', media: shot('dinner'), review: '주말 저녁은 예약하고 가세요.', transit: { mode: 'walk', minutes: 10, note: '서울숲 4번 출구 쪽 골목' } },
     ],
   },
   {
-    id: 'solo-sunday', title: '혼자 보낸 일요일', location: '연남', category: 'solo', sample: true,
+    id: 'solo-sunday', title: '혼자 보낸 일요일', location: '연남', category: 'solo', sample: true, range: { start: 540, end: 1200 },
     stops: [
       { id: 'walk', start: 600, end: 750, title: '동네 산책', place: '연남동', doodle: 'leaf', media: photo('/assets/daylog/yeonnam.webp') },
       { id: 'cafe', start: 810, end: 960, title: '커피 한 잔', place: '', doodle: 'coffee', media: shot('cafe') },
@@ -59,7 +108,7 @@ export const samples = [
     ],
   },
   {
-    id: 'dog-day', title: '댕댕이와의 원하루', location: '서울', category: 'dog', sample: true, cover: shot('dog-walk'),
+    id: 'dog-day', title: '댕댕이와의 원하루', location: '서울', category: 'dog', sample: true, cover: shot('dog-walk'), range: { start: 420, end: 1080 },
     stops: [
       { id: 'dog-walk', start: 480, end: 570, title: '아침 산책', place: '우리 동네', doodle: 'paw', media: shot('dog-walk') },
       { id: 'dog-cafe', start: 660, end: 780, title: '반려견 동반 카페', short: '동반 카페', place: '동네 테라스 카페', doodle: 'coffee', media: shot('dog-cafe') },
@@ -67,17 +116,17 @@ export const samples = [
     ],
   },
   {
-    id: 'seongsu-one-day', title: '성수 원하루', location: '성수', category: 'date', sample: true,
+    id: 'seongsu-one-day', title: '성수 원하루', location: '성수', category: 'date', sample: true, range: { start: 780, end: 1140 },
     introduction: '서울숲을 천천히 걷고 커피 한 잔, 응봉산에서 저녁 풍경까지 보는 일정 예시.',
     cover: photo('/assets/daylog/forest.webp'),
     stops: [
       { id: 'forest', start: 800, end: 920, title: '서울숲 산책', place: '서울숲', latitude: 37.5446, longitude: 127.0379, doodle: 'leaf', media: photo('/assets/daylog/forest.webp') },
-      { id: 'coffee', start: 930, end: 1010, title: '커피 한 잔', place: '블루보틀 성수 카페', doodle: 'coffee', media: shot('cafe') },
-      { id: 'view', start: 1050, end: 1110, title: '응봉산 야경', place: '응봉산 팔각정', latitude: 37.54827, longitude: 127.02955 },
+      { id: 'coffee', start: 930, end: 1010, title: '커피 한 잔', place: '블루보틀 성수 카페', doodle: 'coffee', media: shot('cafe'), transit: { mode: 'walk', minutes: 10 } },
+      { id: 'view', start: 1050, end: 1110, title: '응봉산 야경', place: '응봉산 팔각정', latitude: 37.54827, longitude: 127.02955, transit: { mode: 'subway', minutes: 25, note: '뚝섬역에서 응봉역, 내려서 계단길 15분' } },
     ],
   },
   {
-    id: 'seongsu-hogwarts-day', title: '성수 호그와트 원하루', location: '성수', category: 'date', sample: true,
+    id: 'seongsu-hogwarts-day', title: '성수 호그와트 원하루', location: '성수', category: 'date', sample: true, range: { start: 660, end: 1200 },
     introduction: '호그와트 특별전을 둘러보고 서울숲을 걷는 날의 일정 예시.',
     cover: photo('/assets/courses/recommendations/seongsu-harry-potter-hogwarts.webp'),
     stops: [

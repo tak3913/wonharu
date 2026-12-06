@@ -5,13 +5,13 @@ import { daylogResult, requireUser, serviceClient } from '../lib/supabase.js';
 import { monthRange } from '../lib/date-range.js';
 import { seoulEvent, seoulEvents, validEvent } from '../lib/wonharu-events.js';
 import { validWebp } from '../lib/daylog-image.js';
-import { fileTypes, parseDay, sampleById, storagePath, validId } from '../lib/wonharu.js';
-import { attachmentsFor, stopsToFollow, themes, validDate, VIDEO_LIMIT } from '../public/js/wonharu/model.js';
+import { fileTypes, parseDay, rowRange, sampleById, storagePath, validId } from '../lib/wonharu.js';
+import { attachmentsFor, stopsToFollow, themes, validDate, VIDEO_LIMIT, widenRange } from '../public/js/wonharu/model.js';
 
 export const wonharuApi = Router();
 const bucket = 'wonharu-media';
 const json = express.json({ limit: '40kb' });
-const fields = 'id,owner,title,introduction,location,category,visibility,calendar_date,source_day,cover,stops,revision,day_kind';
+const fields = 'id,owner,title,introduction,location,category,visibility,calendar_date,source_day,cover,stops,revision,day_kind,range_start,range_end';
 const prefix = '/api/daylog/wonharu';
 const messages = {
   400: '일정과 미디어를 확인해주세요.',
@@ -67,7 +67,7 @@ async function present(row, storage, editing = false) {
     return url ? { type: media.type, url } : null;
   };
   return {
-    id, title, introduction, location, category, visibility, date: row.calendar_date, source: row.source_day,
+    id, title, introduction, location, category, visibility, date: row.calendar_date, source: row.source_day, range: rowRange(row),
     cover: attachment('cover', cover),
     stops: stops.map(({ media, attachments, ...stop }) => {
       const visible = attachmentsFor({ id: stop.id, media, attachments }).flatMap(({ id, ...item }) => {
@@ -129,7 +129,7 @@ wonharuApi.put('/days/:source/follow/:date', requireUser, route(async (req, res,
 
   await allowWrite(db, owner, 'save');
   const { title, location, category, stops } = original;
-  const copied = parseDay({ title, location, category, date, source, visibility: 'private', stops: stopsToFollow(stops, randomUUID) });
+  const copied = parseDay({ title, location, category, date, source, visibility: 'private', range: rowRange(original), stops: stopsToFollow(stops, randomUUID) });
   if (!copied) return fail(res, 400);
   const { error } = await db.from('wonharu_days').insert({ id, owner, ...copied, day_kind: 'plan', revision: 1 });
   if (error) {
@@ -223,12 +223,13 @@ wonharuApi.put('/calendar/:date/events/:source/:id', requireUser, json, route(as
       title: current?.title || event.title.slice(0, 72), introduction: current?.introduction, location: current?.location ?? place,
       category: current?.category || 'everyday', visibility: current?.visibility || 'private',
       date, source: current?.source_day, cover: current?.cover, stops: [...originalStops, slot],
+      range: current ? widenRange(rowRange(current), [...originalStops, slot]) : null,
     });
     if (!next) return res.status(400).json({ error: '이 일정표에 행사를 추가할 수 없어요. 일정 칸 수를 확인해주세요.' });
     const stops = [...originalStops, { ...next.stops.find(stop => stop.id === stopId), event: provenance }].sort((a, b) => a.start - b.start);
 
     if (current) {
-      const updated = await daylogResult(db.from('wonharu_days').update({ stops, revision: current.revision + 1 })
+      const updated = await daylogResult(db.from('wonharu_days').update({ stops, range_start: next.range_start, range_end: next.range_end, revision: current.revision + 1 })
         .eq('id', id).eq('owner', owner).eq('calendar_date', date).eq('revision', current.revision).select('id').maybeSingle());
       if (updated) return res.json({ id, stopId });
     } else {

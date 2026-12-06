@@ -395,3 +395,56 @@ main{max-width:1540px;margin:0 auto;padding:16px clamp(16px,3.1vw,46px) 28px;min
   .main-nav svg{display:block}
   .draw-link{grid-column:2;grid-row:1}
 }
+
+/* 시간대 원형표: 시작·끝이 맞닿는 곳과 이동 구간 */
+.dial .range-seam{stroke:#38291f;stroke-width:3;stroke-linecap:round}
+.dial text.range-mark{font-size:17px;fill:#5b4634}
+.dial text.range-mark.end{text-anchor:end}
+.dial text.range-mark.start{text-anchor:start}
+.dial .dial-gap path{fill:none;stroke:#7d6a57;stroke-width:3;stroke-dasharray:2 6;stroke-linecap:round}
+.dial text.gap-label{font-size:14px;fill:#5b4634;paint-order:stroke;stroke:#fbf1df;stroke-width:4px}
+.dial text.hour.minor{font-size:15px;opacity:.8}
+.range-tools{display:flex;flex-wrap:wrap;align-items:end;justify-content:center;gap:6px 8px;border:1.5px dashed var(--line);border-radius:16px;padding:8px 10px 6px;margin:6px auto 10px;max-width:470px}
+.range-tools legend{font:700 21px/1 var(--hand);padding:0 6px}
+.range-tools label{display:grid;gap:2px;font-size:12.5px;font-weight:650;text-align:left}
+.range-tools input{border:0;border-bottom:2px solid #9c8466;background:transparent;font:700 20px/1.1 var(--hand);padding:2px 2px;min-height:34px;width:7.4em}
+.range-tools>span{font:700 22px/1 var(--hand);padding-bottom:7px}
+.range-tools .pill{font-size:19px;min-height:34px;padding:3px 11px}
+.range-note{flex-basis:100%;margin:0;font-size:13px;color:#9b2d39;min-height:0}
+.range-note:empty{display:none}
+.diary-fields{grid-column:1/-1;border-style:dashed!important}
+.diary-fields .review-field{grid-column:1/-1}
+.transit-line{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:8px 0}
+
+/* 일정 목록 사이의 이동 한 줄 */
+.schedule-transit{margin:-2px 0 -2px 3.6rem;font-size:12.5px;color:var(--soft);display:flex;gap:6px;align-items:baseline}
+.schedule-transit span{font:700 17px/1 var(--hand);color:#9a7d5c}
+.schedule-transit b{font-weight:700;color:var(--ink)}
+
+/* 그림일기 모달: 스케치북 한 장 */
+.story.diary{background:#fffaf0 url('/assets/wonharu/paper.svg');border:1.5px solid #c9b392;border-radius:18px 24px 20px 26px / 24px 18px 26px 20px;overflow:visible}
+.story.diary .story-shell{position:relative;padding-top:30px}
+.story.diary .story-shell:before{content:'';position:absolute;left:18px;right:18px;top:-9px;height:26px;background:radial-gradient(circle at 13px 13px,#fffaf0 0 5px,#8f7a63 5.5px 7.5px,transparent 8px) 0 0/40px 26px repeat-x;pointer-events:none}
+.diary-date{margin:0;font-size:13px;color:var(--soft);display:flex;gap:4px;align-items:baseline;flex-wrap:wrap;min-width:0}
+.diary-date strong{font:700 27px/1 var(--hand);color:var(--ink);overflow-wrap:anywhere}
+.story.diary .scene{border:3px solid #3d2c20;border-radius:6px 9px 7px 10px;box-shadow:3px 3px 0 #e7c76e;background:#efe2c8}
+.story.diary .caption{margin:12px 0 4px}
+.diary-lines{flex-basis:100%;margin-top:4px;background:repeating-linear-gradient(transparent 0 33px,#c8b08f 33px 34px);padding:2px 4px 1px;min-height:68px}
+.diary-review{margin:0;font:700 25px/34px var(--hand);color:var(--ink);word-break:keep-all;overflow-wrap:anywhere}
+.diary-review.empty{height:34px}
+.diary-move{margin:0;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:14px;line-height:34px;color:var(--soft)}
+.diary-move b{font:700 23px/1 var(--hand);color:var(--blue)}
+.diary-tag{font:700 17px/1 var(--hand);border:1.5px solid #b9a78d;border-radius:30px;padding:3px 9px;color:#6b533d;background:#fff8e7}
+
+/* 좁은 화면: 메뉴는 그림만 보이고 글자는 읽기 도구에만 남긴다 */
+@media(max-width:520px){
+  .top-inner{grid-template-columns:auto 1fr auto;gap:4px}
+  .main-nav{justify-content:center;gap:0}
+  .main-nav a span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .main-nav svg{width:22px!important;height:22px!important;display:block!important}
+  .main-nav a+a:before{display:none}
+  .main-nav a{padding:9px 7px}
+  .wordmark .rays{display:none}
+  .range-tools input{width:6.4em}
+}
+.story-controls .crayon{white-space:nowrap}

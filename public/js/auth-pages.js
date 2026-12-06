@@ -10,6 +10,8 @@ const themes = [['date', '데이트'], ['solo', '혼놀'], ['friends', '친구']
 const providers = { google: 'Google', kakao: '카카오', naver: '네이버' };
 const noticeNames = { follow: '새 팔로워', course_like: '내 코스 좋아요', course_full: '내 코스 완주', journal_like: '일지 좋아요', comment: '일지 댓글', achievement: '업적 획득', item: '배 아이템 획득', stamp: '지역 스탬프 획득' };
 
+// 원하루 화면(body[data-brand=wonharu])은 배 단계 없이 닉네임만 정하고, 끝나면 원하루로 돌아간다.
+const wonharu = () => document.body?.dataset.brand === 'wonharu';
 export function readableError(error) {
   const text = String(error?.message || error || '');
   const code = error?.code || '';
@@ -259,7 +261,7 @@ async function reset(ctx) {
     const { error } = await ctx.client.auth.updateUser({ password: password.value });
     if (error) { busy(submit, false); return status(readableError(error)); }
     status('비밀번호를 변경했어요. 마이로그로 이동해요.', 'success');
-    setTimeout(() => location.replace('/my-log'), 900);
+    setTimeout(() => location.replace(wonharu() ? '/library' : '/my-log'), 900);
   });
 }
 
@@ -273,7 +275,7 @@ async function welcome(ctx) {
   try { member = await api('/member', { token }); }
   catch (error) { loading.textContent = readableError(error); return; }
   const next = ctx.nextPath();
-  const destination = next === '/' ? '/discover' : next;
+  const destination = next === '/' && !wonharu() ? '/discover' : next;
   if (member.onboarded) { location.replace(destination); return; }
   const meta = session.user.user_metadata || {};
   let regions = [];
@@ -288,7 +290,7 @@ async function welcome(ctx) {
   const agreed = meta.consent_terms === true && meta.consent_privacy === true;
   if (agreed) { form.elements.terms.checked = form.elements.privacy.checked = true; form.elements.marketing.checked = meta.marketing === true; syncConsent(); }
   let step = agreed ? 1 : 0;
-  const preview = () => { const design = form.elements.design.value; qs('[data-boat-preview]').innerHTML = boatImage(design, { preset: design === 'white' ? 'cloud' : 'ocean' }); };
+  const preview = () => { if (wonharu()) return; const design = form.elements.design.value; qs('[data-boat-preview]').innerHTML = boatImage(design, { preset: design === 'white' ? 'cloud' : 'ocean' }); };
   form.addEventListener('change', event => {
     if (event.target.name === 'design') preview();
     if (event.target.name === 'regions') {
@@ -311,7 +313,9 @@ async function welcome(ctx) {
     if (step === 3) {
       const themeNames = values('interests').map(id => themes.find(item => item[0] === id)[1]);
       const regionNames = values('regions').map(id => regions.find(item => item.id === id)?.name).filter(Boolean);
-      qs('[data-welcome-summary]').innerHTML = `<div class="welcome-boat-preview small">${boatImage(form.elements.design.value, { preset: form.elements.design.value === 'white' ? 'cloud' : 'ocean' })}</div>
+      qs('[data-welcome-summary]').innerHTML = wonharu() ? `<dl><dt>닉네임</dt><dd>${escape(nickname.value.trim())}</dd>
+        <dt>관심사</dt><dd>${themeNames.length ? escape(themeNames.join(', ')) : '아직 고르지 않았어요'}</dd><dt>자주 가는 지역</dt><dd>${regionNames.length ? escape(regionNames.join(', ')) : '서울 전체'}</dd></dl>
+        <p>시작하기를 누르면 사람들의 하루를 구경하러 가요.</p>` : `<div class="welcome-boat-preview small">${boatImage(form.elements.design.value, { preset: form.elements.design.value === 'white' ? 'cloud' : 'ocean' })}</div>
         <dl><dt>선장</dt><dd>${escape(nickname.value.trim())}</dd><dt>배 이름</dt><dd>${escape(boatName.value.trim())}</dd>
         <dt>관심사</dt><dd>${themeNames.length ? escape(themeNames.join(', ')) : '아직 고르지 않았어요'}</dd><dt>선호 지역</dt><dd>${regionNames.length ? escape(regionNames.join(', ')) : '서울 전체'}</dd></dl>
         <p>첫 출항하기를 누르면 코스 탐험에서 오늘의 항로를 골라요.</p>`;
@@ -350,7 +354,7 @@ async function welcome(ctx) {
   form.addEventListener('submit', async event => {
     event.preventDefault();
     const submit = qs('[data-submit]', form);
-    busy(submit, true, '출항 준비 중…');
+    busy(submit, true, wonharu() ? '준비 중…' : '출항 준비 중…');
     try {
       await api('/member/onboarding', { method: 'PUT', token, body: {
         terms: form.elements.terms.checked, privacy: form.elements.privacy.checked, marketing: form.elements.marketing.checked,
