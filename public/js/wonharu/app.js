@@ -96,8 +96,8 @@ function home() {
   <form class="day-search" role="search"><label class="sr-only" for="day-query">하루 제목 검색</label>
   <input type="search" name="q" id="day-query" maxlength="72" placeholder="하루 제목 검색"><button type="submit" class="pill">검색</button></form></div><div data-feature></div><p class="feed-note" role="status" hidden></p></section>
   <section class="more" aria-labelledby="popular-title"><h2 id="popular-title">인기 많은 하루</h2><div class="day-grid" data-popular aria-busy="true"></div><p class="feed-note" data-popular-status role="status">인기 있는 하루를 불러오는 중이에요…</p></section>
-  <div data-weekly></div>
-  <section class="more" data-more><h2>사람들의 추천 원하루</h2><div class="day-grid"></div></section>`;
+  <section class="more" data-more><h2>사람들의 추천 원하루</h2><div class="day-grid"></div></section>
+  <div data-weekly></div>`;
   const filterList = root.querySelector('.filters');
   const feature = root.querySelector('[data-feature]');
   const more = root.querySelector('[data-more]');
