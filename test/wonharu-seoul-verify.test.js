@@ -38,3 +38,42 @@ test('대표 코스에는 1인 예산과 4개 방문 지점이 있다', () => {
   assert.equal(day.guide.budgetPerPerson, 35000);
   assert.equal(day.stops.filter(stop => Number.isFinite(stop.latitude) && Number.isFinite(stop.longitude)).length, 4);
 });
+
+test('회차가 있는 공연은 요일에 맞는 회차와 요금을 표시한다', async () => {
+  const { eventDayStatus, eventSessions, ticketKind } = await import('../public/js/wonharu/event-days.js');
+  const performance = { category: 'performance', startDate: '2026-12-07', endDate: '2026-12-13', schedule: '월요일(19:30), 토요일(14:00, 18:00)' };
+  assert.deepEqual(eventSessions(performance, '2026-12-12'), ['14:00', '18:00']);
+  assert.equal(eventDayStatus(performance, '2026-12-13'), 'closed');
+  assert.equal(ticketKind('전석무료'), 'free');
+  assert.equal(ticketKind('성인 10,000원, 어린이 무료'), 'paid');
+  assert.equal(ticketKind('공식 안내에서 확인'), 'unknown');
+});
+
+test('주말 추천에는 운영이 확인된 축제만 올라가고 예시 기록은 토요일에 놓인다', async () => {
+  const { weekendPicks } = await import('../public/js/wonharu/event-days.js');
+  const { calendarExampleDate } = await import('../public/js/wonharu/calendar.js');
+  const festival = { title: '축제', category: 'festival', startDate: '2026-12-11', endDate: '2027-01-31', schedule: '매일 18:00–23:00', price: '무료' };
+  const closed = { ...festival, title: '주말 휴관', closedWeekdays: [0, 6] };
+  const later = { ...festival, title: '다음 주', startDate: '2026-12-18' };
+  assert.deepEqual(weekendPicks([closed, later, festival], { from: '2026-12-12', to: '2026-12-13' }), [festival]);
+  assert.equal(calendarExampleDate('2026-12-07'), '2026-12-05');
+});
+
+test('캘린더 파일은 서울 시간과 자정을 넘긴 날짜를 보존하고 외부 줄을 이스케이프한다', async () => {
+  const { dayCalendarFile } = await import('../public/js/wonharu/calendar-export.js');
+  const ics = dayCalendarFile({ id: 'test', title: '친구랑, 산책', date: '2026-12-12',
+    stops: [{ id: 'visit', title: '첫 줄\n두 번째 줄', place: '광화문; 청계천', start: 1410, end: 1470 }] },
+  new Date('2026-12-07T00:00:00Z'));
+  assert.match(ics, /DTSTART:20261212T143000Z\r\nDTEND:20261212T153000Z/);
+  assert.ok(ics.includes('SUMMARY:첫 줄\\n두 번째 줄\r\n'));
+  assert.ok(ics.includes('LOCATION:광화문\\; 청계천\r\n'));
+});
+
+test('친구 코스와 평일 저녁 필터는 일정 시각과 날짜를 사용한다', async () => {
+  const { matchesWeeknight } = await import('../public/js/wonharu/model.js');
+  const day = courseDay('yeouido-after-work-walk', '2026-12-07');
+  assert.equal(day.category, 'friends');
+  assert.equal(matchesWeeknight(day.stops, '2026-12-09'), true);
+  assert.equal(matchesWeeknight(day.stops, '2026-12-12'), false);
+  assert.equal(courseDay('seongsu-winter-indoor', '2026-12-07').stops[2].end, 960);
+});

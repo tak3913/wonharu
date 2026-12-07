@@ -1,4 +1,4 @@
-import { attachmentsFor, DAY_MINUTES, rangeOf, stopColor, themeFor, time, transitLabel } from './model.js';
+import { DAY_MINUTES, rangeOf, representativeMedia, stopColor, themeFor, time, transitLabel } from './model.js';
 
 export const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -74,8 +74,17 @@ export const doodle = (name, size = 28) => {
 const within = (range, minute) => [minute, minute + DAY_MINUTES].find(value => value >= range.start && value <= range.end);
 const hourLabel = minute => String(Math.floor((minute % DAY_MINUTES) / 60)).padStart(2, '0');
 
+function wedgeBounds(start, end) {
+  const candidates = [[center, center], polar(start, radius), polar(end, radius)];
+  for (let cardinal = Math.ceil(start / 90) * 90; cardinal < end; cardinal += 90) candidates.push(polar(cardinal, radius));
+  const xs = candidates.map(([x]) => x);
+  const ys = candidates.map(([, y]) => y);
+  const x = Math.floor(Math.min(...xs)), y = Math.floor(Math.min(...ys));
+  return { x, y, width: Math.ceil(Math.max(...xs)) - x, height: Math.ceil(Math.max(...ys)) - y };
+}
+
 let nextDial = 0;
-export function dial(stops, { selected, interactive = false, compact = false, category, editing = false, draft = null, showMedia = false, videoFrames, range: given } = {}) {
+export function dial(stops, { selected, interactive = false, compact = false, category, editing = false, draft = null, showMedia = false, videoFrames, photoSources, range: given } = {}) {
   const key = 'dial' + ++nextDial;
   const theme = themeFor(category);
   const range = rangeOf({ range: given });
@@ -93,41 +102,37 @@ export function dial(stops, { selected, interactive = false, compact = false, ca
     const path = arc(stop.start, stop.end);
     const mid = (stop.start + stop.end) / 2;
     const degrees = angle(stop.end) - angle(stop.start);
-    const media = showMedia ? attachmentsFor(stop) : [];
-    const first = media[0];
-    const inStory = Boolean(first && !editing);
-    const [x, y] = at(mid, inStory ? 62 : 113);
-    const short = degrees < (inStory ? 15 : 8.5) ? '' : Array.from(label).slice(0, inStory ? 4 : 5).join('');
-    const detail = !inStory && stop.doodle && degrees >= 22.5;
-    const a11y = interactive ? ` data-stop="${escape(stop.id)}" role="button" tabindex="0" aria-pressed="${selected === stop.id}" aria-label="${escape(time(stop.start) + ' ' + stop.title)}"` : '';
+    const media = showMedia ? representativeMedia(stop) : null;
+    const video = media?.type.startsWith('video/');
+    const image = video ? videoFrames?.get(media.url) : photoSources ? photoSources.get(media?.url) : media?.url;
+    const [x, y] = at(mid, 108);
+    const short = degrees < (image ? 11 : 8.5) ? '' : Array.from(label).slice(0, image ? 4 : 5).join('');
+    const sticker = stop.doodle && degrees >= 22.5;
+    const titlePosition = sticker && !image ? -6 : 5;
+    const a11y = interactive ? ` data-stop="${escape(stop.id)}" role="button" tabindex="0" aria-pressed="${selected === stop.id}" aria-label="${escape(time(stop.start) + '–' + time(stop.end) + ' ' + stop.title)}"` : '';
     if (!compact && short) {
-      wedgeLabels.push(`<g class="wedge-label" transform="translate(${x} ${y})"><text y="${detail ? -6 : 6}">${escape(short)}</text>${detail ? `<g transform="translate(-11 0)">${doodle(stop.doodle, 22)}</g>` : ''}</g>`);
+      const labelWidth = Array.from(short).length * 16 + 10;
+      const backing = image ? `<rect x="${-labelWidth / 2}" y="-16" width="${labelWidth}" height="26" rx="7" fill="#fffaf0" fill-opacity=".93"/>` : '';
+      wedgeLabels.push(`<g class="wedge-label" transform="translate(${x} ${y})">${backing}<text y="${titlePosition}">${escape(short)}</text>
+        ${sticker && !image ? `<g transform="translate(-11 0)">${doodle(stop.doodle, 22)}</g>` : ''}</g>`);
     }
-    if (!compact && stop.doodle && !detail && !inStory) {
+    if (!compact && stop.doodle && (!sticker || image) && (!image || degrees >= 20)) {
       const [stickerX, stickerY] = at(mid, 74);
-      wedgeLabels.push(`<g class="wedge-label" transform="translate(${stickerX - 8} ${stickerY - 8})">${doodle(stop.doodle, 16)}</g>`);
+      wedgeLabels.push(`<g class="wedge-label" transform="translate(${stickerX - 8} ${stickerY - 8})">
+        ${image ? '<circle cx="8" cy="8" r="10" fill="#fffaf0" fill-opacity=".92"/>' : ''}${doodle(stop.doodle, 16)}</g>`);
     }
     let thumbnail = '';
-    if (first) {
-      const hasVideo = media.some(item => item.type.startsWith('video/'));
-      const image = first.type.startsWith('video/') ? videoFrames?.get(first.url) : first.url;
-      const size = editing ? 22 : Math.min(62, Math.max(32, 22 + degrees * .88));
-      const [mx, my] = at(mid, editing ? 72 : 109);
+    if (image) {
       const frame = key + '-photo-' + i;
-      const clip = `<clipPath id="${frame}-slice"><path d="${path}"/></clipPath>
-        <clipPath id="${frame}"><rect x="${-size / 2}" y="${-size / 2}" width="${size}" height="${size}" rx="${editing ? 11 : 9}"/></clipPath>`;
-      const picture = image
-        ? `<image href="${escape(image)}" x="${-size / 2}" y="${-size / 2}" width="${size}" height="${size}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${frame})"/>`
-        : `<g transform="translate(-8 -8)">${icon('play', 16)}</g>`;
-      const badge = hasVideo && image && !editing
-        ? `<circle r="9" fill="#30241b" fill-opacity=".82"/><path d="M-3-4v8l7-4z" fill="#fffaf1"/>` : '';
-      thumbnail = `${clip}<g class="dial-media" clip-path="url(#${frame}-slice)"><g transform="translate(${mx} ${my})">
-        <rect class="dial-media-frame" x="${-size / 2}" y="${-size / 2}" width="${size}" height="${size}" rx="${editing ? 11 : 9}"/>
-        ${picture}${badge}</g></g>`;
+      const box = wedgeBounds(angle(stop.start), angle(stop.end));
+      thumbnail = `<clipPath id="${frame}"><path d="${path}"/></clipPath>
+        <image class="dial-media" href="${escape(image)}" x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}"
+          preserveAspectRatio="xMidYMid slice" clip-path="url(#${frame})" pointer-events="none"/>`;
     }
     return `<g${a11y} class="wedge${selected === stop.id ? ' selected' : ''}">
-      <path d="${path}" fill="${color}" fill-opacity=".80" stroke="${color}" stroke-width="2"/>
-      <path d="${path}" fill="url(#${key}-crayon)" class="marks"/>${thumbnail}</g>`;
+      <path d="${path}" fill="${color}" fill-opacity=".80"/>
+      <path d="${path}" fill="url(#${key}-crayon)" class="marks"/>${thumbnail}
+      <path class="wedge-edge" d="${path}" fill="none" stroke="${color}" stroke-width="2" pointer-events="none"/></g>`;
   }).join('');
 
   // 칸 사이 빈 시간은 이동 구간: 원 바깥에 점선, 뒤 칸에 적힌 이동 수단이 있으면 작은 글씨.
@@ -179,7 +184,7 @@ export function dial(stops, { selected, interactive = false, compact = false, ca
     <path d="M180 173v-31" stroke="#e78b34" stroke-width="1.5"/>
     <g transform="translate(180 139) scale(.65)">${hand}</g>
   </g>` : '';
-  const draftArc = draft ? `<path class="dial-draft${draft.invalid ? ' invalid' : ''}" d="${arc(draft.start, draft.end)}"/>` : '';
+  const draftArc = draft ? `<path class="dial-draft${draft.invalid ? ' invalid' : draft.stopId ? ' resizing' : ''}" d="${arc(draft.start, draft.end)}"/>` : '';
   const handles = active && editing ? ['start', 'end'].map((edge, index) => {
     const [x, y] = at(active[edge], 118 + 24 * index);
     return `<circle class="dial-handle" data-edge="${edge}" data-stop-id="${escape(active.id)}" cx="${x}" cy="${y}" r="11"/>`;

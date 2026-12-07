@@ -2,12 +2,12 @@ import express, { Router } from 'express';
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { daylogResult, requireUser, serviceClient } from '../lib/supabase.js';
-import { eventDayStatus } from '../public/js/wonharu/event-days.js';
+import { eventDayStatus, eventSessions } from '../public/js/wonharu/event-days.js';
 import { monthRange } from '../lib/date-range.js';
 import { seoulEvent, seoulEvents, validEvent } from '../lib/wonharu-events.js';
 import { validWebp } from '../lib/daylog-image.js';
 import { fileTypes, parseDay, rowRange, sampleById, storagePath, validId } from '../lib/wonharu.js';
-import { attachmentsFor, stopsToFollow, themes, validDate, VIDEO_LIMIT, widenRange } from '../public/js/wonharu/model.js';
+import { attachmentsFor, matchesWeeknight, stopsToFollow, themes, validDate, VIDEO_LIMIT, widenRange } from '../public/js/wonharu/model.js';
 
 export const wonharuApi = Router();
 const bucket = 'wonharu-media';
@@ -82,7 +82,8 @@ async function present(row, storage, editing = false) {
 }
 
 wonharuApi.get('/feed', route(async (req, res, db, storage) => {
-  const { theme, q, region, maxMinutes } = req.query;
+  const { theme, q, region, maxMinutes, evening } = req.query;
+  if (evening !== undefined && evening !== '1') return fail(res, 400);
   if (theme !== undefined && (typeof theme !== 'string' || !Object.hasOwn(themes, theme))) return fail(res, 400);
   if (q !== undefined && (typeof q !== 'string' || q.length > 72)) return fail(res, 400);
   if (region !== undefined && (typeof region !== 'string' || region.length > 80)) return fail(res, 400);
@@ -94,8 +95,17 @@ wonharuApi.get('/feed', route(async (req, res, db, storage) => {
   if (region?.trim()) query = query.ilike('location', pattern(region.trim()));
   if (maxMinutes !== undefined) query = query.lte('duration_minutes', Number(maxMinutes));
   if (theme) query = query.eq('category', theme);
-  const rows = await daylogResult(query.order('created_at', { ascending: false }).order('id').limit(30));
-  res.json(await Promise.all(rows.map(row => present(row, storage))));
+  query = query.order('created_at', { ascending: false }).order('id');
+  const rows = [];
+  if (!evening) rows.push(...await daylogResult(query.limit(30)));
+  else {
+    for (let offset = 0; rows.length < 30; offset += 100) {
+      const page = await daylogResult(query.range(offset, offset + 99));
+      rows.push(...page.filter(row => matchesWeeknight(row.stops, row.calendar_date)));
+      if (page.length < 100) break;
+    }
+  }
+  res.json(await Promise.all(rows.slice(0, 30).map(row => present(row, storage))));
 }));
 
 wonharuApi.get('/popular', route(async (_req, res, db, storage) => {
@@ -145,6 +155,9 @@ wonharuApi.put('/days/:source/follow/:date', requireUser, route(async (req, res,
   if (existing) return res.json({ id });
   const original = builtin || await lookup(db, source);
   if (!original) return fail(res, 404);
+  if (builtin?.availableFrom && (date < builtin.availableFrom || date > builtin.until)) {
+    return res.status(400).json({ error: '전시 기간 안에서 날짜를 선택해 주세요.' });
+  }
 
   await allowWrite(db, owner, 'save');
   const { title, location, category, stops } = original;
@@ -225,6 +238,12 @@ wonharuApi.put('/calendar/:date/events/:source/:id', requireUser, json, route(as
   if (eventDayStatus(event, date) === 'closed') {
     return res.status(400).json({ error: '확인된 휴관일이에요. 다른 날짜를 선택해주세요.' });
   }
+
+  const sessions = eventSessions(event, date);
+  if (sessions.length && !sessions.some(time => {
+    const [hour, minute] = time.split(':').map(Number);
+    return start === hour * 60 + minute;
+  })) return res.status(400).json({ error: '확인된 회차의 시작 시각을 선택해주세요.' });
 
   const title = event.title.slice(0, 48);
   const place = event.place.slice(0, 80);

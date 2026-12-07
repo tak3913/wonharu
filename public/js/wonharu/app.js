@@ -3,7 +3,7 @@ import { dial, escape, icon } from './art.js';
 import { mountCalendar } from './calendar.js';
 import { mountEvent, mountEvents, mountWeeklyEvents } from './events.js';
 import { mountEditor } from './editor.js';
-import { dateLabel, durationLabel, durationOf, samples, themeFor, themes, validDate } from './model.js';
+import { dateLabel, durationLabel, durationOf, matchesWeeknight, samples, themeFor, themes, validDate } from './model.js';
 import { mountPlayer } from './player.js';
 
 const root = document.querySelector('#wonharu');
@@ -48,7 +48,7 @@ async function react(id, kind) {
       if (active) items.add(reaction); else items.delete(reaction);
       localStorage.setItem(localKey, JSON.stringify([...items]));
     }
-    if (kind === 'bookmark') message(active ? '보관함에 저장했어요.' : '보관함에서 꺼냈어요.');
+    if (kind === 'bookmark') message(active ? token ? '내 계정의 보관함에 저장했어요.' : '이 브라우저에 저장돼요.' : '보관함에서 꺼냈어요.');
   } catch (error) { message(error.message || '저장 상태를 바꾸지 못했어요.'); }
 }
 
@@ -71,7 +71,7 @@ shareBox.querySelector('[data-copy]').addEventListener('click', async () => {
 });
 shareBox.addEventListener('close', () => { shareBox.querySelector('[data-copy]').textContent = '링크 복사'; });
 
-const actions = { hasReaction, react, share };
+const actions = { hasReaction, react, share, access };
 function show(host, day) {
   player?.destroy();
   player = mountPlayer(host, day, actions, { detailed: screen === 'day' });
@@ -109,6 +109,7 @@ function home() {
   <input type="search" name="q" id="day-query" maxlength="72" placeholder="하루 제목 검색">
   <label class="sr-only" for="day-region">지역</label><input type="search" name="region" id="day-region" maxlength="80" placeholder="지역 (예: 성수)">
   <label class="sr-only" for="day-duration">전체 소요 시간</label><select id="day-duration" name="duration"><option value="">소요 시간 전체</option><option value="120">2시간 이내</option><option value="240">4시간 이내</option><option value="360">6시간 이내</option></select>
+  <label class="feed-evening"><input type="checkbox" name="evening"> 평일 저녁</label>
   <button type="submit" class="pill">검색</button></form></div><div data-feature></div><p class="feed-note" role="status" hidden></p></section>
   <section class="more" aria-labelledby="popular-title" data-popular-section hidden><h2 id="popular-title">인기 많은 하루</h2><div class="day-grid" data-popular></div></section>
   <section class="more" data-more="official" hidden><h2>원하루가 고른 서울 코스</h2><div class="day-grid"></div></section>
@@ -135,32 +136,34 @@ function home() {
   const filterSummary = root.querySelector('[data-filter-summary]');
   const reset = root.querySelector('[data-reset-feed]');
   const quick = root.querySelector('.home-quick');
-  let filter = 'all', search = '', region = '', maxMinutes = '', indoor = false, fetchId = 0;
-  const feedKey = (theme = filter) => JSON.stringify([theme, search, region, maxMinutes, indoor]);
+  let filter = 'all', search = '', region = '', maxMinutes = '', evening = false, indoor = false, fetchId = 0;
+  const feedKey = (theme = filter) => JSON.stringify([theme, search, region, maxMinutes, evening, indoor]);
   const readFilters = () => {
     search = searchForm.elements.q.value.trim();
     region = searchForm.elements.region.value.trim();
     maxMinutes = searchForm.elements.duration.value;
+    evening = searchForm.elements.evening.checked;
   };
   filterList.innerHTML = Object.entries(filters).map(([id, label]) => `<button class="pill" type="button" data-filter="${id}">${label}</button>`).join('');
 
   function render(keepFeatured = false) {
     for (const button of filterList.children) button.setAttribute('aria-pressed', button.dataset.filter === filter);
     const labels = [search ? `제목 “${search}”` : '', region, indoor ? '실내 데이트' : filter === 'all' ? '' : filters[filter],
-      maxMinutes ? durationLabel(Number(maxMinutes)) + ' 이내' : ''].filter(Boolean);
+      maxMinutes ? durationLabel(Number(maxMinutes)) + ' 이내' : '', evening ? '평일 저녁' : ''].filter(Boolean);
     filterSummary.textContent = labels.join(' · ');
     filterSummary.parentElement.dataset.active = String(labels.length > 0);
     reset.hidden = !labels.length;
-    quick.querySelector('[data-preset="seongsu"]').setAttribute('aria-pressed', String(!indoor && !search && filter === 'all' && region === '성수' && maxMinutes === '360'));
+    quick.querySelector('[data-preset="seongsu"]').setAttribute('aria-pressed', String(!indoor && !evening && !search && filter === 'all' && region === '성수' && maxMinutes === '360'));
     quick.querySelector('[data-preset="indoor"]').setAttribute('aria-pressed', String(indoor));
     const known = feeds.get(feedKey());
     const fallback = feeds.get(feedKey('all')) || [];
-    const publicDays = (known || fallback).filter(day => filter === 'all' || filter === day.category);
+    const publicDays = (known || fallback).filter(day => (filter === 'all' || filter === day.category)
+      && (!evening || matchesWeeknight(day.stops, day.date)));
     const publicTitles = new Set(publicDays.map(day => day.title));
     const examples = listed.filter(day => (!indoor || day.indoor === true) && (filter === 'all' || filter === day.category) && !publicTitles.has(day.title)
       && (!search || day.title.toLocaleLowerCase('ko').includes(search.toLocaleLowerCase('ko')))
       && (!region || day.location?.toLocaleLowerCase('ko').includes(region.toLocaleLowerCase('ko')))
-      && (!maxMinutes || durationOf(day.stops) <= Number(maxMinutes)));
+      && (!maxMinutes || durationOf(day.stops) <= Number(maxMinutes)) && (!evening || matchesWeeknight(day.stops, day.date)));
     const narrowed = labels.length > 0;
     const days = narrowed ? [...publicDays, ...examples] : [...examples, ...publicDays];
     if (days.length) {
@@ -190,6 +193,7 @@ function home() {
     if (search) query.set('q', search);
     if (region) query.set('region', region);
     if (maxMinutes) query.set('maxMinutes', maxMinutes);
+    if (evening) query.set('evening', '1');
     const epoch = ++fetchId;
     notice.hidden = true;
     if (indoor) {
@@ -242,7 +246,7 @@ function home() {
     void loadFeed();
   });
   searchForm.addEventListener('change', event => {
-    if (event.target.name !== 'duration') return;
+    if (!['duration', 'evening'].includes(event.target.name)) return;
     readFilters();
     void loadFeed();
   });
@@ -268,7 +272,7 @@ function library() {
   <a data-library-login href="${escape(login())}">로그인</a><a data-library-account href="/settings" hidden>내 정보</a></div>
   <p data-library-status role="status">보관함을 열고 있어요…</p>
   <section data-own-section hidden><h2>내 일정</h2><div class="day-grid" data-own></div></section>
-  <section><h2>저장한 하루</h2><div class="day-grid" data-saved></div></section>
+  <section><h2>저장한 하루</h2><p data-library-storage></p><div class="day-grid" data-saved></div></section>
 </article>`;
   const status = root.querySelector('[data-library-status]');
   const loginLink = root.querySelector('[data-library-login]');
@@ -281,6 +285,7 @@ function library() {
     const epoch = ++load;
     const token = access();
     loginLink.hidden = Boolean(token);
+    root.querySelector('[data-library-storage]').textContent = token ? '로그인한 계정에 저장한 원본 하루예요.' : '이 브라우저에 저장돼요. 로그인한 계정의 보관함과는 별도로 유지돼요.';
     root.querySelector('[data-library-account]').hidden = !token;
     root.querySelector('[data-own-section]').hidden = !token;
     own.replaceChildren();
@@ -299,7 +304,7 @@ function library() {
       const days = await Promise.all(ids.map(id => sample(id) || api('/days/' + encodeURIComponent(id), { access: null }).catch(() => null)));
       if (load !== epoch) return;
       list(saved, days.filter(Boolean), '저장한 하루가 아직 없어요.');
-      status.textContent = '로그인 전 저장한 하루는 이 브라우저에 있어요.';
+      status.textContent = '';
     } catch (error) { if (load === epoch) status.textContent = error.message; }
   };
 }
@@ -372,7 +377,7 @@ function draw() {
     notice('내 원하루에 추가', `<div class="follow-choose">
       <div class="follow-mini">${dial(day.stops, { compact: true, category: day.category, range: day.range })}</div>
       <div><h2>${escape(day.title)}</h2><a class="original-link" href="/day/${encodeURIComponent(day.id)}">원본 하루 보기</a></div>
-      <form class="editor-form"><p>선택한 날짜의 내 일정으로 복사돼요. 시간과 장소를 바꿀 수 있어요.</p><label>내 일정 날짜<input type="date" name="date" value="${validDate(prefilled) ? escape(prefilled) : ''}" required></label>
+      <form class="editor-form"><p>선택한 날짜의 내 일정으로 복사돼요. 시간과 장소를 바꿀 수 있어요.</p>${access() ? '' : '<p>내 달력과 보관함에 추가하려면 로그인해야 해요.</p>'}<label>내 일정 날짜<input type="date" name="date" value="${validDate(prefilled) ? escape(prefilled) : ''}"${day.availableFrom ? ` min="${escape(day.availableFrom)}" max="${escape(day.until)}"` : ''} required></label>
       <button class="crayon" type="submit">${icon('follow', 19)} 내 원하루에 추가</button><p role="status"></p></form>
       </div>`);
     const form = root.querySelector('form');

@@ -33,7 +33,7 @@ export function safeReturnPath(value, origin) {
   try {
     const url = new URL(value, origin);
     const screens = ['/', '/draw', '/library', '/my-calendar', '/seoul-events', '/sailro', '/index.html', '/culture-calendar.html', '/admin.html', '/calendar', '/calendar.html', '/explore', '/explore.html', '/discover', '/my-log', '/create-course', '/community', '/shipyard', '/collection', '/profile-settings', '/notifications', '/community/reports', '/settings', '/welcome', '/operations'];
-    if (url.origin === origin && (screens.includes(url.pathname) || /^\/(?:courses|voyages|journals|explorers|day)\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(url.pathname) || /^\/seoul-events\/(?:culture|kopis|db)\/[a-z0-9-]+$/i.test(url.pathname))) {
+    if (url.origin === origin && (screens.includes(url.pathname) || /^\/(?:courses|voyages|journals|explorers|day)\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(url.pathname) || /^\/seoul-events\/(?:culture|kopis|db|official)\/[a-z0-9-]+$/i.test(url.pathname))) {
       return url.pathname + url.search + url.hash;
     }
   } catch { /* Invalid destinations fall back to the calendar. */ }

@@ -1,3 +1,5 @@
+import { representativeMedia } from './model.js';
+import { videoThumbnail } from './thumbnail.js';
 import { dial, escape } from './art.js';
 
 const width = 1080;
@@ -12,6 +14,17 @@ function loadImage(url, cors = false) {
     img.onerror = reject;
     img.src = url;
   });
+}
+
+async function posterForExport(media, signal) {
+  if (media.type.startsWith('video/')) return videoThumbnail(media.url, signal, 480);
+  const image = await loadImage(media.url, true);
+  const factor = Math.min(1, 520 / Math.max(image.naturalWidth, image.naturalHeight));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(image.naturalWidth * factor));
+  canvas.height = Math.max(1, Math.round(image.naturalHeight * factor));
+  canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/webp', .88);
 }
 
 function textLines(ctx, text, maxWidth) {
@@ -51,6 +64,7 @@ export function mountDayImage(host, day) {
   const save = modal.querySelector('[data-download-image]');
   const status = modal.querySelector('[role=status]');
   let generation = 0, wheel, cover;
+  const controller = new AbortController();
 
   async function draw() {
     const attempt = ++generation;
@@ -59,7 +73,13 @@ export function mountDayImage(host, day) {
     try {
       await document.fonts.ready;
       if (!wheel) {
-        const svg = dial(day.stops, { category: day.category, range: day.range }).replace('viewBox=', 'width="752" height="752" viewBox=')
+        const photoSources = new Map(), videoFrames = new Map();
+        await Promise.allSettled(day.stops.map(representativeMedia).filter(media => media?.url).map(async media => {
+          const frame = await posterForExport(media, controller.signal);
+          if (frame) (media.type.startsWith('video/') ? videoFrames : photoSources).set(media.url, frame);
+        }));
+        const svg = dial(day.stops, { category: day.category, range: day.range, showMedia: true, photoSources, videoFrames })
+          .replace('viewBox=', 'width="752" height="752" viewBox=')
           .replace(/(<svg[^>]+>)/, '$1<style>text{font-weight:700;font-family:sans-serif;font-size:19px;text-anchor:middle;fill:#38291f}.end{text-anchor:end}.start{text-anchor:start}.range-mark{font-size:16px}.gap-label{font-size:11px}.dial-gap path{fill:none;stroke:#9a7551;stroke-width:1.5;stroke-dasharray:3 3}.range-seam{fill:none;stroke:#493729;stroke-width:1.5}</style>');
         const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
         try { wheel = await loadImage(url); } finally { URL.revokeObjectURL(url); }
@@ -124,6 +144,6 @@ export function mountDayImage(host, day) {
   });
   return {
     open() { modal.showModal(); void draw(); },
-    destroy() { generation++; modal.remove(); },
+    destroy() { generation++; controller.abort(); modal.remove(); },
   };
 }

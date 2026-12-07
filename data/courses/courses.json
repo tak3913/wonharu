@@ -290,10 +290,11 @@
           "name": "성수향수공방 뤼미에르퍼퓸 성수",
           "kind": "향수 만들기",
           "arriveAt": "15:00",
+          "stayMinutes": 60,
           "kakaoPlaceUrl": "https://place.map.kakao.com/2097388605",
           "walkMinutesToNext": 12,
           "lastVerifiedAt": "2026-12-04",
-          "note": "서로에게 어울리는 향을 골라 주는 시간. 오후 1시부터 열어요."
+          "note": "서로에게 어울리는 향을 골라 만드는 시간. 예매처에서 체험을 선택해요."
         },
         {
           "order": 4,

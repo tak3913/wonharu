@@ -68,17 +68,21 @@ test('한 칸의 사진·영상은 고유 저장 ID와 순서를 유지하고 �
   assert.deepEqual(parse([{ ...stop, media: first }]).stops[0].media, { type: first.type, key: first.key });
 });
 
-test('피드의 사진과 영상 프레임은 일정 버튼 안에서 해당 시간 칸의 모양대로 잘린다', () => {
+test('원형 칸은 최근 첨부를 자기 경계 전체에 채우고 영상 프레임이 없으면 색연필 배경을 쓴다', () => {
   const photo = '/assets/wonharu/cafe.jpg';
   const video = '/media/test.webm';
   const frame = 'data:image/webp;base64,ABC123';
   const stops = [
-    { id: 'photo', start: 840, end: 960, title: '카페', media: { type: 'image/jpeg', url: photo } },
+    { id: 'photo', start: 840, end: 960, title: '카페', attachments: [
+      { type: 'image/jpeg', url: '/older.jpg' }, { type: 'image/jpeg', url: photo },
+    ] },
     { id: 'video', start: 960, end: 1020, title: '영상', media: { type: 'video/webm', url: video } },
   ];
   const rendered = dial(stops, { interactive: true, showMedia: true, videoFrames: new Map([[video, frame]]) });
-  assert.match(rendered, /data-stop="photo"[\s\S]*<g class="dial-media" clip-path="url\(#dial\d+-photo-0-slice\)"[\s\S]*href="\/assets\/wonharu\/cafe.jpg"/);
+  assert.match(rendered, /data-stop="photo"[\s\S]*<clipPath id="dial\d+-photo-0"><path d="M 180 180[\s\S]*<image class="dial-media" href="\/assets\/wonharu\/cafe.jpg"[^>]+width="\d{2,}" height="\d{2,}"[^>]*[\s\S]*preserveAspectRatio="xMidYMid slice" clip-path="url\(#dial\d+-photo-0\)"/);
   assert.match(rendered, /data-stop="video"[\s\S]*href="data:image\/webp;base64,ABC123"/);
+  assert.doesNotMatch(rendered, /older\.jpg/);
+  assert.doesNotMatch(dial([stops[1]], { showMedia: true }), /<image/);
 });
 
 test('공개 하루 소개와 등록한 위치를 저장하며 따라 하기에는 일정과 좌표만 가져온다', () => {

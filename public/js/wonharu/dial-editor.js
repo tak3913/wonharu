@@ -80,7 +80,7 @@ export function mountDialEditor(element, actions) {
     if (!current.moved || (current.hit && !current.edge)) return;
     const drawn = drawRange(current.anchor, current.travel, current.original, current.edge, range);
     const invalid = overlaps(actions.stops(), drawn, current.original?.id);
-    const next = drawn.start < drawn.end ? { ...drawn, invalid } : null;
+    const next = drawn.start < drawn.end ? { ...drawn, invalid, stopId: current.original?.id } : null;
     if (next?.start === current.draft?.start && next?.end === current.draft?.end) return;
     current.draft = next;
     actions.preview(next);

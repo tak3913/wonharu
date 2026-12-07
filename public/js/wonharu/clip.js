@@ -1,7 +1,7 @@
 import { CLIP_SECONDS, VIDEO_LIMIT } from './model.js';
 import { icon } from './art.js';
 
-const CLIP_MAX = CLIP_SECONDS - .05;
+const FRAME_HEADROOM = .045;
 const metadataError = '영상 길이를 확인하지 못했어요. 브라우저에서 재생되는 MP4 또는 WebM 파일을 골라주세요.';
 const asTime = value => {
   const tenths = Math.round(value * 10);
@@ -33,7 +33,7 @@ async function loadVideo(video, url) {
 }
 
 async function seek(video, seconds) {
-  if (Math.abs(video.currentTime - seconds) > .01 || video.seeking) {
+  if (Math.abs(video.currentTime - seconds) > .003 || video.seeking) {
     await mediaEvent(video, 'seeked', () => { video.currentTime = seconds; });
   }
   if (video.readyState < 2) await mediaEvent(video, 'loadeddata');
@@ -81,7 +81,7 @@ async function recordClip(url, start, length) {
       recorder.onstop = () => resolve();
       recorder.onerror = () => reject(new Error('영상을 다듬지 못했어요. 다른 영상을 선택해주세요.'));
     });
-    const clipEnd = start + length;
+    const clipEnd = start + length - (length >= CLIP_SECONDS ? FRAME_HEADROOM : 0);
     await player.play();
     recorder.start();
     const end = new Promise((resolve, reject) => {
@@ -89,9 +89,9 @@ async function recordClip(url, start, length) {
       player.addEventListener('ended', resolve, { once: true });
       deadline = setTimeout(() => reject(new Error('영상 재생이 멈췄어요. 다시 시도해주세요.')), 9000);
       function next() {
+        if (player.currentTime >= clipEnd || player.ended) { player.pause(); resolve(); return; }
         draw();
-        if (player.currentTime >= clipEnd || player.ended) resolve();
-        else frame = requestAnimationFrame(next);
+        frame = requestAnimationFrame(next);
       }
       frame = requestAnimationFrame(next);
     });
@@ -113,6 +113,30 @@ async function recordClip(url, start, length) {
     player.load();
     if (audio) void audio.close().catch(() => {});
   }
+}
+
+async function verifiedClip(url, start, length) {
+  const probe = document.createElement('video');
+  const measure = async clip => {
+    const url = URL.createObjectURL(clip);
+    try {
+      await loadVideo(probe, url);
+      return probe.duration;
+    } finally {
+      probe.removeAttribute('src');
+      probe.load();
+      URL.revokeObjectURL(url);
+    }
+  };
+  const clip = await recordClip(url, start, length);
+  const duration = await measure(clip);
+  if (duration <= CLIP_SECONDS) return clip;
+  const shorter = length - (duration - CLIP_SECONDS) - FRAME_HEADROOM;
+  if (shorter >= .25) {
+    const retry = await recordClip(url, start, shorter);
+    if (await measure(retry) <= CLIP_SECONDS) return retry;
+  }
+  throw new Error('저장한 영상이 3초를 넘었어요. 구간을 조금 짧게 골라주세요.');
 }
 
 export async function chooseVideoClip(dialog, file, force = false) {
@@ -143,7 +167,7 @@ export async function chooseVideoClip(dialog, file, force = false) {
     const status = dialog.querySelector('[role="status"]');
     const output = dialog.querySelector('output');
     const controls = [start, length, play, apply, cancel];
-    const maximum = Math.min(CLIP_MAX, duration);
+    const maximum = Math.min(CLIP_SECONDS, duration);
     length.min = String(Math.min(maximum, .25));
     length.max = String(maximum);
     length.value = String(maximum);
@@ -212,7 +236,7 @@ export async function chooseVideoClip(dialog, file, force = false) {
         const disabled = controls.map(control => control.disabled);
         controls.forEach(control => { control.disabled = true; });
         status.textContent = '선택한 구간을 다듬고 있어요…';
-        try { finish(await recordClip(originalUrl, selectedStart(), selectedLength())); }
+        try { finish(await verifiedClip(originalUrl, selectedStart(), selectedLength())); }
         catch (error) { status.textContent = error.message; }
         finally {
           busy = false;

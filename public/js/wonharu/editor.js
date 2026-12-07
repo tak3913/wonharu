@@ -3,6 +3,7 @@ import { request } from '../daylog/api.js';
 import { compress, uploadWebp } from '../daylog/image.js';
 import { imageTypes, limits } from '../daylog/config.js';
 import { dial, escape, icon } from './art.js';
+import { dialVideoFrames } from './thumbnail.js';
 import { chooseVideoClip } from './clip.js';
 import { mountDialEditor, overlaps } from './dial-editor.js';
 import { attachmentsFor, clockValue, DAY_MINUTES, DEFAULT_RANGE, fitRange, FULL_RANGE, fullDay, hasLocation, insideRange, INTRO_LIMIT, MAX_DAY_MEDIA, MAX_STOP_MEDIA, MAX_STOPS, MIN_RANGE, VIDEO_LIMIT, minuteAt, movementAdvice, ordered, rangeOf, REVIEW_LIMIT, stickerLabels, themeFor, themes, time, TRANSIT_NOTE_LIMIT, transitModes, validDate, validRange } from './model.js';
@@ -52,7 +53,7 @@ export function mountEditor(host, { login, share, existing, date, selectedStop, 
   ${origin ? `<p><a class="original-link" href="/day/${encodeURIComponent(origin)}">원본 하루 보기</a></p>` : ''}
   <aside class="draft-notice" data-draft-notice hidden>
     <p>시간과 활동, 장소 등 입력 내용은 이 브라우저의 현재 탭에 임시로 남아요. 로그인하고 돌아오면 이어서 작성할 수 있어요.</p>
-    <p>내 달력에 저장하거나 공개하려면 로그인해야 해요. 사진과 영상은 페이지를 떠나면 남지 않으니 로그인한 뒤 붙여 주세요.</p>
+    <p>하루 저장은 로그인한 계정의 내 달력과 보관함에 저장해요. 사진과 영상은 현재 화면을 떠나면 사라져요. 먼저 로그인하고 첨부해 주세요.</p>
     <p data-draft-error role="status" hidden>이 브라우저에서 임시저장이 되지 않아요. 로그인부터 해주세요.</p>
   </aside>
   ${recovery ? '<p class="draft-resumed">작성하던 시간표를 불러왔어요.</p>' : ''}</header>
@@ -90,7 +91,11 @@ export function mountEditor(host, { login, share, existing, date, selectedStop, 
       <div class="file-preview"></div></fieldset>
     </details>
     <label class="visibility"><input type="checkbox" name="public"${existing?.visibility === 'public' ? ' checked' : ''}${recording ? ' disabled' : ''}> 홈에 공개하고 링크로 공유</label>
-    <p class="visibility-note">${recording ? '기록을 완료하면 이 일정이 내 달력의 기록으로 바뀌어요. 날짜와 공개 설정은 유지돼요.' : '공개하면 등록한 장소·위치와 사진·영상을 누구나 볼 수 있어요.'}</p>
+    <p class="visibility-note">${recording ? '기록을 완료하면 이 일정이 내 달력의 기록으로 바뀌어요. 날짜와 공개 설정은 유지돼요.' : '하루를 저장하면 내 달력과 보관함의 내 일정에 들어가요.'}</p>
+    <aside data-public-review class="draft-notice" hidden>
+      <p>공개하면 등록한 사진·영상과 장소·좌표가 누구에게나 보여요. 학교나 자주 가는 장소, 현재 위치가 드러나는 내용이 있는지 확인해 주세요.</p>
+      <details><summary>공개될 사진·영상과 장소 보기</summary><div data-public-assets></div></details>
+    </aside>
     <div class="editor-buttons"><button class="crayon" type="submit">${icon('save', 19)} ${recording ? '기록 완료' : '하루 저장'}</button>
     <a data-editor-login href="${escape(login())}">저장하려면 로그인</a></div>
     <p class="error" role="status"></p>
@@ -167,19 +172,44 @@ export function mountEditor(host, { login, share, existing, date, selectedStop, 
   }
 
   const dialStops = () => ordered(rows().map(stopValues).filter(stop => stop.start < stop.end));
+  const thumbnails = dialVideoFrames(() => { if (preview.isConnected) renderDial(); else thumbnails.destroy(); });
   function renderDial() {
     const category = form.elements.category.value;
     const stops = dialStops().map(stop => {
       const attachments = entries(getRow(stop.id)).map(({ file, uploaded, url }) => ({ type: file?.type || uploaded.type, url }));
-      return { ...stop, title: stop.title || '새 일정', attachments };
+      const resize = !draft?.invalid && draft?.stopId === stop.id ? { start: draft.start, end: draft.end } : {};
+      return { ...stop, ...resize, title: stop.title || '새 일정', attachments };
     });
-    preview.innerHTML = dial(stops, { category, selected, interactive: true, editing: true, draft, showMedia: true, range });
+    thumbnails.sync(stops);
+    preview.innerHTML = dial(stops, { category, selected, interactive: true, editing: true, draft, showMedia: true, videoFrames: thumbnails.frames, range });
     const current = draft || stops.find(stop => stop.id === selected);
     chosenRange.textContent = current ? rangeLabel(current) + (draft?.invalid ? ' · 다른 일정과 겹쳐요' : '') : time(range.start) + '부터 ' + time(range.end) + '까지';
     chosenRange.classList.toggle('invalid', Boolean(draft?.invalid));
   }
 
+  const publicReview = form.querySelector('[data-public-review]');
+  const reviewDetails = publicReview.querySelector('details');
+  function renderPublicReview() {
+    publicReview.hidden = !form.elements.public.checked;
+    if (publicReview.hidden || !reviewDetails.open) return;
+    const assets = items => items.map(item => !item.url ? '' : isVideo(item.file || item.uploaded)
+      ? `<video src="${escape(item.url)}" controls playsinline preload="metadata" aria-label="공개될 영상"></video>`
+      : `<img src="${escape(item.url)}" alt="공개될 사진" loading="lazy">`).join('');
+    const cover = media.get('cover') || [];
+    const summary = publicReview.querySelector('[data-public-assets]');
+    const html = `<p>${escape(form.elements.location.value)}</p>${assets(cover)}${rows().map(row => {
+      const stop = stopValues(row);
+      return `<p>${escape([stop.title || '일정', stop.place, hasLocation(stop) ? '좌표 포함' : ''].filter(Boolean).join(' · '))}</p>${assets(entries(row))}`;
+    }).join('')}`;
+    if (summary.dataset.markup !== html) {
+      summary.dataset.markup = html;
+      summary.innerHTML = html;
+    }
+  }
+  reviewDetails.addEventListener('toggle', renderPublicReview);
+
   function refresh() {
+    renderPublicReview();
     for (const row of rows()) row.hidden = row.dataset.id !== selected;
     form.querySelector('[data-empty]').hidden = Boolean(selected);
     add.disabled = rows().length >= MAX_STOPS;
@@ -290,6 +320,7 @@ export function mountEditor(host, { login, share, existing, date, selectedStop, 
   }
 
   function renderAttachments(row) {
+    renderPublicReview();
     const container = row.querySelector('.file-preview');
     container.replaceChildren();
     for (const item of entries(row)) {
@@ -488,6 +519,7 @@ export function mountEditor(host, { login, share, existing, date, selectedStop, 
   });
   form.addEventListener('input', event => {
     const row = event.target.closest('[data-id]');
+    if (event.target.name === 'public' || event.target.name === 'location') renderPublicReview();
     if (event.target.name === 'place') {
       placeSearches.get(row)?.abort();
       row.querySelector('[data-place-results]').replaceChildren();
@@ -578,6 +610,7 @@ export function mountEditor(host, { login, share, existing, date, selectedStop, 
       status.textContent = '하루를 저장하고 있어요…';
       await request('/wonharu/days/' + id, { method: 'PUT', access, body: record });
       saved = true;
+      thumbnails.destroy();
       if (!existing) {
         try { if (recoverDraft()?.id === id) sessionStorage.removeItem(recoveryKey); } catch {}
       }

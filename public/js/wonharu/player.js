@@ -1,8 +1,9 @@
+import { downloadCalendar } from './calendar-export.js';
 import { mountDayImage } from './day-image.js';
 import { mapLink, renderMap } from '../daylog/map.js';
 import { attachmentsFor, dateLabel, durationLabel, durationOf, hasLocation, stopColor, themeFor, time, transitLabel } from './model.js';
 import { dial, doodle, escape, icon } from './art.js';
-import { videoThumbnail } from './thumbnail.js';
+import { dialVideoFrames } from './thumbnail.js';
 
 const photoSceneDuration = 3800;
 const isVideo = media => media?.type.startsWith('video/');
@@ -20,12 +21,32 @@ const heading = day => day.id === 'seongsu-saturday'
   ? '<em>성수</em>에서 보낸 토요일<span aria-hidden="true">♡</span>'
   : escape(day.title);
 const range = day => `${time(day.stops[0].start)}–${time(day.stops.at(-1).end)}`;
-// 그림일기 아래 줄: 한줄평과 이전 장소에서 온 방법. 둘 다 없으면 빈 줄만 그린다.
-function diaryLines(stop, index) {
+function clockParts(minute) {
+  const hour = Math.floor(minute / 60) % 24;
+  return {
+    period: (minute >= 1440 ? '다음 날 ' : '') + (hour < 12 ? '오전' : '오후'),
+    clock: (hour % 12 || 12) + ':' + String(minute % 60).padStart(2, '0'),
+  };
+}
+function diaryTime(start, end) {
+  const a = clockParts(start), b = clockParts(end);
+  return `${a.period} ${a.clock}–${a.period === b.period ? '' : b.period + ' '}${b.clock}`;
+}
+
+function diaryLines(stop, previous) {
   const label = transitLabel(stop.transit);
-  const move = label || stop.transit?.note
-    ? `<p class="diary-move"><span class="diary-tag">${index ? '이전 장소에서' : '출발'}</span>${label ? `<b>${escape(label)}</b>` : ''}${stop.transit?.note ? ` <span>${escape(stop.transit.note)}</span>` : ''}</p>` : '';
-  return `<div class="diary-lines">${stop.review ? `<p class="diary-review">${escape(stop.review)}</p>` : '<p class="diary-review empty" aria-hidden="true"></p>'}${move}</div>`;
+  const note = stop.transit?.note;
+  const from = previous ? previous.place || previous.title : '출발';
+  const to = stop.place || stop.title;
+  const move = previous || label || note ? `<section class="diary-entry">
+    <h3>${previous ? '이전 장소에서 여기까지' : '첫 장소까지'}</h3>
+    <div class="diary-writing">
+    <p>${escape(from)} → ${escape(to)}${label ? ` · ${escape(label)}` : ''}</p>
+    ${note ? `<p>${escape(note)}</p>` : !label ? '<p class="diary-empty">남긴 이동 정보가 없어요.</p>' : ''}
+    </div></section>` : '';
+  return `<section class="diary-entry"><h3>한 줄 남기기</h3><div class="diary-writing">
+    ${stop.review ? `<p>${escape(stop.review)}</p>` : '<p class="diary-empty">남긴 한 줄이 없어요.</p>'}
+    </div></section>${move}`;
 }
 
 export function mountPlayer(host, day, actions, { detailed = false } = {}) {
@@ -36,8 +57,7 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
     .filter(Boolean).join(' · ');
   const canReact = day.visibility !== 'private';
   const theme = themeFor(day.category);
-  const videoFrames = new Map();
-  const thumbnails = new AbortController();
+  const thumbnails = dialVideoFrames(() => { if (dialWrap.isConnected) renderDial(); });
   let index = Math.max(0, stops.findIndex(stop => stop.id === day.initial));
   let running = false, timer, video, sequenceStarted = false, mediaIndex = 0, showCover = false;
   let returnControl, returnStop, returnMarker;
@@ -57,12 +77,13 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
     if (!label && !note) return '';
     return `<p class="schedule-transit"><span aria-hidden="true">${i ? '↓' : '→'}</span>${i ? '' : '<b>출발</b> '}${escape([label, note].filter(Boolean).join(' · '))}</p>`;
   };
+  const placeDetails = stop => [stop.hours, stop.price, stop.booking].filter(Boolean).map(escape).join(' · ');
   const row = (stop, i) => {
     const items = attachmentsFor(stop);
     const mediaIcon = items.some(isVideo) ? 'video' : items.length ? 'image' : 'right';
     return `${transitLine(stop, i)}<button type="button" class="schedule-row" data-stop="${escape(stop.id)}"><time>${time(stop.start)}</time>
       <span class="schedule-dot" style="--stop-ink:${stopColor(theme, stop, i)}" aria-hidden="true"></span>
-      <span class="schedule-text"><strong>${escape(stop.title)}</strong>${stop.place ? `<small>${escape(stop.place)}</small>` : ''}</span>
+      <span class="schedule-text"><strong>${escape(stop.title)}</strong>${stop.place ? `<small>${escape(stop.place)}</small>` : ''}${detailed && placeDetails(stop) ? `<small class="stop-facts">${placeDetails(stop)}</small>` : ''}</span>
       ${icon(mediaIcon, 19)}</button>`;
   };
   host.innerHTML = `<article class="feature circle-feature">
@@ -72,12 +93,13 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
   ${detailed && day.introduction ? `<p class="day-introduction">${escape(day.introduction)}</p>` : ''}
   ${!detailed ? `<p class="home-visit-order">${escape(stops.map(stop => stop.title).join(' → '))}</p>` : ''}
   ${detailed && day.guide ? `<dl class="course-guide">
-    <dt>예상 비용</dt><dd>1인 약 ${day.guide.budgetPerPerson.toLocaleString('ko-KR')}원</dd>
-    <dt>예약</dt><dd>${escape(day.guide.reservation)}</dd>
-    <dt>공간</dt><dd>${escape(day.guide.setting)}</dd></dl>` : ''}
+    <dt>예상 비용</dt><dd>${escape(day.guide.cost)}</dd>
+    <dt>예약 필요한 장소</dt><dd>${escape(day.guide.booking)}</dd>
+    <dt>공간</dt><dd>${escape(day.guide.setting)}</dd>${day.availableFrom ? `<dt>전시 기간</dt><dd>${escape(day.availableFrom)} – ${escape(day.until)}</dd>` : ''}</dl>` : ''}
   ${detailed ? primaryFollow : ''}
   ${located.length ? `<a class="pill full-route-link" href="#day-route">${icon('pin', 18)} 전체 동선 보기</a>` : ''}
   ${detailed && day.viewerOwns ? '<button type="button" class="pill day-image-action" data-action="save-image">원형표 이미지 저장</button>' : ''}
+  ${detailed && day.viewerOwns && day.date ? '<button type="button" class="pill" data-action="save-calendar">캘린더 파일 저장 (.ics)</button>' : ''}
   ${detailed ? coverPhoto : ''}</header>
   <div class="dial-column">
   <div class="dial-wrap"></div>
@@ -89,8 +111,8 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
   ${!detailed ? coverPhoto : ''}
   <div class="schedule-list">${stops.map(row).join('')}</div>
   ${canReact ? `<div class="secondary-actions">${detailed ? '' : likeButton}
-  <button type="button" class="pill" data-reaction="bookmark" aria-pressed="false">${icon('save', 19)}<span>보관함에 저장</span></button>
-  <button type="button" class="plain icon-button" data-action="share" aria-label="공유하기">${icon('share')}</button></div>` : ''}${originLink}
+  <button type="button" class="pill" data-reaction="bookmark" aria-describedby="bookmark-storage" aria-pressed="false">${icon('save', 19)}<span>보관함에 저장</span></button>
+  <button type="button" class="plain icon-button" data-action="share" aria-label="공유하기">${icon('share')}</button></div><p class="bookmark-storage" id="bookmark-storage"></p>` : ''}${originLink}
   </section>
   ${located.length ? `<section class="day-route" id="day-route" aria-labelledby="day-route-title" tabindex="-1">
     <h2 id="day-route-title">전체 동선 보기</h2><p>점선은 방문 순서를 표시해요. 이동 경로와 장소별 운영·대기 안내는 아래 링크에서 확인할 수 있어요.</p><div data-route-map></div>
@@ -102,8 +124,12 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
     <div class="story-shell"><div class="story-head"><p class="diary-date">${day.date ? escape(dateLabel(day.date)) + ' · ' : ''}<strong>${escape(day.title)}</strong></p>
     <button type="button" class="plain icon-button" data-action="close" aria-label="스토리 닫기">${icon('close')}</button></div>
     <div class="story-meter" aria-hidden="true">${stops.map(() => '<span></span>').join('')}</div>
-    <div class="scene" data-scene></div><div class="caption" data-caption aria-live="polite"></div>
-    <div class="media-pager" data-pager></div>
+    <div class="caption" data-caption aria-live="polite"></div>
+    <div class="diary-picture">
+      <div class="scene" data-scene></div><p class="media-credit" data-media-credit hidden></p>
+      <div class="media-pager" data-pager></div>
+    </div>
+    <div class="diary-lines" data-diary></div>
     <div class="stop-list" aria-label="스토리 일정 선택">${stops.map((stop, i) => `<button type="button" class="pill" data-stop="${escape(stop.id)}"
       style="--pill:${stopColor(theme, stop, i)}" aria-pressed="false"><i aria-hidden="true"></i><span>${escape(stop.title)}</span></button>`).join('')}</div>
     <div class="story-controls"><button type="button" class="plain" data-action="prev">${icon('left', 19)} 이전 일정</button>
@@ -117,9 +143,13 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
   const dayImage = day.viewerOwns ? mountDayImage(host, day) : null;
   const scene = dialog.querySelector('[data-scene]');
   const pager = dialog.querySelector('[data-pager]');
+  const notebook = dialog.querySelector('[data-diary]');
+  const credit = dialog.querySelector('[data-media-credit]');
   const buttons = host.querySelectorAll('[data-action="play"]');
 
   function syncReactions() {
+    const storage = host.querySelector('#bookmark-storage');
+    if (storage) storage.textContent = actions.access?.() ? '내 계정의 보관함에 저장돼요.' : '이 브라우저에 저장돼요.';
     for (const button of host.querySelectorAll('[data-reaction]')) {
       const active = actions.hasReaction(day.id, button.dataset.reaction);
       button.setAttribute('aria-pressed', active);
@@ -129,7 +159,7 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
 
   function renderDial() {
     const focused = dialWrap.contains(document.activeElement) ? document.activeElement.dataset.stop : null;
-    dialWrap.innerHTML = dial(stops, { selected: showCover ? null : stops[index].id, interactive: true, category: day.category, showMedia: true, videoFrames, range: day.range });
+    dialWrap.innerHTML = dial(stops, { selected: showCover ? null : stops[index].id, interactive: true, category: day.category, showMedia: true, videoFrames: thumbnails.frames, range: day.range });
     if (focused) findWedge(focused)?.focus({ preventScroll: true });
     if (routeMap) {
       const marker = routeMap.contains(document.activeElement) ? document.activeElement.dataset.mapStop : undefined;
@@ -181,13 +211,17 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
     scene.innerHTML = mediaMarkup(showCover ? { title: day.title } : stop, active);
     scene.classList.toggle('empty', !active);
     dialog.querySelector('[data-caption]').innerHTML = showCover ? '<h2>대표 사진</h2>'
-      : `<h2>${time(stop.start)}–${time(stop.end)} · ${escape(stop.title)}</h2>
+      : `<h2>${diaryTime(stop.start, stop.end)} · ${escape(stop.title)}</h2>
       ${hasLocation(stop) ? `<a class="caption-place" target="_blank" rel="noopener noreferrer" href="${escape(mapLink(stop.latitude, stop.longitude, stop.place || stop.title))}">${icon('pin', 15)}${escape(stop.place || '지도에서 위치 보기')}</a>`
         : stop.link ? `<a class="caption-place" target="_blank" rel="noopener noreferrer" href="${escape(stop.link)}">${icon('pin', 15)}${escape(stop.place || '지도에서 보기')} ↗</a>`
         : stop.place ? `<span class="caption-place">${icon('pin', 15)}${escape(stop.place)}</span>` : ''}${doodle(stop.doodle, 30)}
+      ${placeDetails(stop) ? `<small class="stop-facts">${placeDetails(stop)}${stop.infoUrl ? ` · <a href="${escape(stop.infoUrl)}" target="_blank" rel="noopener noreferrer">공식 안내 ↗</a>` : ''}</small>` : ''}
       ${stop.event ? `<a class="caption-place" href="${escape(stop.event.url || '/seoul-events/' + encodeURIComponent(stop.event.source) + '/' + encodeURIComponent(stop.event.id) + '?date=' + encodeURIComponent(day.date || ''))}" target="_blank" rel="noopener noreferrer">원본 행사 보기 ↗</a>` : ''}
-      ${active?.label ? `<small class="media-credit">${escape(active.label)}</small>` : ''}
-      ${diaryLines(stop, index)}`;
+      `;
+    credit.hidden = !active?.label;
+    credit.textContent = active?.label || '';
+    notebook.hidden = showCover;
+    notebook.innerHTML = showCover ? '' : diaryLines(stop, stops[index - 1]);
     const pagerFocus = pager.contains(document.activeElement) ? document.activeElement.dataset.action : null;
     pager.innerHTML = items.length > 1 ? `<button type="button" class="pill" data-action="prev-media"${mediaIndex === 0 ? ' disabled' : ''} aria-label="이전 사진 또는 영상">${icon('left', 16)}</button>
       <span aria-live="polite">${mediaIndex + 1} / ${items.length}</span>
@@ -215,10 +249,12 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
     returnStop = dialWrap.contains(control) ? control.dataset.stop : null;
     returnMarker = control?.dataset.mapStop;
     dialog.showModal();
+    dialog.scrollTop = 0;
   }
 
   function select(next, control) {
     if (next < 0 || next >= stops.length) return;
+    if (control && index !== next && dialog.open) dialog.scrollTop = 0;
     index = next;
     mediaIndex = 0;
     showCover = false;
@@ -278,6 +314,7 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
       case 'close': closeStory(); break;
       case 'share': actions.share(day); break;
       case 'save-image': dayImage?.open(); break;
+      case 'save-calendar': downloadCalendar(day); break;
       case 'play':
         togglePlayback(control);
         break;
@@ -291,29 +328,18 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
     select(stops.findIndex(stop => stop.id === stopId), event.target);
   }
 
-  const previews = [...new Set(stops.map(stop => attachmentsFor(stop)[0]).filter(item => isVideo(item) && item.url).map(item => item.url))];
-  async function loadThumbnails() {
-    while (previews.length && !thumbnails.signal.aborted) {
-      const url = previews.shift();
-      const poster = await videoThumbnail(url, thumbnails.signal);
-      if (!poster || thumbnails.signal.aborted) continue;
-      videoFrames.set(url, poster);
-      renderDial();
-    }
-  }
-
   host.addEventListener('click', onClick);
   host.addEventListener('keydown', onKey);
   dialog.addEventListener('cancel', closeStory);
   syncReactions();
+  thumbnails.sync(stops);
   renderDial();
   schedule();
-  void loadThumbnails();
   return {
     syncReactions,
     play: () => togglePlayback(buttons[0]),
     destroy() {
-      thumbnails.abort();
+      thumbnails.destroy();
       dayImage?.destroy();
       running = false;
       clearTimeout(timer);

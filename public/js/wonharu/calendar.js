@@ -2,6 +2,13 @@ import { calendarDates, seoulDate, weekdays } from '../calendar-grid.js';
 import { escape, icon } from './art.js';
 import { dateLabel, validDate } from './model.js';
 
+export function calendarExampleDate(current) {
+  const today = new Date(current + 'T00:00:00Z');
+  today.setUTCDate(today.getUTCDate() - (today.getUTCDay() + 1) % 7);
+  if (today.toISOString().slice(0, 7) !== current.slice(0, 7)) today.setUTCDate(today.getUTCDate() + 7);
+  return today.toISOString().slice(0, 10);
+}
+
 const kinds = { plan: '예정', record: '기록' };
 
 export function mountCalendar(host, { api, access, login }) {
@@ -9,6 +16,8 @@ export function mountCalendar(host, { api, access, login }) {
   const kindOf = day => day.kind || (day.date < current ? 'record' : 'plan');
   const query = new URLSearchParams(location.search);
   const initial = query.get('date');
+  const exampleDate = calendarExampleDate(current);
+  let showExampleOnOpen = !validDate(initial);
   let selected = validDate(initial) ? initial : current;
   let month = selected.slice(0, 7), filter = 'all', days = [], epoch = 0, guest = false;
   host.innerHTML = `<section class="editor-card calendar-page"><header class="editor-head"><h1>내 달력</h1></header>
@@ -62,7 +71,8 @@ export function mountCalendar(host, { api, access, login }) {
     const token = access();
     guest = !token;
     if (guest) {
-      days = [{ id: 'seongsu-saturday', title: '성수에서 보낸 토요일', date: current, kind: 'record' }];
+      days = [{ id: 'seongsu-saturday', title: '성수에서 보낸 토요일', date: exampleDate, kind: 'record' }];
+      if (showExampleOnOpen) { selected = exampleDate; showExampleOnOpen = false; }
       render();
       if (focus) body.querySelector(focus)?.focus();
       return;

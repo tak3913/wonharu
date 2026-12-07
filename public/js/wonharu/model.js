@@ -10,8 +10,17 @@ export const themes = {
   date: { label: '데이트 코스', filter: '데이트', palette: [['분홍', '#eb77a4'], ['주황', '#ee9c3d'], ['풀잎', '#78b768'], ['하늘', '#6c9fdf'], ['보라', '#aa86d3'], ['노랑', '#efc346']], stickers: ['heart', 'spark'] },
   dog: { label: '댕댕이와의 원하루', filter: '댕댕이', palette: [['풀잎', '#83aa62'], ['캐러멜', '#c49358'], ['하늘', '#719aaf'], ['노랑', '#e8be62'], ['살구', '#cf897a'], ['라벤더', '#a896c5']], stickers: ['paw', 'leaf'] },
   solo: { label: '혼자 보낸 하루', filter: '혼자서', palette: [['라벤더', '#9789cc'], ['민트', '#84b9a6'], ['살구', '#e4ad72'], ['하늘', '#77a4ce'], ['분홍', '#dc91ac'], ['연두', '#adbb78']], stickers: ['coffee', 'spark'] },
+  friends: { label: '친구랑', filter: '친구랑', palette: [['풀잎', '#83aa62'], ['살구', '#e4ad72'], ['보라', '#aa86d3'], ['하늘', '#6c9fdf'], ['분홍', '#eb77a4'], ['노랑', '#efc346']], stickers: ['spark', 'leaf'] },
   everyday: { label: '일상', filter: '일상', palette: [['민트', '#79ada0'], ['노랑', '#e7b46b'], ['분홍', '#c78eb1'], ['하늘', '#729dcc'], ['연두', '#adc87b'], ['살구', '#df9a7e']], stickers: ['spark', 'leaf'] },
 };
+export function matchesWeeknight(stops, date) {
+  if (date) {
+    const weekday = new Date(date + 'T00:00:00Z').getUTCDay();
+    if (weekday === 0 || weekday === 6) return false;
+  }
+  return stops.some(stop => Math.min(1440, stop.end) - Math.max(1080, stop.start) >= 30);
+}
+
 export const themeFor = category => Object.hasOwn(themes, category) ? themes[category] : themes.everyday;
 export const stickerLabels = { heart: '하트', spark: '반짝이', paw: '발자국', leaf: '잎사귀', coffee: '커피' };
 export function stopColor(theme, stop, index) {
@@ -86,6 +95,7 @@ export function movementAdvice(previous, next) {
 export const validDate = value => typeof value === 'string' && /^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)
   && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
 export const attachmentsFor = stop => stop.attachments ?? (stop.media ? [{ id: stop.id, ...stop.media }] : []);
+export const representativeMedia = stop => attachmentsFor(stop).at(-1);
 export const dateLabel = value => value ? value.replaceAll('-', '.') : '';
 
 export function hasLocation(stop) {
