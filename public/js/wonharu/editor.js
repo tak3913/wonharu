@@ -70,25 +70,49 @@ export function mountEditor(host, { login, share, existing, date, selectedStop, 
       <button type="button" class="pill" data-range="fit">일정에 맞추기</button>
       <button type="button" class="pill" data-range="full">24시간</button>
       <p class="range-note" data-range-note aria-live="polite"></p></fieldset>
-    <div class="draw-tools"><button type="button" class="pill" data-add>${icon('pencil', 18)} 시간 직접 입력</button></div>
-    <div class="draw-stops" data-steps aria-label="작성 중인 일정"></div>
-    <ul class="movement-checks" data-movement aria-label="일정 사이 이동 시간" aria-live="polite"></ul>
+    <section class="draw-tools" aria-labelledby="draw-stops-title">
+      <header><h3 id="draw-stops-title">일정 칸</h3>
+        <button type="button" class="crayon" data-add>${icon('pencil', 18)} 시간 직접 입력</button>
+      </header>
+      <div class="draw-stops" data-steps aria-label="작성 중인 일정"></div>
+      <ul class="movement-checks" data-movement aria-label="일정 사이 이동 시간" aria-live="polite"></ul>
+    </section>
   </section>
   <div class="editor-detail">
     <div data-stops></div>
     <p class="draw-empty" data-empty>시간표를 그리면 이곳에서 활동 이름을 적고 사진이나 영상을 붙일 수 있어요.</p>
     <details class="day-settings" open><summary>하루 정보</summary>
-      <div class="details-grid">
-        <label>하루 제목<input name="title" maxlength="72" required placeholder="예: 성수에서 보낸 토요일" value="${escape(existing?.title)}"></label>
-        <label class="introduction-field">한 줄 소개<textarea name="introduction" maxlength="${INTRO_LIMIT}" rows="2" placeholder="어떤 하루인지 한 줄로 소개해 주세요.">${escape(existing?.introduction)}</textarea></label>
-        <label>하루의 장소<input name="location" maxlength="80" placeholder="선택" value="${escape(existing?.location)}"></label>
-        <label>날짜<input type="date" name="date" value="${escape(existing?.date || date)}" required${recording ? ' readonly' : ''}></label>
-        <label${recording ? ' hidden' : ''}>하루 구분<select name="kind"><option value="">날짜에 따라 표시</option><option value="plan"${existing?.kind === 'plan' ? ' selected' : ''}>예정</option><option value="record"${existing?.kind === 'record' ? ' selected' : ''}>기록</option></select></label>
-        <label>테마<select name="category">${Object.entries(themes).map(([value, theme]) => `<option value="${value}"${value === (existing?.category || 'everyday') ? ' selected' : ''}>${theme.label}</option>`).join('')}</select></label>
+      <div class="day-cover-layout">
+        <div class="day-cover-copy">
+          <label class="day-cover-title">하루 제목<input name="title" maxlength="72" required placeholder="예: 성수 나들이" value="${escape(existing?.title)}"></label>
+          <label class="day-cover-intro">한 줄 소개<textarea name="introduction" maxlength="${INTRO_LIMIT}" rows="2" placeholder="어떤 하루였나요?">${escape(existing?.introduction)}</textarea></label>
+        </div>
+        <fieldset class="day-cover-slot" data-id="cover"><legend>대표 사진</legend>
+          <div class="file-preview"></div>
+          <label class="file-control day-cover-upload">
+            ${icon('image', 24)}
+            <span class="day-cover-add">대표 사진 추가</span><span class="day-cover-replace">사진 바꾸기</span>
+            <input class="sr-only" type="file" name="cover" accept="${imageTypes.join(',')}">
+          </label>
+        </fieldset>
       </div>
-      <fieldset data-id="cover"><legend>하루 대표 사진</legend>
-      <label class="pill file-control">${icon('image', 17)} 대표 사진 추가<input class="sr-only" type="file" name="cover" accept="${imageTypes.join(',')}"></label>
-      <div class="file-preview"></div></fieldset>
+      <div class="day-cover-meta">
+        <label><span>${icon('calendar', 15)} 날짜</span><input type="date" name="date" value="${escape(existing?.date || date)}" required${recording ? ' readonly' : ''}></label>
+        <label><span>${icon('pin', 15)} 하루의 장소</span><input name="location" maxlength="80" placeholder="예: 성수" value="${escape(existing?.location)}"></label>
+      </div>
+      <fieldset class="day-cover-choices"${recording ? ' hidden' : ''}><legend>하루 구분</legend>
+        <div class="day-kind-choices">
+          ${[['', '자동', '날짜에 따라 표시'], ['plan', '예정', '예정'], ['record', '기록', '기록']].map(([value, label, title]) =>
+            `<label><input class="sr-only" type="radio" name="kind" value="${value}" aria-label="${title}"${value === (existing?.kind || '') ? ' checked' : ''}><span>${label}</span></label>`).join('')}
+        </div>
+      </fieldset>
+      <fieldset class="day-cover-choices"><legend>테마</legend>
+        <div class="day-theme-choices">
+          ${Object.entries(themes).map(([value, theme]) => `<label style="--theme-ink:${theme.palette[0][1]}">
+            <input class="sr-only" type="radio" name="category" value="${value}" aria-label="${theme.label}"${value === (existing?.category || 'everyday') ? ' checked' : ''}>
+            <span><i aria-hidden="true"></i>${theme.filter}</span></label>`).join('')}
+        </div>
+      </fieldset>
     </details>
     <label class="visibility"><input type="checkbox" name="public"${existing?.visibility === 'public' ? ' checked' : ''}${recording ? ' disabled' : ''}> 홈에 공개하고 링크로 공유</label>
     <p class="visibility-note">${recording ? '기록을 완료하면 이 일정이 내 달력의 기록으로 바뀌어요. 날짜와 공개 설정은 유지돼요.' : '하루를 저장하면 내 달력과 보관함의 내 일정에 들어가요.'}</p>
@@ -216,8 +240,9 @@ export function mountEditor(host, { login, share, existing, date, selectedStop, 
     const theme = themeFor(form.elements.category.value);
     palette.innerHTML = theme.palette.map(([, color]) => `<i style="--swatch:${color}"></i>`).join('');
     const values = rows().map(stopValues);
-    steps.innerHTML = values.map((stop, i) => `<button type="button" class="pill" data-select="${stop.id}" aria-pressed="${stop.id === selected}">
-      <i style="--pill:${theme.palette[stop.color ?? i % theme.palette.length][1]}" aria-hidden="true"></i><span>${escape(stop.title || '새 일정')}</span>
+    steps.innerHTML = values.map((stop, i) => `<button type="button" class="draw-stop" data-select="${stop.id}" aria-pressed="${stop.id === selected}"
+      style="--stop-ink:${theme.palette[stop.color ?? i % theme.palette.length][1]}">
+      <span class="draw-stop-title">${escape(stop.title || '새 일정')}</span>
       <small>${rangeLabel(stop)}</small></button>`).join('');
     const timed = ordered(values.filter(stop => stop.start < stop.end));
     movement.innerHTML = timed.slice(1).map((stop, i) => {
@@ -372,7 +397,7 @@ export function mountEditor(host, { login, share, existing, date, selectedStop, 
       const remove = document.createElement('button');
       remove.type = 'button';
       remove.className = 'text-button';
-      remove.textContent = '첨부 삭제';
+      remove.textContent = row.dataset.id === 'cover' ? '사진 삭제' : '첨부 삭제';
       remove.addEventListener('click', () => { removeAttachment(row, item); renderAttachments(row); renderDial(); });
       tools.append(remove);
       figure.append(tools);
