@@ -1,3 +1,9 @@
+export const visibilityLabels = Object.freeze({
+  private: '나만 보기',
+  unlisted: '링크로 공유',
+  public: '홈에 공개',
+});
+
 export const DAY_MINUTES = 1440;
 export const INTRO_LIMIT = 140;
 export const MAX_STOPS = 12;

@@ -66,7 +66,7 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
   const detailUrl = '/day/' + encodeURIComponent(day.id);
   const followUrl = '/draw?follow=' + encodeURIComponent(day.id);
   const primaryFollow = canReact
-    ? `<a class="crayon follow-link primary-follow" href="${followUrl}">${icon('follow', 20)} 내 원하루에 추가</a>` : '';
+    ? `<a class="crayon follow-link primary-follow" href="${followUrl}">${icon('follow', 20)} 내 달력에 복사</a>` : '';
   const likeButton = canReact ? `<button type="button" class="plain icon-button" data-reaction="like" aria-label="좋아요" aria-pressed="false">${icon('heart', 29)}</button>` : '';
   const coverPhoto = day.cover ? `<button type="button" class="day-cover" data-action="cover" aria-label="대표 사진 크게 보기">
     <img src="${escape(day.cover.url)}" alt="${escape(day.title)} 대표 사진"></button>` : '';
@@ -96,23 +96,24 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
     <dt>예상 비용</dt><dd>${escape(day.guide.cost)}</dd>
     <dt>예약 필요한 장소</dt><dd>${escape(day.guide.booking)}</dd>
     <dt>공간</dt><dd>${escape(day.guide.setting)}</dd>${day.availableFrom ? `<dt>전시 기간</dt><dd>${escape(day.availableFrom)} – ${escape(day.until)}</dd>` : ''}</dl>` : ''}
-  ${detailed ? primaryFollow : ''}
   ${located.length ? `<a class="pill full-route-link" href="#day-route">${icon('pin', 18)} 전체 동선 보기</a>` : ''}
   ${detailed && day.viewerOwns ? '<button type="button" class="pill day-image-action" data-action="save-image">원형표 이미지 저장</button>' : ''}
   ${detailed && day.viewerOwns && day.date ? '<button type="button" class="pill" data-action="save-calendar">캘린더 파일 저장 (.ics)</button>' : ''}
   ${detailed ? coverPhoto : ''}</header>
   <div class="dial-column">
+  <div class="dial-actions" role="group" aria-label="하루 재생 및 저장">
+  <button type="button" class="crayon" data-action="play"></button>${primaryFollow}
+  ${canReact ? `<div class="secondary-actions">${likeButton}
+  <button type="button" class="pill" data-reaction="bookmark" aria-describedby="bookmark-storage" aria-pressed="false">${icon('save', 19)}<span>코스 찜하기</span></button>
+  <button type="button" class="plain icon-button" data-action="share" aria-label="공유하기">${icon('share')}</button></div>` : ''}</div>
+  ${canReact ? '<p class="bookmark-storage" id="bookmark-storage"></p>' : ''}
   <div class="dial-wrap"></div>
-  ${!detailed ? '<p class="home-dial-hint">시간 칸을 누르면 장소와 사진을 볼 수 있어요</p>' : ''}
-  <div class="dial-actions">${detailed ? likeButton : ''}
-  <button type="button" class="crayon" data-action="play"></button>${detailed ? '' : primaryFollow}</div></div>
+  ${!detailed ? '<p class="home-dial-hint">시간 칸을 누르면 장소와 사진을 볼 수 있어요</p>' : ''}</div>
   <section class="circle-itinerary" aria-label="하루의 일정">
   ${!detailed && day.introduction ? `<p class="day-introduction">${escape(day.introduction)}</p>` : ''}
   ${!detailed ? coverPhoto : ''}
   <div class="schedule-list">${stops.map(row).join('')}</div>
-  ${canReact ? `<div class="secondary-actions">${detailed ? '' : likeButton}
-  <button type="button" class="pill" data-reaction="bookmark" aria-describedby="bookmark-storage" aria-pressed="false">${icon('save', 19)}<span>보관함에 저장</span></button>
-  <button type="button" class="plain icon-button" data-action="share" aria-label="공유하기">${icon('share')}</button></div><p class="bookmark-storage" id="bookmark-storage"></p>` : ''}${originLink}
+  ${originLink}
   </section>
   ${located.length ? `<section class="day-route" id="day-route" aria-labelledby="day-route-title" tabindex="-1">
     <h2 id="day-route-title">전체 동선 보기</h2><p>점선은 방문 순서를 표시해요. 이동 경로와 장소별 운영·대기 안내는 아래 링크에서 확인할 수 있어요.</p><div data-route-map></div>
@@ -153,7 +154,7 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
     for (const button of host.querySelectorAll('[data-reaction]')) {
       const active = actions.hasReaction(day.id, button.dataset.reaction);
       button.setAttribute('aria-pressed', active);
-      if (button.dataset.reaction === 'bookmark') button.querySelector('span').textContent = active ? '보관함에 저장됨' : '보관함에 저장';
+      if (button.dataset.reaction === 'bookmark') button.querySelector('span').textContent = active ? '찜한 코스' : '코스 찜하기';
     }
   }
 

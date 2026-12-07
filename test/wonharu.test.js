@@ -27,6 +27,17 @@ test('작성한 하루는 시간순으로 저장하고 겹치는 시각과 외�
   assert.equal(parseDay({ ...day, stops: [{ ...first, media: { type: 'image/webp', url: 'https://example.com/photo' } }] }), null);
 });
 
+test('하루는 링크 공유와 장소 숨김을 저장하며 이전 요청에는 장소 숨김이 꺼져 있다', () => {
+  const day = { title: '나의 하루', category: 'everyday', visibility: 'unlisted',
+    stops: [{ id: randomUUID(), title: '산책', start: 540, end: 600 }] };
+  assert.equal(parseDay(day).visibility, 'unlisted');
+  assert.equal(parseDay(day).hide_location, false);
+  assert.equal(parseDay({ ...day, hideLocation: true }).hide_location, true);
+  assert.equal(parseDay({ ...day, hideLocation: 'true' }), null);
+  assert.equal(parseDay({ ...day, visibility: 'unknown' }), null);
+  assert.equal(parseDay({ ...day, visibility: ['unlisted'] }), null);
+});
+
 test('따라 할 일정에는 새 식별자와 원본의 시간·장소만 들어가며, 테마별 꾸미기는 검증된다', () => {
   const source = samples.find(day => day.id === 'dog-day');
   const imported = stopsToFollow(source.stops, randomUUID);

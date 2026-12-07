@@ -279,7 +279,6 @@ main{max-width:1540px;margin:0 auto;padding:16px clamp(16px,3.1vw,46px) 28px;min
 .day-search input{min-width:0;width:min(230px,53vw);min-height:39px;border:1px solid var(--line);border-radius:16px;padding:6px 12px;background:#fffdf3}
 .day-search .pill{font-size:21px}
 .day-introduction{margin:11px 0;color:#544337;line-height:1.55;overflow-wrap:anywhere}
-.primary-follow{display:inline-flex;margin:10px 0 5px;background-color:#ffd870}
 .day-cover{display:block;width:100%;padding:6px;margin:10px 0 0;background:#fffdf4;border:1px solid var(--line);border-radius:13px;box-shadow:0 3px 10px #83613c29}
 .day-cover img{display:block;width:100%;max-height:200px;aspect-ratio:2.25;object-fit:cover;border-radius:7px}
 .day-card.with-cover{grid-template-columns:108px 1fr auto;padding:8px 13px 8px 8px}
@@ -527,7 +526,6 @@ main{max-width:1540px;margin:0 auto;padding:16px clamp(16px,3.1vw,46px) 28px;min
 .home-recommend .circle-feature .dial-column{align-self:start}
 .home-recommend .circle-feature .dial-wrap{max-width:307px}
 .home-recommend .dial-actions{flex-wrap:wrap;margin:0;gap:6px 9px}
-.home-recommend .primary-follow{margin:0;background-color:#ffd870}
 .home-recommend .dial-actions .crayon{white-space:nowrap}
 .home-visit-order{margin:5px 0 8px;color:var(--ink);font-weight:650;font-size:14px;overflow-wrap:anywhere}
 .home-dial-hint{margin:1px 0 7px;text-align:center;color:var(--soft);font-size:13px}
@@ -906,10 +904,9 @@ main{max-width:1540px;margin:0 auto;padding:16px clamp(16px,3.1vw,46px) 28px;min
   background:var(--paper-grain),#fffaec;box-shadow:inset 0 0 0 2px #fffdf5b0;
   text-align:left;
 }
-.draw-tools>header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .draw-tools h3{margin:0;color:#68472c;font:700 26px/1 var(--hand)}
-.draw-tools .crayon{min-height:40px;padding:4px 10px;white-space:nowrap;font-size:clamp(17px,3.5vw,22px)}
-.draw-tools .crayon svg{flex:none}
+.draw-first-action .crayon{min-height:40px;padding:4px 10px;white-space:nowrap;font-size:clamp(17px,3.5vw,22px)}
+.draw-first-action .crayon svg{flex:none}
 .draw-stops{
   display:grid;grid-template-columns:repeat(auto-fit,minmax(min(112px,100%),1fr));gap:7px;
   margin-top:9px;padding-top:9px;border-top:1px dashed #cdb089;
@@ -937,3 +934,29 @@ main{max-width:1540px;margin:0 auto;padding:16px clamp(16px,3.1vw,46px) 28px;min
 }
 .movement-checks li span{min-width:0;overflow-wrap:anywhere}
 .movement-checks .movement-short{color:#873e4e;background-color:#f9e4e4}
+
+.dial-column .dial-actions{flex-wrap:wrap;margin:0;gap:6px 9px}
+.dial-actions .primary-follow{margin:0;background-color:#ffedbd}
+.dial-actions .secondary-actions{gap:3px}
+.dial-column .bookmark-storage{text-align:center;margin:3px 0 9px}
+.home-recommend .dial-column .dial-wrap{margin-inline:auto}
+.bookmark-transfer{margin:14px 0;padding:10px 14px;border:1px solid var(--line);border-radius:15px}
+.bookmark-transfer p{margin:4px 0}
+.bookmark-transfer p:empty{display:none}
+.event-visit-kind{font-weight:650;color:#62482f}
+
+.editor-form .draw-start{container-type:inline-size;margin:0 0 15px;padding:12px;background:var(--paper-grain),#fff8ea}
+.draw-first-action{margin:8px 0 4px}
+.editor-form[data-can-attach="false"] :is(.day-cover-upload,.file-tools),
+.editor-form[data-can-attach="true"] .attachment-login{display:none}
+.editor-form .attachment-login{justify-self:start;width:max-content;max-width:100%;min-height:40px}
+.editor-form .sharing-select{display:grid;gap:4px;margin-top:14px}
+.editor-form .sharing-select select{width:100%}
+@media(max-width:670px){
+  .dial-column .dial-actions>.crayon{min-height:38px;padding:5px 9px;font-size:20px}
+  .dial-actions .secondary-actions .pill{font-size:19px;padding-inline:9px}
+  .editor-form .draw-start{gap:7px;padding:8px}
+  .draw-start .day-cover-copy{gap:6px}
+  .draw-start .day-cover-intro textarea{min-height:32px;height:32px}
+  .draw-start .day-cover-slot .day-cover-upload{min-height:44px}
+}

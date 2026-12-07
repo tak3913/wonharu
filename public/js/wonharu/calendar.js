@@ -1,6 +1,6 @@
 import { calendarDates, seoulDate, weekdays } from '../calendar-grid.js';
 import { escape, icon } from './art.js';
-import { dateLabel, validDate } from './model.js';
+import { dateLabel, validDate, visibilityLabels } from './model.js';
 
 export function calendarExampleDate(current) {
   const today = new Date(current + 'T00:00:00Z');
@@ -56,7 +56,7 @@ export function mountCalendar(host, { api, access, login }) {
         const id = encodeURIComponent(day.id);
         if (guest) return `<li><a href="/day/${id}"><strong>${escape(day.title)}</strong><small>예시 기록 · 원형표와 사진 보기</small></a>
           <a class="crayon" href="/day/${id}?play=1">하루 재생</a></li>`;
-        return `<li><a href="/day/${id}"><strong>${escape(day.title)}</strong><small>${kinds[kind] || ''} · ${day.visibility === 'public' ? '공개' : '비공개'}</small></a>
+        return `<li><a href="/day/${id}"><strong>${escape(day.title)}</strong><small>${kinds[kind] || ''} · ${visibilityLabels[day.visibility] || visibilityLabels.private}</small></a>
           <div class="calendar-entry-actions">
           ${kind === 'plan' ? `<a class="crayon" href="/draw?edit=${id}&amp;record=1">오늘 기록하기</a>`
             : `<a class="crayon" href="/day/${id}?play=1">하루 재생</a>`}

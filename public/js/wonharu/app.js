@@ -3,7 +3,7 @@ import { dial, escape, icon } from './art.js';
 import { mountCalendar } from './calendar.js';
 import { mountEvent, mountEvents, mountWeeklyEvents } from './events.js';
 import { mountEditor } from './editor.js';
-import { dateLabel, durationLabel, durationOf, matchesWeeknight, samples, themeFor, themes, validDate } from './model.js';
+import { dateLabel, durationLabel, durationOf, matchesWeeknight, samples, themeFor, themes, validDate, visibilityLabels } from './model.js';
 import { mountPencilPickers } from './pickers.js';
 import { mountPlayer } from './player.js';
 
@@ -82,7 +82,7 @@ function show(host, day) {
 function card(day, editable = false) {
   const href = '/day/' + encodeURIComponent(day.id);
   const duration = durationLabel(durationOf(day.stops));
-  const label = [themeFor(day.category).label, dateLabel(day.date), day.location, duration, day.official ? '원하루 추천' : day.sample ? '샘플' : '', day.visibility === 'private' ? '비공개' : ''].filter(Boolean).join(' · ');
+  const label = [themeFor(day.category).label, dateLabel(day.date), day.location, duration, day.official ? '원하루 추천' : day.sample ? '샘플' : '', editable ? visibilityLabels[day.visibility] : ''].filter(Boolean).join(' · ');
   const thumbnail = day.cover ? `<img class="card-cover" loading="lazy" src="${escape(day.cover.url)}" alt="">`
     : dial(day.stops, { compact: true, category: day.category, range: day.range });
   const link = `<a class="day-card${day.cover ? ' with-cover' : ''}" href="${href}">${thumbnail}
@@ -271,22 +271,74 @@ function library() {
   root.innerHTML = `<article class="library-pane"><h1>보관함</h1>
   <div class="library-links"><a class="crayon" href="/draw">${icon('pencil', 20)} 하루 그리기</a>
   <a data-library-login href="${escape(login())}">로그인</a><a data-library-account href="/settings" hidden>내 정보</a></div>
+  <div class="bookmark-transfer" data-bookmark-transfer hidden>
+    <p data-transfer-count></p><button type="button" class="pill" data-transfer-bookmarks>계정으로 가져오기</button>
+    <p role="status" data-transfer-status></p>
+  </div>
   <p data-library-status role="status">보관함을 열고 있어요…</p>
   <section data-own-section hidden><h2>내 일정</h2><div class="day-grid" data-own></div></section>
   <section><h2>저장한 하루</h2><p data-library-storage></p><div class="day-grid" data-saved></div></section>
 </article>`;
   const status = root.querySelector('[data-library-status]');
   const loginLink = root.querySelector('[data-library-login]');
+  const transfer = root.querySelector('[data-bookmark-transfer]');
+  const transferButton = transfer.querySelector('[data-transfer-bookmarks]');
+  const transferStatus = transfer.querySelector('[data-transfer-status]');
+  const guestBookmarks = () => [...guestReactions()].filter(value => value.startsWith('bookmark:'));
   const own = root.querySelector('[data-own]');
   const saved = root.querySelector('[data-saved]');
   function list(node, days, empty) { node.innerHTML = days.length ? days.map(day => card(day, node === own)).join('') : `<p>${empty}</p>`; }
 
-  let load = 0;
-  return async () => {
+  let load = 0, importing = false;
+  function syncTransfer(token) {
+    const count = guestBookmarks().length;
+    transfer.hidden = !token || (!count && !transferStatus.textContent);
+    transferButton.hidden = !count;
+    transferButton.disabled = importing;
+    transfer.querySelector('[data-transfer-count]').textContent = count ? `이 브라우저에서 찜한 하루 ${count}개를 계정 보관함으로 가져올 수 있어요.` : '';
+    loginLink.hidden = Boolean(token);
+    loginLink.textContent = count ? '로그인하고 찜 가져오기' : '로그인';
+  }
+
+  transferButton.addEventListener('click', async () => {
+    const token = access();
+    if (!token || importing) return;
+    importing = true;
+    transferStatus.textContent = '찜한 하루를 가져오는 중이에요…';
+    syncTransfer(token);
+    let moved = 0, unavailable = 0;
+    try {
+      for (const entry of guestBookmarks().slice(0, 30)) {
+        if (access() !== token) return;
+        try {
+          await api('/days/' + encodeURIComponent(entry.slice(9)) + '/reaction', {
+            method: 'PUT', access: token, body: { kind: 'bookmark', active: true },
+          });
+          moved++;
+        } catch (error) {
+          if (error.status !== 404) throw error;
+          unavailable++;
+        }
+        if (access() !== token) return;
+        const remaining = guestReactions();
+        remaining.delete(entry);
+        localStorage.setItem(localKey, JSON.stringify([...remaining]));
+      }
+      transferStatus.textContent = `찜한 하루 ${moved}개를 가져왔어요.` + (unavailable ? ` 볼 수 없게 된 하루 ${unavailable}개는 제외했어요.` : '') + (guestBookmarks().length ? ' 남은 찜은 잠시 뒤에 이어서 가져올 수 있어요.' : '');
+    } catch (error) {
+      transferStatus.textContent = (moved ? `${moved}개를 가져왔어요. ` : '') + error.message;
+    } finally {
+      importing = false;
+      if (access() !== token) transferStatus.textContent = '';
+      void refreshLibrary();
+    }
+  });
+
+  async function refreshLibrary() {
     const epoch = ++load;
     const token = access();
-    loginLink.hidden = Boolean(token);
-    root.querySelector('[data-library-storage]').textContent = token ? '로그인한 계정에 저장한 원본 하루예요.' : '이 브라우저에 저장돼요. 로그인한 계정의 보관함과는 별도로 유지돼요.';
+    syncTransfer(token);
+    root.querySelector('[data-library-storage]').textContent = token ? '로그인한 계정에 저장한 원본 하루예요.' : '이 브라우저에 저장돼요. 로그인하면 계정으로 가져올 수 있어요.';
     root.querySelector('[data-library-account]').hidden = !token;
     root.querySelector('[data-own-section]').hidden = !token;
     own.replaceChildren();
@@ -301,13 +353,14 @@ function library() {
         status.textContent = '';
         return;
       }
-      const ids = [...guestReactions()].filter(value => value.startsWith('bookmark:')).map(value => value.slice(9)).reverse();
+      const ids = guestBookmarks().map(value => value.slice(9)).reverse();
       const days = await Promise.all(ids.map(id => sample(id) || api('/days/' + encodeURIComponent(id), { access: null }).catch(() => null)));
       if (load !== epoch) return;
       list(saved, days.filter(Boolean), '저장한 하루가 아직 없어요.');
       status.textContent = '';
     } catch (error) { if (load === epoch) status.textContent = error.message; }
-  };
+  }
+  return refreshLibrary;
 }
 
 function dayPage() {
@@ -375,11 +428,11 @@ function draw() {
   const source = sample(follow) || api('/days/' + encodeURIComponent(follow), { access: null });
   Promise.resolve(source).then(day => {
     const prefilled = query.get('date');
-    notice('내 원하루에 추가', `<div class="follow-choose">
+    notice('내 달력에 복사', `<div class="follow-choose">
       <div class="follow-mini">${dial(day.stops, { compact: true, category: day.category, range: day.range })}</div>
       <div><h2>${escape(day.title)}</h2><a class="original-link" href="/day/${encodeURIComponent(day.id)}">원본 하루 보기</a></div>
       <form class="editor-form"><p>선택한 날짜의 내 일정으로 복사돼요. 시간과 장소를 바꿀 수 있어요.</p>${access() ? '' : '<p>내 달력과 보관함에 추가하려면 로그인해야 해요.</p>'}<label>내 일정 날짜<input type="date" name="date" value="${validDate(prefilled) ? escape(prefilled) : ''}"${day.availableFrom ? ` min="${escape(day.availableFrom)}" max="${escape(day.until)}"` : ''} required></label>
-      <button class="crayon" type="submit">${icon('follow', 19)} 내 원하루에 추가</button><p role="status"></p></form>
+      <button class="crayon" type="submit">${icon('follow', 19)} 내 달력에 복사</button><p role="status"></p></form>
       </div>`);
     const form = root.querySelector('form');
     const submit = form.querySelector('[type="submit"]');

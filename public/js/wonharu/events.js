@@ -1,8 +1,8 @@
 import { mapLink } from '../daylog/map.js';
-import { compareEventDates, eventDayStatus, eventRangeStatus, eventSessions, ticketKind, ticketLabels, weekendPicks } from './event-days.js';
+import { compareEventDates, eventDayStatus, eventRangeStatus, eventSessions, eventVisitLabel, ticketKind, ticketLabels, weekendPicks } from './event-days.js';
 import { seoulDate, weekendRange } from '../calendar-grid.js';
 import { escape, icon } from './art.js';
-import { dateLabel, hasLocation, validDate } from './model.js';
+import { dateLabel, hasLocation, validDate, visibilityLabels } from './model.js';
 
 const route = (source, id) => '/seoul-events/' + encodeURIComponent(source) + '/' + encodeURIComponent(id);
 const period = event => event.startDate === event.endDate ? dateLabel(event.startDate) : dateLabel(event.startDate) + ' – ' + dateLabel(event.endDate);
@@ -66,6 +66,7 @@ function eventFacts(event, range) {
   const operating = eventRangeStatus(event, range);
   return `${event.schedule ? `<p>${escape(event.schedule)}</p>` : ''}
     ${operating === 'unknown' ? '<p class="event-unconfirmed">운영일 확인 필요</p>' : operating === 'open' && !event.schedule ? '<p>운영일 확인됨</p>' : ''}
+    <p class="event-visit-kind">${eventVisitLabel(event)}</p>
     <p><strong>${ticketLabels[ticketKind(event.price)]}</strong>${event.studentDiscount ? ' · ' + escape(event.studentDiscount) : ''}</p>`;
 }
 
@@ -356,7 +357,7 @@ export function mountEvent(host, { api, access, login, source, id }) {
       ${event.parking ? `<dt>주차</dt><dd>${escape(event.parking)}</dd>` : ''}
       <dt>예매·안내</dt><dd>${event.links.length ? event.links.map(link => `<a href="${escape(link.url)}" target="_blank" rel="noopener noreferrer">${escape(link.name)} ↗</a>`).join(' · ') : sourceInfo}</dd></dl>
       ${event.synopsis ? `<p class="event-synopsis">${escape(event.synopsis)}</p>` : ''}
-      <button class="crayon" type="button" data-add-event aria-expanded="false" aria-controls="visit-event">${icon('follow', 19)} 내 원하루에 추가</button><p class="event-add-note">선택한 날짜의 시간표에 행사 한 칸이 추가돼요.</p>
+      <button class="crayon" type="button" data-add-event aria-expanded="false" aria-controls="visit-event">${icon('follow', 19)} 내 원하루에 추가</button><p class="event-add-note">${eventVisitLabel(event)} · 선택한 날짜의 시간표에 한 칸이 추가돼요.</p>
       </div></div>
       <div id="visit-event" data-visit hidden><form class="editor-form visit-form">
       <h2>방문 일정 정하기</h2><p>방문 날짜와 시간을 정하면 같은 날의 원형 시간표에 일정 한 칸이 추가돼요.</p>
@@ -368,7 +369,7 @@ export function mountEvent(host, { api, access, login, source, id }) {
       <label>방문 시작<input name="start" type="time" value="${safeTime('start')}" required></label>
       <label>방문 종료<input name="end" type="time" value="${safeTime('end')}" required></label></div>
       <label data-target hidden>추가할 일정표<select name="day" disabled></select></label>
-      <p class="visit-notice" data-public-notice hidden>공개한 일정표에 추가한 행사는 다른 사람도 볼 수 있어요.</p>
+      <p class="visit-notice" data-public-notice hidden>공유한 일정표에 추가한 행사는 다른 사람도 볼 수 있어요.</p>
       <button class="crayon" type="submit" data-visit-submit>추가하고 편집하기</button><p role="status"></p>
       </form></div></section>`;
     const panel = host.querySelector('[data-visit]');
@@ -405,7 +406,7 @@ export function mountEvent(host, { api, access, login, source, id }) {
       if (usesSessions && !sessionField.value) fields.start.value = '';
     }
     let days = [], targetEpoch = 0;
-    const showPublic = () => { publicNotice.hidden = !days.some(day => day.id === options.value && day.visibility === 'public'); };
+    const showPublic = () => { publicNotice.hidden = !days.some(day => day.id === options.value && day.visibility !== 'private'); };
     refreshTargets = async () => {
       const attempt = ++targetEpoch;
       const token = access();
@@ -426,7 +427,7 @@ export function mountEvent(host, { api, access, login, source, id }) {
         days = result.filter(day => day.date === chosen);
         const placeholder = '<option value="">일정표 선택</option>';
         options.innerHTML = (days.length > 1 ? placeholder : '') +
-          days.map(day => `<option value="${escape(day.id)}">${escape(day.title)}${day.visibility === 'public' ? ' (공개)' : ''}</option>`).join('') +
+          days.map(day => `<option value="${escape(day.id)}">${escape(day.title)}${day.visibility !== 'private' ? ' (' + visibilityLabels[day.visibility] + ')' : ''}</option>`).join('') +
           '<option value="new">새 하루 만들기</option>';
         target.hidden = !days.length;
         options.disabled = !days.length;
@@ -482,7 +483,7 @@ export function mountEvent(host, { api, access, login, source, id }) {
         const result = await api('/calendar/' + chosen + '/events/' + event.source + '/' + encodeURIComponent(event.id), {
           method: 'PUT', access: token, body: {
             dayId, createSeparate: options.value === 'new' && Boolean(days.length),
-            allowPublic: days.some(day => day.id === dayId && day.visibility === 'public'),
+            allowPublic: days.some(day => day.id === dayId && day.visibility !== 'private'),
             start: minutes(start), end: minutes(end),
           },
         });

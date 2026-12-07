@@ -12,7 +12,7 @@ import { attachmentsFor, matchesWeeknight, stopsToFollow, themes, validDate, VID
 export const wonharuApi = Router();
 const bucket = 'wonharu-media';
 const json = express.json({ limit: '40kb' });
-const fields = 'id,owner,title,introduction,location,category,visibility,calendar_date,source_day,cover,stops,revision,day_kind,range_start,range_end';
+const fields = 'id,owner,title,introduction,location,category,visibility,hide_location,calendar_date,source_day,cover,stops,revision,day_kind,range_start,range_end';
 const prefix = '/api/daylog/wonharu';
 const messages = {
   400: '일정과 미디어를 확인해주세요.',
@@ -40,7 +40,7 @@ const allowWrite = (db, owner, action) => daylogResult(db.rpc('wonharu_write_bud
 const lookup = (db, id, owner) => {
   if (!validId(id)) return null;
   let query = db.from('wonharu_days').select(fields).eq('id', id);
-  query = owner ? query.or('visibility.eq.public,owner.eq.' + owner) : query.eq('visibility', 'public');
+  query = owner ? query.or('visibility.eq.public,visibility.eq.unlisted,owner.eq.' + owner) : query.in('visibility', ['public', 'unlisted']);
   return daylogResult(query.maybeSingle());
 };
 
@@ -49,7 +49,21 @@ const mediaSlots = day => [
   ...(day.cover ? [{ id: 'cover', media: day.cover }] : []),
 ];
 
-async function present(row, storage, editing = false) {
+function forSharedView(row) {
+  if (!row.hide_location) return row;
+  return {
+    ...row,
+    location: '',
+    source_day: null,
+    stops: row.stops.map(({ place, latitude, longitude, event, transit, ...stop }) => {
+      const movement = transit && { mode: transit.mode, minutes: transit.minutes };
+      return { ...stop, ...(movement?.mode || movement?.minutes != null ? { transit: movement } : {}) };
+    }),
+  };
+}
+
+async function present(record, storage, { ownerView = false, editing = false } = {}) {
+  const row = ownerView ? record : forSharedView(record);
   const { id, title, introduction, location, category, visibility, stops, cover, revision } = row;
   const urls = new Map();
   if (visibility === 'private') {
@@ -61,7 +75,7 @@ async function present(row, storage, editing = false) {
   }
   const attachment = (slot, media) => {
     if (!media) return null;
-    const url = visibility === 'public'
+    const url = visibility !== 'private'
       ? `${prefix}/days/${id}/media/${slot}?v=${revision}`
       : urls.get(storagePath(row.owner, id, slot, media));
     if (editing) return { ...media, url: url || null };
@@ -77,7 +91,7 @@ async function present(row, storage, editing = false) {
       });
       return { ...stop, media: visible[0] ?? null, attachments: visible };
     }),
-    ...(editing ? { revision, kind: row.day_kind } : {}),
+    ...(editing ? { revision, kind: row.day_kind, hideLocation: row.hide_location } : {}),
   };
 }
 
@@ -92,7 +106,7 @@ wonharuApi.get('/feed', route(async (req, res, db, storage) => {
   let query = db.from('wonharu_days').select(fields).eq('visibility', 'public');
   const pattern = value => '%' + value.replace(/[\\%_*]/g, char => '\\' + char) + '%';
   if (q?.trim()) query = query.ilike('title', pattern(q.trim()));
-  if (region?.trim()) query = query.ilike('location', pattern(region.trim()));
+  if (region?.trim()) query = query.eq('hide_location', false).ilike('location', pattern(region.trim()));
   if (maxMinutes !== undefined) query = query.lte('duration_minutes', Number(maxMinutes));
   if (theme) query = query.eq('category', theme);
   query = query.order('created_at', { ascending: false }).order('id');
@@ -126,8 +140,9 @@ wonharuApi.get('/days/:id/media/:stop', route(async (req, res, db, storage) => {
 const getDay = owner => route(async (req, res, db, storage) => {
   const row = await lookup(db, req.params.id, owner ? req.user.id : undefined);
   if (!row) return fail(res, 404);
-  const day = await present(row, storage);
-  res.json(owner ? { ...day, viewerOwns: row.owner === req.user.id } : day);
+  const viewerOwns = owner && row.owner === req.user.id;
+  const day = await present(row, storage, { ownerView: viewerOwns });
+  res.json(owner ? { ...day, viewerOwns } : day);
 });
 // 샘플과 운영자 추천 코스는 DB 없이 바로 돌려준다.
 wonharuApi.get('/days/:id', (req, res, next) => {
@@ -160,7 +175,7 @@ wonharuApi.put('/days/:source/follow/:date', requireUser, route(async (req, res,
   }
 
   await allowWrite(db, owner, 'save');
-  const { title, location, category, stops } = original;
+  const { title, location, category, stops } = forSharedView(original);
   const copied = parseDay({ title, location, category, date, source, visibility: 'private', range: rowRange(original), stops: stopsToFollow(stops, randomUUID) });
   if (!copied) return fail(res, 400);
   const { error } = await db.from('wonharu_days').insert({ id, owner, ...copied, day_kind: 'plan', revision: 1 });
@@ -253,8 +268,8 @@ wonharuApi.put('/calendar/:date/events/:source/:id', requireUser, json, route(as
   for (let attempt = 0; attempt < 3; attempt++) {
     if ((dayId && !current) || (current && current.calendar_date !== date)) return fail(res, 404);
     if (current?.stops.some(stop => stop.id === stopId)) return res.json({ id, stopId });
-    if (current?.visibility === 'public' && !allowPublic) {
-      return res.status(409).json({ error: '이 일정표가 공개 상태로 바뀌었어요. 날짜를 다시 골라 확인해주세요.' });
+    if (current && current.visibility !== 'private' && !allowPublic) {
+      return res.status(409).json({ error: '다른 사람이 볼 수 있는 일정표예요. 날짜를 다시 골라 확인해주세요.' });
     }
     if (current?.stops.some(stop => stop.start < end && start < stop.end)) {
       return res.status(409).json({ error: '기존 일정과 방문 시간이 겹쳐요. 다른 시간을 선택해주세요.' });
@@ -262,7 +277,7 @@ wonharuApi.put('/calendar/:date/events/:source/:id', requireUser, json, route(as
     const originalStops = current?.stops || [];
     const next = parseDay({
       title: current?.title || event.title.slice(0, 72), introduction: current?.introduction, location: current?.location ?? place,
-      category: current?.category || 'everyday', visibility: current?.visibility || 'private',
+      category: current?.category || 'everyday', visibility: current?.visibility || 'private', hideLocation: current?.hide_location ?? false,
       date, source: current?.source_day, cover: current?.cover, stops: [...originalStops, slot],
       range: current ? widenRange(rowRange(current), [...originalStops, slot]) : null,
     });
@@ -288,7 +303,7 @@ wonharuApi.get('/edit/:id', requireUser, route(async (req, res, db, storage) => 
   if (!validId(req.params.id)) return fail(res, 404);
   const row = await daylogResult(ownDay(db, req.user.id, req.params.id).maybeSingle());
   if (!row) return fail(res, 404);
-  res.json(await present(row, storage, true));
+  res.json(await present(row, storage, { ownerView: true, editing: true }));
 }));
 
 wonharuApi.get('/library', requireUser, route(async (req, res, db, storage) => {
@@ -299,10 +314,10 @@ wonharuApi.get('/library', requireUser, route(async (req, res, db, storage) => {
   ]);
   const saved = reactions.filter(row => row.kind === 'bookmark').slice(0, 60);
   const ids = saved.map(row => row.day_key).filter(validId);
-  const publicDays = ids.length ? await daylogResult(db.from('wonharu_days').select(fields).in('id', ids).eq('visibility', 'public')) : [];
-  const known = new Map(await Promise.all(publicDays.map(async row => [row.id, await present(row, storage)])));
+  const sharedDays = ids.length ? await daylogResult(db.from('wonharu_days').select(fields).in('id', ids).in('visibility', ['public', 'unlisted'])) : [];
+  const known = new Map(await Promise.all(sharedDays.map(async row => [row.id, await present(row, storage)])));
   res.json({
-    mine: await Promise.all(mine.map(row => present(row, storage))),
+    mine: await Promise.all(mine.map(row => present(row, storage, { ownerView: true }))),
     saved: saved.map(row => sampleById(row.day_key) || known.get(row.day_key)).filter(Boolean),
   });
 }));
@@ -351,9 +366,10 @@ wonharuApi.put('/days/:id', requireUser, json, route(async (req, res, db, storag
   if (!validId(id) || !day || !Number.isInteger(revision) || revision < 0 || revision >= 2147483647) return fail(res, 400);
   const owner = req.user.id;
   const current = await daylogResult(ownDay(db, owner, id).maybeSingle());
+  if (req.body.hideLocation === undefined && current) day.hide_location = current.hide_location;
   const kind = req.body?.kind;
   if (req.body?.recordComplete === true && (!current || kind !== 'record' ||
-    day.calendar_date !== current.calendar_date || day.visibility !== current.visibility)) return fail(res, 400);
+    day.calendar_date !== current.calendar_date || day.visibility !== current.visibility || day.hide_location !== current.hide_location)) return fail(res, 400);
   if (kind !== undefined && kind !== null && !['plan', 'record'].includes(kind)) return fail(res, 400);
   day.day_kind = kind === undefined ? current?.day_kind ?? null : kind;
   const eventByStop = new Map((current?.stops || []).map(stop => [stop.id, stop.event]));

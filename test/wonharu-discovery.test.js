@@ -49,3 +49,19 @@ test('인기 많은 하루는 공개 기록에 반응한 다른 사용자를 중
     assert.deepEqual(result.rows, [{ id: popular, interest_count: 2 }, { id: recent, interest_count: 1 }]);
   } finally { await db.close(); }
 });
+
+
+test('공유 범위 마이그레이션과 롤백은 숨긴 장소를 공개하지 않는다', async () => {
+  const db = new PGlite();
+  try {
+    await db.exec("create table public.wonharu_days (id integer primary key, visibility text check (visibility in ('private', 'public')))");
+    await db.exec("insert into public.wonharu_days values (1, 'public'), (2, 'private')");
+    const sql = file => readFile(new URL('../supabase/' + file + '/20261221_wonharu_sharing.sql', import.meta.url), 'utf8');
+    await db.exec(await sql('migrations'));
+    assert.deepEqual((await db.query('select hide_location from public.wonharu_days where id = 1')).rows, [{ hide_location: false }]);
+    await db.exec("insert into public.wonharu_days values (3, 'unlisted', false), (4, 'public', true)");
+    await db.exec(await sql('rollback'));
+    assert.deepEqual((await db.query('select visibility from public.wonharu_days order by id')).rows.map(row => row.visibility),
+      ['public', 'private', 'private', 'private']);
+  } finally { await db.close(); }
+});

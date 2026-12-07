@@ -18,6 +18,11 @@ function sessionsByWeekday(event) {
   return days;
 }
 
+export function eventVisitLabel(event) {
+  if (sessionsByWeekday(event)?.size) return '회차 선택';
+  return performance(event) ? '회차는 공식 안내에서 확인' : '방문 시간 직접 입력';
+}
+
 export function eventSessions(event, date) {
   if (eventDayStatus(event, date) === 'closed') return [];
   return sessionsByWeekday(event)?.get(new Date(date + 'T00:00:00Z').getUTCDay()) || [];

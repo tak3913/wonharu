@@ -12,14 +12,14 @@ const description = '다른 사람의 하루를 원형 시간표로 구경하고
 const nav = (path, active, name, glyph, style = '') =>
   `<a href="${path}" class="${style}"${path === active ? ' aria-current="page"' : ''}>${icon(glyph)}<span>${name}</span></a>`;
 
-const homeDescription = '서울 데이트 코스와 전시를 찾아 내 일정에 담고, 다녀온 하루는 사진과 영상으로 남겨보세요.';
+const homeDescription = '산책, 데이트, 평범한 일상까지. 원형 시간표로 보고 내 달력에 담거나 사진으로 남겨보세요.';
 const homeIntro = `<section class="workspace home-hero" aria-labelledby="home-title">
   <div class="home-hero-copy">
     <h1 id="home-title">다른 사람의 하루를 보고,<br class="home-title-break"> <span class="home-pencil-emphasis">내 하루</span>를 만들어보세요.</h1>
     <p>${homeDescription}</p>
     <div class="home-start">
-      <a class="crayon" href="#recommended-days">추천 하루 둘러보기 ${icon('right', 17)}</a>
-      <a class="pill" href="/draw">${icon('pencil', 18)} 내 하루 만들기</a>
+      <a class="crayon" href="#recommended-days">추천 하루 보기 ${icon('right', 17)}</a>
+      <a class="pill" href="/day/solo-sunday">${icon('leaf', 18)} 혼자 보낸 일요일</a>
     </div>
   </div>
   <img class="home-hero-mark" src="/assets/wonharu/mark.svg" width="132" height="132" alt="">
