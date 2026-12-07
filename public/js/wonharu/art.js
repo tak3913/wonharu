@@ -10,6 +10,7 @@ const icons = {
   scissors: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8 8 13 13M8 16l13-13"/>',
   follow: '<rect x="7" y="7" width="13" height="14" rx="2"/><path d="M17 3H5a2 2 0 0 0-2 2v12m8-3h5m-2.5-2.5v5"/>',
   home: '<path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4m-9 8h3m4 0h3"/>',
   box: '<path d="m3 8 3-4h12l3 4v11H3zm0 0h18m-11 4h4"/>',
   pencil: '<path fill="#f8ca33" d="m4 16 11-12q2-2 4 0l1 1q2 2 0 4L9 20z"/><path fill="#ffebc8" d="m4 16-1 6 6-2z"/><path d="m14 5 5 5"/>',
@@ -130,9 +131,9 @@ export function dial(stops, { selected, interactive = false, compact = false, ca
           preserveAspectRatio="xMidYMid slice" clip-path="url(#${frame})" pointer-events="none"/>`;
     }
     return `<g${a11y} class="wedge${selected === stop.id ? ' selected' : ''}">
-      <path d="${path}" fill="${color}" fill-opacity=".80"/>
+      <path d="${path}" fill="${color}" fill-opacity=".85"/>
       <path d="${path}" fill="url(#${key}-crayon)" class="marks"/>${thumbnail}
-      <path class="wedge-edge" d="${path}" fill="none" stroke="${color}" stroke-width="2" pointer-events="none"/></g>`;
+      <path class="wedge-edge" d="${path}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" pointer-events="none"/></g>`;
   }).join('');
 
   // 칸 사이 빈 시간은 이동 구간: 원 바깥에 점선, 뒤 칸에 적힌 이동 수단이 있으면 작은 글씨.
@@ -190,11 +191,19 @@ export function dial(stops, { selected, interactive = false, compact = false, ca
     return `<circle class="dial-handle" data-edge="${edge}" data-stop-id="${escape(active.id)}" cx="${x}" cy="${y}" r="11"/>`;
   }).join('') : '';
   return `<svg class="dial${compact ? ' mini-dial' : ''}${full ? '' : ' ranged'}" viewBox="${compact ? '29 29 302 302' : '-8 -8 376 376'}" xmlns="http://www.w3.org/2000/svg" ${interactive ? `role="group" aria-label="${escape(time(range.start) + '부터 ' + time(range.end) + '까지 원형 시간표')}"` : 'aria-hidden="true"'}>
-    <defs><pattern id="${key}-crayon" width="22" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(-32)">
-    <path d="M-2 1q12-2 26 .3M-2 4q11 1 25-.5M-2 8 24 7.4M0 11l20 .5M1 13h12" stroke="#fffdf5" stroke-opacity=".64" stroke-width=".8" fill="none"/>
-    <path d="M0 6h15m-8 6 14-1" stroke="#735546" stroke-opacity=".22" stroke-width=".65"/></pattern></defs>
-    <circle cx="180" cy="180" r="${radius}" fill="#dce9f4" stroke="#7399c1" stroke-width="1.6"/>
-    <circle cx="180" cy="180" r="${radius}" fill="url(#${key}-crayon)"/>${stamps}${wedges}${gaps}${ticks}${wedgeLabels.join('')}${pointer}${draftArc}${handles}
+    <defs>
+    <pattern id="${key}-crayon" width="48" height="28" patternUnits="userSpaceOnUse" patternTransform="rotate(-32)">
+      <path d="M-3 2q16-3 29 0m4-1 21 .8M-3 5q25 2 54-1M1 9l20 1m4 1 20-2M-3 14q21-2 45 0M7 18q18-2 44 0M-3 22l26 1m7 0 20-2M7 26l35-1" fill="none" stroke="#fff9e7" stroke-opacity=".53" stroke-width="1.1" stroke-linecap="round"/>
+      <path d="M1 3l10 .3m24 1 12-1M-2 8l38-1M6 12q14-1 31 0m-5 4 14-1M1 20l31-1m-9 7 25 1" fill="none" stroke="#715143" stroke-opacity=".23" stroke-width=".52" stroke-linecap="round"/>
+      <path d="M-2 11l15 1m7-7 17 .3M3 16l22-.6m9 4 16-.7M-3 25l23-1" fill="none" stroke="#fffdf3" stroke-opacity=".75" stroke-width=".55"/>
+    </pattern>
+    <pattern id="${key}-sky" width="49" height="27" patternUnits="userSpaceOnUse" patternTransform="rotate(-39)">
+      <path d="M-4 1q19-2 43 0m1 1 10-.4M2 7q19-1 31 .4m6 .2 12-1M-3 12l48 1M10 18q20 1 43-1M-3 23l28-.5m6 0 16-.5" fill="none" stroke="#769ed1" stroke-opacity=".42" stroke-width="1.3" stroke-linecap="round"/>
+      <path d="M4 4l23-.4m8 .4 12-.5M-3 10l17 .2m8 5 22 .8M3 20l30-1m4 7 13-.5M-3 26 18 25" fill="none" stroke="#83aadb" stroke-opacity=".41" stroke-width=".68" stroke-linecap="round"/>
+    </pattern>
+    </defs>
+    <circle cx="180" cy="180" r="${radius}" fill="#e4edf5" stroke="#6c95c2" stroke-width="1.65"/>
+    <circle cx="180" cy="180" r="${radius}" fill="url(#${key}-sky)"/>${stamps}${wedges}${gaps}${ticks}${wedgeLabels.join('')}${pointer}${draftArc}${handles}
     <circle class="dial-pin" cx="180" cy="180" r="${compact ? 7 : 9}" fill="#f3a7bf" stroke="#50382f" stroke-width="1.8"/>
     <path class="dial-pin" d="M176 177l7-2m-6 6 7-2" stroke="#fff4e9" stroke-width="1.2"/>
   </svg>`;

@@ -4,6 +4,7 @@ import { mountCalendar } from './calendar.js';
 import { mountEvent, mountEvents, mountWeeklyEvents } from './events.js';
 import { mountEditor } from './editor.js';
 import { dateLabel, durationLabel, durationOf, matchesWeeknight, samples, themeFor, themes, validDate } from './model.js';
+import { mountPencilPickers } from './pickers.js';
 import { mountPlayer } from './player.js';
 
 const root = document.querySelector('#wonharu');
@@ -414,6 +415,7 @@ if (screen === 'day') update = dayPage();
 if (screen === 'calendar') update = mountCalendar(root, { api, login, access });
 if (screen === 'events') mountEvents(root, { api });
 if (screen === 'event') update = mountEvent(root, { api, login, access, source: root.dataset.source, id });
+if (['draw', 'event', 'events'].includes(screen)) mountPencilPickers(root);
 
 let lastUser;
 async function authChanged() {

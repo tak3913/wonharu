@@ -1,7 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="240" height="240">
-<filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".63" numOctaves="4" stitchTiles="stitch"/><feColorMatrix type="matrix" values="0 0 0 0 .46 0 0 0 0 .29 0 0 0 0 .16 1 0 0 0 -.35"/></filter>
-<rect width="240" height="240" opacity=".30" filter="url(#grain)"/>
-<g fill="none" stroke="#ad8554" opacity=".18" stroke-width=".46">
-<path d="M6 9q4-2 7 0m20 13q3 2 6 1m-25 18q2-3 5-3m29 8q3-1 4 1m9 24q2-3 8-2m9 28q3-2 7 1m18 21q2 1 5 0m-48 18q-3-3-8-2m90-100q5-3 8 1m35 17q6 0 8-4m17 81q-3 1-6 4m-44 68q4 1 8-2m36 29 4-3m-79-8q-3-2-7 1m-101-25 6 1m-12 23q3-3 8-2"/>
-</g>
+  <defs>
+    <filter id="tooth">
+      <feTurbulence type="fractalNoise" baseFrequency=".71" numOctaves="3" stitchTiles="stitch"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 .48 0 0 0 0 .31 0 0 0 0 .17 1 0 0 0 -.28"/>
+    </filter>
+    <filter id="wash">
+      <feTurbulence type="fractalNoise" baseFrequency=".026" numOctaves="3" stitchTiles="stitch"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 .65 0 0 0 0 .43 0 0 0 0 .23 1 0 0 0 -.29"/>
+    </filter>
+  </defs>
+  <rect width="240" height="240" filter="url(#wash)" opacity=".15"/>
+  <rect width="240" height="240" filter="url(#tooth)" opacity=".22"/>
+  <g fill="none" stroke="#ae8154" opacity=".23" stroke-width=".64" stroke-linecap="round">
+    <path d="M6 9q4-2 7 0m20 13q3 2 6 1m-25 18q2-3 5-3m29 8q3-1 4 1m9 24q2-3 8-2m9 28q3-2 7 1m18 21q2 1 5 0m-48 18q-3-3-8-2m90-100q5-3 8 1m35 17q6 0 8-4m17 81q-3 1-6 4m-44 68q4 1 8-2m36 29 4-3m-79-8q-3-2-7 1m-101-25 6 1m-12 23q3-3 8-2"/>
+    <path d="M127 9q3 2 8 0m19 17 7 1m47-13 7 2m13 49q-1 2-6 2m-96 1 5-3m53 17 7 2m-74 28 5 1m-106-1 8 1m-11 36 7-4m53 9 6-1m45 1q4 3 9 3m24-7 5 2m20 14 6-3m25 26 5 2m-62 32 8-2m-42-15q-4-4-10-2m-47-33 6-1m-81 52 3 2"/>
+  </g>
 </svg>

@@ -18,7 +18,7 @@
 .field{display:grid;gap:2px}
 .field label,.chip-group legend{font:700 22px/1.1 var(--hand)}
 .field input{width:100%;min-height:44px;padding:6px 4px;border:0;border-bottom:2px solid #9c8466;border-radius:0;background:repeating-linear-gradient(transparent 0 40px,#cdb99c55 40px 41px);font-size:17px;color:var(--ink)}
-.field input:focus-visible{outline:none;border-bottom-color:var(--blue);background-color:#fff7d680}
+.field input:focus{outline:2px solid #875526;outline-offset:2px;border-bottom-color:#875526;background-color:#fff3cc80}
 .field input[aria-invalid=true]{border-bottom-color:#b5383f}
 .field-hint{margin:2px 0 0;color:var(--soft);font-size:12.5px}
 .field-error{margin:2px 0 0;color:#a3303a;font-size:13px;font-weight:650}
@@ -26,7 +26,7 @@
 .password-field input{padding-right:64px}
 .password-toggle{position:absolute;right:0;top:50%;transform:translateY(-50%);border:0;background:none;font:700 19px/1 var(--hand);color:var(--blue);min-height:40px;padding:0 8px}
 .check{display:flex;align-items:flex-start;gap:8px;font-size:14px;line-height:1.4;cursor:pointer}
-.check input{width:19px;height:19px;margin:1px 0 0;accent-color:#d69b24;flex:none}
+.check input{width:19px;height:19px;margin:1px 0 0;accent-color:#985d36;flex:none}
 .auth-row{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .text-link{color:var(--blue);text-decoration:underline;text-underline-offset:3px}
 .text-link.small{font-size:13.5px}
@@ -58,8 +58,8 @@
 .chip-check{position:relative}
 .chip-check input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
 .chip-check span{display:inline-flex;align-items:center;min-height:36px;padding:3px 13px;border:1.5px solid #b9a78d;border-radius:100px;background:#fff9ee;font:700 20px/1 var(--hand)}
-.chip-check input:checked+span{background:repeating-linear-gradient(-25deg,#fff1a2a8 0 1px,transparent 1px 5px),#ffdb68;border-color:#d69b24}
-.chip-check input:focus-visible+span{outline:3px solid #176eb4;outline-offset:2px}
+.chip-check input:checked+span{background:var(--pencil-lines),#ffdb68;border-color:#d69b24}
+.chip-check input:focus-visible+span{outline:2px solid #875526;outline-offset:2px}
 .chip-check input:disabled+span{opacity:.45}
 .welcome-summary dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0}
 .welcome-summary dt{color:var(--soft);font-size:14px}

@@ -15,7 +15,7 @@ const nav = (path, active, name, glyph, style = '') =>
 const homeDescription = '서울 데이트 코스와 전시를 찾아 내 일정에 담고, 다녀온 하루는 사진과 영상으로 남겨보세요.';
 const homeIntro = `<section class="workspace home-hero" aria-labelledby="home-title">
   <div class="home-hero-copy">
-    <h1 id="home-title">다른 사람의 하루를 보고,<br class="home-title-break"> 내 하루를 만들어보세요.</h1>
+    <h1 id="home-title">다른 사람의 하루를 보고,<br class="home-title-break"> <span class="home-pencil-emphasis">내 하루</span>를 만들어보세요.</h1>
     <p>${homeDescription}</p>
     <div class="home-start">
       <a class="crayon" href="#recommended-days">추천 하루 둘러보기 ${icon('right', 17)}</a>
