@@ -5,7 +5,7 @@ import { imageTypes, limits } from '../daylog/config.js';
 import { dial, escape, icon } from './art.js';
 import { chooseVideoClip } from './clip.js';
 import { mountDialEditor, overlaps } from './dial-editor.js';
-import { attachmentsFor, clockValue, DAY_MINUTES, DEFAULT_RANGE, fitRange, FULL_RANGE, fullDay, hasLocation, insideRange, INTRO_LIMIT, MAX_DAY_MEDIA, MAX_STOP_MEDIA, MAX_STOPS, MIN_RANGE, VIDEO_LIMIT, minuteAt, ordered, rangeOf, REVIEW_LIMIT, stickerLabels, themeFor, themes, time, TRANSIT_NOTE_LIMIT, transitModes, validDate, validRange } from './model.js';
+import { attachmentsFor, clockValue, DAY_MINUTES, DEFAULT_RANGE, fitRange, FULL_RANGE, fullDay, hasLocation, insideRange, INTRO_LIMIT, MAX_DAY_MEDIA, MAX_STOP_MEDIA, MAX_STOPS, MIN_RANGE, VIDEO_LIMIT, minuteAt, movementAdvice, ordered, rangeOf, REVIEW_LIMIT, stickerLabels, themeFor, themes, time, TRANSIT_NOTE_LIMIT, transitModes, validDate, validRange } from './model.js';
 
 const uploadPrefix = '/api/daylog/wonharu/uploads/';
 const isVideo = file => file.type.startsWith('video/');
@@ -24,7 +24,7 @@ async function upload(day, slot, blob, access) {
   return result;
 }
 
-export function mountEditor(host, { login, share, existing, date, selectedStop }) {
+export function mountEditor(host, { login, share, existing, date, selectedStop, recording = false }) {
   const id = existing?.id || crypto.randomUUID();
   const revision = existing?.revision || 0;
   const origin = existing?.source || null;
@@ -34,7 +34,7 @@ export function mountEditor(host, { login, share, existing, date, selectedStop }
   let selected, draft, saved = false, preparingMedia = false;
   // 원의 시작·끝. 새 하루는 10:00~22:00, 예전에 저장한 하루는 0시~24시.
   let range = existing ? rangeOf(existing) : { ...DEFAULT_RANGE };
-  host.innerHTML = `<section class="editor-card"><header class="editor-head"><h1>${existing ? '하루 일정표 편집' : '하루 그리기'}</h1>
+  host.innerHTML = `<section class="editor-card"><header class="editor-head"><h1>${recording ? '오늘 기록하기' : existing ? '하루 일정표 편집' : '하루 그리기'}</h1>
   ${origin ? `<p><a class="original-link" href="/day/${encodeURIComponent(origin)}">원본 하루 보기</a></p>` : ''}</header>
   <form class="editor-form" novalidate>
   <fieldset class="form-fields">
@@ -51,6 +51,7 @@ export function mountEditor(host, { login, share, existing, date, selectedStop }
       <p class="range-note" data-range-note aria-live="polite"></p></fieldset>
     <div class="draw-tools"><button type="button" class="pill" data-add>${icon('pencil', 18)} 시간 직접 입력</button></div>
     <div class="draw-stops" data-steps aria-label="작성 중인 일정"></div>
+    <ul class="movement-checks" data-movement aria-label="일정 사이 이동 시간" aria-live="polite"></ul>
   </section>
   <div class="editor-detail">
     <div data-stops></div>
@@ -60,17 +61,17 @@ export function mountEditor(host, { login, share, existing, date, selectedStop }
         <label>하루 제목<input name="title" maxlength="72" required placeholder="예: 성수에서 보낸 토요일" value="${escape(existing?.title)}"></label>
         <label class="introduction-field">한 줄 소개<textarea name="introduction" maxlength="${INTRO_LIMIT}" rows="2" placeholder="어떤 하루인지 한 줄로 소개해 주세요.">${escape(existing?.introduction)}</textarea></label>
         <label>하루의 장소<input name="location" maxlength="80" placeholder="선택" value="${escape(existing?.location)}"></label>
-        <label>날짜<input type="date" name="date" value="${escape(existing?.date || date)}" required></label>
-        <label>하루 구분<select name="kind"><option value="">날짜에 따라 표시</option><option value="plan"${existing?.kind === 'plan' ? ' selected' : ''}>예정</option><option value="record"${existing?.kind === 'record' ? ' selected' : ''}>기록</option></select></label>
+        <label>날짜<input type="date" name="date" value="${escape(existing?.date || date)}" required${recording ? ' readonly' : ''}></label>
+        <label${recording ? ' hidden' : ''}>하루 구분<select name="kind"><option value="">날짜에 따라 표시</option><option value="plan"${existing?.kind === 'plan' ? ' selected' : ''}>예정</option><option value="record"${existing?.kind === 'record' ? ' selected' : ''}>기록</option></select></label>
         <label>테마<select name="category">${Object.entries(themes).map(([value, theme]) => `<option value="${value}"${value === (existing?.category || 'everyday') ? ' selected' : ''}>${theme.label}</option>`).join('')}</select></label>
       </div>
       <fieldset data-id="cover"><legend>하루 대표 사진</legend>
       <label class="pill file-control">${icon('image', 17)} 대표 사진 추가<input class="sr-only" type="file" name="cover" accept="${imageTypes.join(',')}"></label>
       <div class="file-preview"></div></fieldset>
     </details>
-    <label class="visibility"><input type="checkbox" name="public"${existing?.visibility === 'public' ? ' checked' : ''}> 홈에 공개하고 링크로 공유</label>
-    <p class="visibility-note">공개하면 등록한 장소·위치와 사진·영상을 누구나 볼 수 있어요.</p>
-    <div class="editor-buttons"><button class="crayon" type="submit">${icon('save', 19)} 하루 저장</button>
+    <label class="visibility"><input type="checkbox" name="public"${existing?.visibility === 'public' ? ' checked' : ''}${recording ? ' disabled' : ''}> 홈에 공개하고 링크로 공유</label>
+    <p class="visibility-note">${recording ? '기록을 완료하면 이 일정이 내 달력의 기록으로 바뀌어요. 날짜와 공개 설정은 유지돼요.' : '공개하면 등록한 장소·위치와 사진·영상을 누구나 볼 수 있어요.'}</p>
+    <div class="editor-buttons"><button class="crayon" type="submit">${icon('save', 19)} ${recording ? '기록 완료' : '하루 저장'}</button>
     <a data-editor-login href="${escape(login())}">저장하려면 로그인</a></div>
     <p class="error" role="status"></p>
   </div></div>
@@ -85,6 +86,7 @@ export function mountEditor(host, { login, share, existing, date, selectedStop }
   const chosenRange = host.querySelector('[data-range]');
   const palette = host.querySelector('[data-palette]');
   const steps = host.querySelector('[data-steps]');
+  const movement = host.querySelector('[data-movement]');
   const status = host.querySelector('.error');
   const add = form.querySelector('[data-add]');
   const loginLink = host.querySelector('[data-editor-login]');
@@ -151,9 +153,17 @@ export function mountEditor(host, { login, share, existing, date, selectedStop }
     add.disabled = rows().length >= MAX_STOPS;
     const theme = themeFor(form.elements.category.value);
     palette.innerHTML = theme.palette.map(([, color]) => `<i style="--swatch:${color}"></i>`).join('');
-    steps.innerHTML = rows().map(stopValues).map((stop, i) => `<button type="button" class="pill" data-select="${stop.id}" aria-pressed="${stop.id === selected}">
+    const values = rows().map(stopValues);
+    steps.innerHTML = values.map((stop, i) => `<button type="button" class="pill" data-select="${stop.id}" aria-pressed="${stop.id === selected}">
       <i style="--pill:${theme.palette[stop.color ?? i % theme.palette.length][1]}" aria-hidden="true"></i><span>${escape(stop.title || '새 일정')}</span>
       <small>${rangeLabel(stop)}</small></button>`).join('');
+    const timed = ordered(values.filter(stop => stop.start < stop.end));
+    movement.innerHTML = timed.slice(1).map((stop, i) => {
+      const previous = timed[i];
+      const advice = movementAdvice(previous, stop);
+      const insufficient = Number.isInteger(stop.transit?.minutes) && stop.start - previous.end < stop.transit.minutes;
+      return `<li class="${insufficient ? 'movement-short' : ''}"><span>${escape(previous.title || '새 일정')} → ${escape(stop.title || '새 일정')}</span><strong>${advice}</strong></li>`;
+    }).join('');
     renderDial();
   }
 
@@ -498,8 +508,8 @@ export function mountEditor(host, { login, share, existing, date, selectedStop }
       status.textContent = '위도와 경도를 모두 올바르게 입력해주세요.';
       return;
     }
-    const visibility = form.elements.public.checked ? 'public' : 'private';
-    const record = { title, introduction: form.elements.introduction.value.trim(), location: form.elements.location.value.trim(), category: form.elements.category.value, visibility, date, kind: form.elements.kind.value || null, source: origin, revision, cover: null,
+    const visibility = recording ? existing.visibility : form.elements.public.checked ? 'public' : 'private';
+    const record = { title, introduction: form.elements.introduction.value.trim(), location: form.elements.location.value.trim(), category: form.elements.category.value, visibility, date, kind: recording ? 'record' : form.elements.kind.value || null, ...(recording ? { recordComplete: true } : {}), source: origin, revision, cover: null,
       range: fullDay(range) && range.start === 0 ? null : range,
       stops: stops.map(stop => {
         if (!stop.review) delete stop.review;
@@ -531,8 +541,8 @@ export function mountEditor(host, { login, share, existing, date, selectedStop }
       for (const items of media.values()) for (const attachment of items) {
         if (attachment.file) URL.revokeObjectURL(attachment.url);
       }
-      host.querySelector('.editor-card').innerHTML = `<header class="editor-head"><h1>하루를 저장했어요</h1><p>${escape(title)}</p></header>
-      <div class="editor-buttons"><a class="crayon" href="/day/${id}">내 하루 보기</a>
+      host.querySelector('.editor-card').innerHTML = `<header class="editor-head"><h1>${recording ? '하루를 기록했어요' : '하루를 저장했어요'}</h1><p>${escape(title)}</p></header>
+      <div class="editor-buttons"><a class="crayon" href="/day/${id}${recording ? '?play=1' : ''}">${recording ? '하루 재생' : '내 하루 보기'}</a>
       <a class="pill" href="/my-calendar?date=${escape(date)}">내 달력에서 보기</a>
       ${visibility === 'public' ? '<button type="button" class="pill" data-share-new>공유 링크</button>' : '<a href="/library">보관함으로</a>'}</div>`;
       host.querySelector('[data-share-new]')?.addEventListener('click', () => share({ id, title }));

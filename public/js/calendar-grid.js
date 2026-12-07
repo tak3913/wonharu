@@ -9,3 +9,12 @@ export function calendarDates(year, month) {
 }
 
 export const seoulDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
+
+export function weekendRange(today = seoulDate()) {
+  const date = new Date(today + 'T00:00:00Z');
+  const weekday = date.getUTCDay();
+  date.setUTCDate(date.getUTCDate() + (weekday === 0 ? -1 : 6 - weekday));
+  const from = date.toISOString().slice(0, 10);
+  date.setUTCDate(date.getUTCDate() + 1);
+  return { from, to: date.toISOString().slice(0, 10) };
+}

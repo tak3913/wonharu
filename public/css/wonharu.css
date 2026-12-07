@@ -468,3 +468,25 @@ main{max-width:1540px;margin:0 auto;padding:16px clamp(16px,3.1vw,46px) 28px;min
   .main-nav svg{display:none!important}
   .draw-link{grid-column:2;grid-row:1}
 }
+
+.day-search{flex-wrap:wrap}
+.day-search input[name="region"]{width:min(155px,100%)}
+.day-search select{min-height:39px;border:1px solid var(--line);border-radius:16px;padding:6px 10px;background:#fffdf3}
+.feed-empty-help{color:var(--soft)}
+.event-filter-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px}
+.event-filter-line .filters{margin:0}
+.events-tools button[aria-pressed="true"],.event-filter-line button[data-ending][aria-pressed="true"]{background:#ffe39a;border-color:#ba8629}
+.event-range,.media-credit{font-size:.875rem;color:var(--soft)}
+.visit-hours-note{padding:7px 0}
+.movement-checks{list-style:none;padding:0;margin:10px 0 0;text-align:left;font-size:.875rem}
+.movement-checks li{display:flex;gap:6px 12px;flex-wrap:wrap;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line)}
+.movement-checks .movement-short{color:#9b2d39}
+.calendar-entry-actions{display:flex;justify-content:flex-end;align-items:center;gap:5px;flex-wrap:wrap}
+.calendar-entry-actions .crayon{font-size:20px;padding:6px 11px;min-height:38px}
+@media(max-width:550px){
+  .day-search{display:grid;grid-template-columns:minmax(0,1fr) auto}
+  .day-search input[name="q"],.day-search input[name="region"],.day-search select{width:100%;min-width:0}
+  .day-search select{grid-column:1}
+  .event-filter-line{gap:6px}
+  .calendar-entry-actions .pill{font-size:18px;padding-inline:8px}
+}

@@ -3,7 +3,7 @@ import { dial, escape, icon } from './art.js';
 import { mountCalendar } from './calendar.js';
 import { mountEvent, mountEvents, mountWeeklyEvents } from './events.js';
 import { mountEditor } from './editor.js';
-import { dateLabel, samples, themeFor, themes, validDate } from './model.js';
+import { dateLabel, durationOf, samples, themeFor, themes, validDate } from './model.js';
 import { mountPlayer } from './player.js';
 
 const root = document.querySelector('#wonharu');
@@ -75,11 +75,14 @@ const actions = { hasReaction, react, share };
 function show(host, day) {
   player?.destroy();
   player = mountPlayer(host, day, actions, { detailed: screen === 'day' });
+  if (screen === 'day' && new URLSearchParams(location.search).get('play') === '1') player.play();
 }
 
 function card(day, editable = false) {
   const href = '/day/' + encodeURIComponent(day.id);
-  const label = [themeFor(day.category).label, dateLabel(day.date), day.location, day.official ? '원하루 추천' : day.sample ? '샘플' : '', day.visibility === 'private' ? '비공개' : ''].filter(Boolean).join(' · ');
+  const minutes = durationOf(day.stops);
+  const duration = [Math.floor(minutes / 60) ? Math.floor(minutes / 60) + '시간' : '', minutes % 60 ? minutes % 60 + '분' : ''].filter(Boolean).join(' ');
+  const label = [themeFor(day.category).label, dateLabel(day.date), day.location, duration, day.official ? '원하루 추천' : day.sample ? '샘플' : '', day.visibility === 'private' ? '비공개' : ''].filter(Boolean).join(' · ');
   const thumbnail = day.cover ? `<img class="card-cover" loading="lazy" src="${escape(day.cover.url)}" alt="">`
     : dial(day.stops, { compact: true, category: day.category, range: day.range });
   const link = `<a class="day-card${day.cover ? ' with-cover' : ''}" href="${href}">${thumbnail}
@@ -94,7 +97,10 @@ const sample = id => builtins.find(day => day.id === id);
 function home() {
   root.innerHTML = `<section class="workspace"><div class="feed-tools"><div class="filters" aria-label="하루 분류"></div>
   <form class="day-search" role="search"><label class="sr-only" for="day-query">하루 제목 검색</label>
-  <input type="search" name="q" id="day-query" maxlength="72" placeholder="하루 제목 검색"><button type="submit" class="pill">검색</button></form></div><div data-feature></div><p class="feed-note" role="status" hidden></p></section>
+  <input type="search" name="q" id="day-query" maxlength="72" placeholder="하루 제목 검색">
+  <label class="sr-only" for="day-region">지역</label><input type="search" name="region" id="day-region" maxlength="80" placeholder="지역 (예: 성수)">
+  <label class="sr-only" for="day-duration">전체 소요 시간</label><select id="day-duration" name="duration"><option value="">소요 시간 전체</option><option value="120">2시간 이내</option><option value="240">4시간 이내</option><option value="360">6시간 이내</option></select>
+  <button type="submit" class="pill">검색</button></form></div><div data-feature></div><p class="feed-note" role="status" hidden></p></section>
   <section class="more" aria-labelledby="popular-title"><h2 id="popular-title">인기 많은 하루</h2><div class="day-grid" data-popular aria-busy="true"></div><p class="feed-note" data-popular-status role="status">인기 있는 하루를 불러오는 중이에요…</p></section>
   <section class="more" data-more><h2>사람들의 추천 원하루</h2><div class="day-grid"></div></section>
   <div data-weekly></div>`;
@@ -115,19 +121,27 @@ function home() {
   const filters = { all: '추천', ...Object.fromEntries(Object.entries(themes).map(([key, theme]) => [key, theme.filter])) };
   const feeds = new Map();
   const searchForm = root.querySelector('.day-search');
-  let filter = 'all', search = '', fetchId = 0;
-  const feedKey = (theme, term) => JSON.stringify([theme, term]);
+  let filter = 'all', search = '', region = '', maxMinutes = '', fetchId = 0;
+  const feedKey = (theme = filter) => JSON.stringify([theme, search, region, maxMinutes]);
+  const readFilters = () => {
+    search = searchForm.elements.q.value.trim();
+    region = searchForm.elements.region.value.trim();
+    maxMinutes = searchForm.elements.duration.value;
+  };
   filterList.innerHTML = Object.entries(filters).map(([id, label]) => `<button class="pill" type="button" data-filter="${id}">${label}</button>`).join('');
 
   function render(keepFeatured = false) {
     for (const button of filterList.children) button.setAttribute('aria-pressed', button.dataset.filter === filter);
-    const known = feeds.get(feedKey(filter, search));
-    const fallback = feeds.get(feedKey('all', search)) || [];
+    const known = feeds.get(feedKey());
+    const fallback = feeds.get(feedKey('all')) || [];
     const publicDays = (known || fallback).filter(day => filter === 'all' || filter === day.category);
     const publicTitles = new Set(publicDays.map(day => day.title));
     const examples = listed.filter(day => (filter === 'all' || filter === day.category) && !publicTitles.has(day.title)
-      && (!search || day.title.toLocaleLowerCase().includes(search.toLocaleLowerCase())));
-    const days = search ? [...publicDays, ...examples] : [...examples, ...publicDays];
+      && (!search || day.title.toLocaleLowerCase('ko').includes(search.toLocaleLowerCase('ko')))
+      && (!region || day.location?.toLocaleLowerCase('ko').includes(region.toLocaleLowerCase('ko')))
+      && (!maxMinutes || durationOf(day.stops) <= Number(maxMinutes)));
+    const narrowed = Boolean(search || region || maxMinutes || filter !== 'all');
+    const days = narrowed ? [...publicDays, ...examples] : [...examples, ...publicDays];
     if (days.length) {
       if (!keepFeatured || feature.dataset.dayId !== days[0].id) {
         show(feature, days[0]);
@@ -137,21 +151,26 @@ function home() {
       player?.destroy();
       player = null;
       delete feature.dataset.dayId;
-      feature.innerHTML = `<h1 class="sheet-title">${known ? (search ? '찾은 하루가 없어요' : '아직 공개된 하루가 없어요') : '하루를 둘러보고 있어요…'}</h1><p><a class="crayon" href="/draw">내 하루 그리기</a></p>`;
+      feature.innerHTML = `<h1 class="sheet-title">${known ? (narrowed ? '찾은 하루가 없어요' : '아직 공개된 하루가 없어요') : '하루를 둘러보고 있어요…'}</h1><p><a class="crayon" href="/draw">내 하루 그리기</a></p>`;
+    }
+    if (!days.length && narrowed && known) {
+      feature.insertAdjacentHTML('beforeend', `<p class="feed-empty-help">지역이나 제목을 짧게 입력하거나, 테마와 소요 시간 조건을 풀어보세요.</p><button type="button" class="pill" data-reset-feed>조건 지우기</button>`);
     }
     more.hidden = days.length < 2;
     more.querySelector('.day-grid').innerHTML = days.slice(1).sort((a, b) => Number(Boolean(a.sample)) - Number(Boolean(b.sample))).map(day => card(day)).join('');
   }
   async function loadFeed() {
-    const theme = filter, term = search;
+    const cacheKey = feedKey();
+    const query = new URLSearchParams();
+    if (filter !== 'all') query.set('theme', filter);
+    if (search) query.set('q', search);
+    if (region) query.set('region', region);
+    if (maxMinutes) query.set('maxMinutes', maxMinutes);
     const epoch = ++fetchId;
     notice.hidden = true;
     render();
     try {
-      const query = new URLSearchParams();
-      if (theme !== 'all') query.set('theme', theme);
-      if (term) query.set('q', term);
-      feeds.set(feedKey(theme, term), await api('/feed?' + query, { access: null }));
+      feeds.set(cacheKey, await api('/feed?' + query, { access: null }));
       if (epoch === fetchId) render(true);
     } catch {
       if (epoch !== fetchId) return;
@@ -165,15 +184,31 @@ function home() {
     const button = event.target.closest('[data-filter]');
     if (!button || button.dataset.filter === filter) return;
     filter = button.dataset.filter;
+    readFilters();
     void loadFeed();
   });
   searchForm.addEventListener('submit', event => {
     event.preventDefault();
-    search = searchForm.elements.q.value.trim();
+    readFilters();
     void loadFeed();
   });
-  searchForm.elements.q.addEventListener('input', event => {
-    if (!event.target.value && search) { search = ''; void loadFeed(); }
+  searchForm.addEventListener('change', event => {
+    if (event.target.name !== 'duration') return;
+    readFilters();
+    void loadFeed();
+  });
+  searchForm.addEventListener('input', event => {
+    if (event.target.type !== 'search' || event.target.value || (event.target.name === 'q' ? !search : !region)) return;
+    readFilters();
+    void loadFeed();
+  });
+  feature.addEventListener('click', event => {
+    if (!event.target.closest('[data-reset-feed]')) return;
+    searchForm.reset();
+    filter = 'all';
+    readFilters();
+    searchForm.elements.q.focus();
+    void loadFeed();
   });
   void loadFeed();
 }
@@ -183,7 +218,7 @@ function library() {
   <div class="library-links"><a class="crayon" href="/draw">${icon('pencil', 20)} 하루 그리기</a>
   <a data-library-login href="${escape(login())}">로그인</a><a data-library-account href="/settings" hidden>내 정보</a></div>
   <p data-library-status role="status">보관함을 열고 있어요…</p>
-  <section data-own-section hidden><h2>내가 그린 하루</h2><div class="day-grid" data-own></div></section>
+  <section data-own-section hidden><h2>내 일정</h2><div class="day-grid" data-own></div></section>
   <section><h2>저장한 하루</h2><div class="day-grid" data-saved></div></section>
 </article>`;
   const status = root.querySelector('[data-library-status]');
@@ -206,7 +241,7 @@ function library() {
       if (token) {
         const result = await api('/library', { access: token });
         if (load !== epoch) return;
-        list(own, result.mine, '그린 하루가 아직 없어요.');
+        list(own, result.mine, '만들거나 추가한 일정이 아직 없어요.');
         list(saved, result.saved, '저장한 하루가 아직 없어요.');
         status.textContent = '';
         return;
@@ -274,7 +309,7 @@ function draw() {
       notice('일정표를 여는 중이에요…');
       try {
         const existing = await api('/edit/' + encodeURIComponent(edit));
-        if (current === epoch) mountEditor(root, { ...editorActions, existing })();
+        if (current === epoch) mountEditor(root, { ...editorActions, existing, recording: query.get('record') === '1' })();
       } catch (error) {
         if (current === epoch) notice(error.message, '<a class="pill" href="/library">보관함으로</a>');
       }
@@ -289,7 +324,7 @@ function draw() {
     notice('내 원하루에 추가', `<div class="follow-choose">
       <div class="follow-mini">${dial(day.stops, { compact: true, category: day.category, range: day.range })}</div>
       <div><h2>${escape(day.title)}</h2><a class="original-link" href="/day/${encodeURIComponent(day.id)}">원본 하루 보기</a></div>
-      <form class="editor-form"><label>따라 할 날짜<input type="date" name="date" value="${validDate(prefilled) ? escape(prefilled) : ''}" required></label>
+      <form class="editor-form"><p>선택한 날짜의 내 일정으로 복사돼요. 시간과 장소를 바꿀 수 있어요.</p><label>내 일정 날짜<input type="date" name="date" value="${validDate(prefilled) ? escape(prefilled) : ''}" required></label>
       <button class="crayon" type="submit">${icon('follow', 19)} 내 원하루에 추가</button><p role="status"></p></form>
       </div>`);
     const form = root.querySelector('form');

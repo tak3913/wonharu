@@ -162,7 +162,7 @@ test('시간대 원형표는 정한 시작 시각을 위쪽에 두고 끝 시각
   assert.deepEqual([600, 750, 900, 1200].map(angle), [0, 90, 180, 360]);
   const svg = dial([{ id: 'a', title: '전시', start: 660, end: 780 }, { id: 'b', title: '카페', start: 800, end: 860, transit: { mode: 'walk', minutes: 7 } }],
     { category: 'date', range: { start: 600, end: 1200 } });
-  assert.match(svg, /20:00 끝/);
+  assert.match(svg, /20:00 눈금 끝/);
   assert.match(svg, /10:00 시작/);
   assert.match(svg, /도보 7분/);
   assert.deepEqual(fitRange([{ start: 690, end: 765 }, { start: 1050, end: 1140 }]), { start: 660, end: 1140 });

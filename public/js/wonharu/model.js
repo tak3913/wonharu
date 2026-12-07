@@ -70,6 +70,14 @@ export const transitLabel = transit => {
 export const minuteAt = value => /^([01]\d|2[0-3]):[0-5]\d$|^24:00$/.test(value)
   ? Number(value.slice(0, 2)) * 60 + Number(value.slice(3)) : NaN;
 export const ordered = stops => [...stops].sort((a, b) => a.start - b.start);
+export const durationOf = stops => stops.length ? stops.at(-1).end - stops[0].start : 0;
+
+export function movementAdvice(previous, next) {
+  if (!Number.isInteger(next.transit?.minutes)) return '이동 시간 미확인';
+  const shortage = next.transit.minutes - (next.start - previous.end);
+  return shortage > 0 ? `이동에 ${shortage}분 더 필요해요` : `이동 ${next.transit.minutes}분 · 시간 충분`;
+}
+
 export const validDate = value => typeof value === 'string' && /^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)
   && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
 export const attachmentsFor = stop => stop.attachments ?? (stop.media ? [{ id: stop.id, ...stop.media }] : []);

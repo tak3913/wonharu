@@ -81,12 +81,17 @@ async function present(row, storage, editing = false) {
 }
 
 wonharuApi.get('/feed', route(async (req, res, db, storage) => {
-  const { theme, q } = req.query;
+  const { theme, q, region, maxMinutes } = req.query;
   if (theme !== undefined && (typeof theme !== 'string' || !Object.hasOwn(themes, theme))) return fail(res, 400);
   if (q !== undefined && (typeof q !== 'string' || q.length > 72)) return fail(res, 400);
+  if (region !== undefined && (typeof region !== 'string' || region.length > 80)) return fail(res, 400);
+  if (maxMinutes !== undefined && (typeof maxMinutes !== 'string' || !/^\d{1,4}$/.test(maxMinutes)
+    || Number(maxMinutes) < 1 || Number(maxMinutes) > 1440)) return fail(res, 400);
   let query = db.from('wonharu_days').select(fields).eq('visibility', 'public');
-  const term = q?.trim();
-  if (term) query = query.ilike('title', '%' + term.replace(/[\\%_*]/g, value => '\\' + value) + '%');
+  const pattern = value => '%' + value.replace(/[\\%_*]/g, char => '\\' + char) + '%';
+  if (q?.trim()) query = query.ilike('title', pattern(q.trim()));
+  if (region?.trim()) query = query.ilike('location', pattern(region.trim()));
+  if (maxMinutes !== undefined) query = query.lte('duration_minutes', Number(maxMinutes));
   if (theme) query = query.eq('category', theme);
   const rows = await daylogResult(query.order('created_at', { ascending: false }).order('id').limit(30));
   res.json(await Promise.all(rows.map(row => present(row, storage))));
@@ -179,9 +184,9 @@ const eventsRoute = operation => async (req, res) => {
 };
 
 wonharuApi.get('/seoul-events', eventsRoute((req, res) => {
-  const { date } = req.query;
-  if (date !== undefined && !validDate(date)) return fail(res, 400);
-  return seoulEvents(date);
+  const { date, weekend } = req.query;
+  if ((date !== undefined && !validDate(date)) || (weekend !== undefined && (weekend !== '1' || date))) return fail(res, 400);
+  return seoulEvents(date, weekend === '1');
 }));
 
 wonharuApi.get('/seoul-events/:source/:id', eventsRoute(async (req, res) => {
@@ -323,6 +328,8 @@ wonharuApi.put('/days/:id', requireUser, json, route(async (req, res, db, storag
   const owner = req.user.id;
   const current = await daylogResult(ownDay(db, owner, id).maybeSingle());
   const kind = req.body?.kind;
+  if (req.body?.recordComplete === true && (!current || kind !== 'record' ||
+    day.calendar_date !== current.calendar_date || day.visibility !== current.visibility)) return fail(res, 400);
   if (kind !== undefined && kind !== null && !['plan', 'record'].includes(kind)) return fail(res, 400);
   day.day_kind = kind === undefined ? current?.day_kind ?? null : kind;
   const eventByStop = new Map((current?.stops || []).map(stop => [stop.id, stop.event]));

@@ -9,10 +9,10 @@ const playLabel = running => `${icon(running ? 'pause' : 'play', 21)} ${running 
 
 function mediaMarkup(stop, media) {
   // 사진이 없으면 그림일기의 그림 칸처럼 스티커와 장소 이름을 크게 그린다.
-  if (!media) return `<div class="media-empty">${doodle(stop.doodle, 74) || icon('image', 34)}<strong>${escape(stop.place || stop.title || '')}</strong><span>아직 붙인 사진이 없어요.</span></div>`;
+  if (!media) return `<div class="media-empty">${doodle(stop.doodle, 74) || icon('image', 34)}<strong>${escape(stop.place || stop.title || '')}</strong>${stop.review ? '' : '<span>아직 붙인 사진이 없어요.</span>'}</div>`;
   const src = escape(media.url);
   if (isVideo(media)) return `<video src="${src}" playsinline controls preload="metadata" aria-label="${escape(stop.title)} 영상"></video>`;
-  return `<img src="${src}" alt="${escape(stop.place || stop.title)} 사진">`;
+  return `<img src="${src}" alt="${escape(media.label || ((stop.place || stop.title) + ' 사진'))}">`;
 }
 
 const heading = day => day.id === 'seongsu-saturday'
@@ -40,7 +40,7 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
   const located = detailed ? stops.filter(hasLocation) : [];
   const detailUrl = '/day/' + encodeURIComponent(day.id);
   const followUrl = '/draw?follow=' + encodeURIComponent(day.id);
-  const primaryFollow = detailed && canReact
+  const primaryFollow = canReact
     ? `<a class="crayon follow-link primary-follow" href="${followUrl}">${icon('follow', 20)} 내 원하루에 추가</a>` : '';
   const coverPhoto = day.cover ? `<button type="button" class="day-cover" data-action="cover" aria-label="대표 사진 크게 보기">
     <img src="${escape(day.cover.url)}" alt="${escape(day.title)} 대표 사진"></button>` : '';
@@ -71,8 +71,8 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
   <button type="button" class="crayon" data-action="play"></button></div></div>
   <section class="circle-itinerary" aria-label="하루의 일정">
   <div class="schedule-list">${stops.map(row).join('')}</div>
-  ${canReact ? `<div class="secondary-actions">${detailed ? '' : `<a class="crayon follow-link" href="${followUrl}">${icon('follow', 19)} 이 하루 따라 하기</a>`}
-  <button type="button" class="crayon pink" data-reaction="bookmark" aria-pressed="false">${icon('save', 19)}<span>이 하루 저장</span></button>
+  ${canReact ? `<div class="secondary-actions">
+  <button type="button" class="pill" data-reaction="bookmark" aria-pressed="false">${icon('save', 19)}<span>보관함에 저장</span></button>
   <button type="button" class="plain icon-button" data-action="share" aria-label="공유하기">${icon('share')}</button></div>` : ''}${originLink}
   </section>
   ${located.length ? `<section class="day-route" aria-labelledby="day-route-title">
@@ -104,7 +104,7 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
     for (const button of host.querySelectorAll('[data-reaction]')) {
       const active = actions.hasReaction(day.id, button.dataset.reaction);
       button.setAttribute('aria-pressed', active);
-      if (button.dataset.reaction === 'bookmark') button.querySelector('span').textContent = active ? '보관함에 저장됨' : '이 하루 저장';
+      if (button.dataset.reaction === 'bookmark') button.querySelector('span').textContent = active ? '보관함에 저장됨' : '보관함에 저장';
     }
   }
 
@@ -141,8 +141,12 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
     if (!video) { timer = setTimeout(advance, photoSceneDuration); return; }
     const current = video;
     if (current.ended) current.currentTime = 0;
-    current.play().catch(() => {
-      if (running && current === video) timer = setTimeout(advance, photoSceneDuration);
+    current.play().catch(error => {
+      if (!running || current !== video) return;
+      if (error.name === 'NotAllowedError') {
+        running = false;
+        schedule();
+      } else timer = setTimeout(advance, photoSceneDuration);
     });
   }
 
@@ -163,6 +167,7 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
         : stop.link ? `<a class="caption-place" target="_blank" rel="noopener noreferrer" href="${escape(stop.link)}">${icon('pin', 15)}${escape(stop.place || '지도에서 보기')} ↗</a>`
         : stop.place ? `<span class="caption-place">${icon('pin', 15)}${escape(stop.place)}</span>` : ''}${doodle(stop.doodle, 30)}
       ${stop.event ? `<a class="caption-place" href="${escape(stop.event.url || '/seoul-events/' + encodeURIComponent(stop.event.source) + '/' + encodeURIComponent(stop.event.id) + '?date=' + encodeURIComponent(day.date || ''))}" target="_blank" rel="noopener noreferrer">원본 행사 보기 ↗</a>` : ''}
+      ${active?.label ? `<small class="media-credit">${escape(active.label)}</small>` : ''}
       ${diaryLines(stop, index)}`;
     const pagerFocus = pager.contains(document.activeElement) ? document.activeElement.dataset.action : null;
     pager.innerHTML = items.length > 1 ? `<button type="button" class="pill" data-action="prev-media"${mediaIndex === 0 ? ' disabled' : ''} aria-label="이전 사진 또는 영상">${icon('left', 16)}</button>
@@ -215,6 +220,15 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
     focus?.focus({ preventScroll: true });
   }
 
+  function togglePlayback(control) {
+    openStory(control);
+    running = !running;
+    if (running && !sequenceStarted) {
+      sequenceStarted = true;
+      select(0);
+    } else schedule();
+  }
+
   async function onClick(event) {
     const control = event.target.closest('[data-stop],[data-action],[data-reaction],[data-map-stop]');
     if (!control || !host.contains(control)) return;
@@ -245,12 +259,7 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
       case 'close': closeStory(); break;
       case 'share': actions.share(day); break;
       case 'play':
-        openStory(control);
-        running = !running;
-        if (running && !sequenceStarted) {
-          sequenceStarted = true;
-          select(0);
-        } else schedule();
+        togglePlayback(control);
         break;
     }
   }
@@ -280,9 +289,9 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
   renderDial();
   schedule();
   void loadThumbnails();
-  void loadThumbnails();
   return {
     syncReactions,
+    play: () => togglePlayback(buttons[0]),
     destroy() {
       thumbnails.abort();
       running = false;

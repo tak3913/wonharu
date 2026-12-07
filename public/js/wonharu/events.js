@@ -1,4 +1,4 @@
-import { seoulDate } from '../calendar-grid.js';
+import { seoulDate, weekendRange } from '../calendar-grid.js';
 import { escape, icon } from './art.js';
 import { dateLabel, validDate } from './model.js';
 
@@ -13,10 +13,12 @@ const minutes = value => {
 };
 
 const areaKey = value => (value || '').normalize('NFC').toLocaleLowerCase('ko').replace(/\s/g, '');
-const eventListHref = (date, area) => {
+const eventListHref = ({ date, area, weekend, sort } = {}) => {
   const query = new URLSearchParams();
   if (date) query.set('date', date);
   if (area) query.set('area', area);
+  if (weekend) query.set('weekend', '1');
+  if (sort) query.set('sort', 'ending');
   return '/seoul-events' + (query.size ? '?' + query : '');
 };
 
@@ -56,7 +58,7 @@ export function mountWeeklyEvents(host, { api }) {
   const status = host.querySelector('[data-status]');
   const more = host.querySelector('[data-see-all]');
   function render() {
-    more.href = eventListHref(null, area);
+    more.href = eventListHref({ area });
     if (!data) return;
     const matching = data.events.filter(event => matchesEventArea(event, area, data.neighborhoods));
     const range = period({ startDate: data.range.from, endDate: data.range.to });
@@ -89,35 +91,55 @@ export function mountWeeklyEvents(host, { api }) {
   }).catch(error => { status.textContent = error.message; });
 }
 
+export function endingExhibitions(events, today) {
+  return events.filter(event => event.category === 'exhibition' && validDate(event.endDate)
+    && event.startDate <= today && event.endDate >= today)
+    .sort((a, b) => a.endDate.localeCompare(b.endDate) || a.title.localeCompare(b.title, 'ko'));
+}
+
 export function mountEvents(host, { api }) {
-  let filter = 'all', request = 0;
+  let request = 0;
   const params = new URLSearchParams(location.search);
   const initial = params.get('date');
+  let weekend = !validDate(initial) && params.get('weekend') === '1';
+  let sort = params.get('sort') === 'ending';
+  let filter = sort ? 'exhibition' : 'all';
   let area = (params.get('area') || '').trim().slice(0, 40);
   host.innerHTML = `<section class="editor-card seoul-events" id="seoul-events"><header class="editor-head">
     <h1>행사 둘러보기</h1></header><div class="events-tools">
     <label>날짜별로 보기<input type="date" name="event-date" value="${validDate(initial) ? escape(initial) : ''}"></label>
-    <button type="button" class="pill" data-any-date>이번 주</button></div>
+    <button type="button" class="pill" data-any-date>이번 주</button>
+    <button type="button" class="pill" data-weekend aria-pressed="false">이번 주말</button>
+    <span class="event-range" data-event-range></span></div>
     ${areaForm('event-area')}
-    <div class="filters" aria-label="행사 분류" data-categories></div>
+    <div class="event-filter-line"><div class="filters" aria-label="행사 분류" data-categories></div>
+    <button type="button" class="pill" data-ending aria-pressed="false">전시 곧 종료순</button></div>
     <p role="status" data-status></p><div class="seoul-events-grid"></div></section>`;
   const date = host.querySelector('[name="event-date"]');
   const form = host.querySelector('form');
   const grid = host.querySelector('.seoul-events-grid');
   const status = host.querySelector('[data-status]');
   const tabs = host.querySelector('[data-categories]');
+  const weekendButton = host.querySelector('[data-weekend]');
+  const endingButton = host.querySelector('[data-ending]');
+  const rangeText = host.querySelector('[data-event-range]');
+  const selectionHref = () => eventListHref({ date: date.value, area, weekend, sort });
   let data;
 
   function show() {
-    history.replaceState(null, '', eventListHref(date.value, area));
+    history.replaceState(null, '', selectionHref());
     if (!data) return;
     const categories = new Map(data.categories);
-    const visible = data.events.filter(event => (filter === 'all' || event.category === filter) && matchesEventArea(event, area, data.neighborhoods));
-    const query = eventListHref(date.value, area).slice('/seoul-events'.length);
+    const available = sort ? endingExhibitions(data.events, seoulDate()) : data.events;
+    const visible = available.filter(event => (filter === 'all' || event.category === filter) && matchesEventArea(event, area, data.neighborhoods));
+    endingButton.setAttribute('aria-pressed', String(sort));
+    rangeText.textContent = period({ startDate: data.range.from, endDate: data.range.to });
+    const query = selectionHref().slice('/seoul-events'.length);
     for (const tab of tabs.children) tab.setAttribute('aria-pressed', String(tab.dataset.category === filter));
     status.textContent = visible.length
       ? (data.partial ? '일부 행사 정보를 표시하고 있어요. 운영일과 예매는 주최 측에서 확인해주세요.' : '개최 기간 기준이에요. 실제 운영일은 상세 안내에서 확인해주세요.')
-      : (data.partial ? '표시할 행사가 없어요. 일부 행사 출처는 연결되지 않았어요.' : '선택한 조건에 맞는 서울 행사가 없어요.');
+      : (sort ? '선택한 조건에 맞는 진행 중 전시가 없어요.'
+        : data.partial ? '표시할 행사가 없어요. 일부 행사 출처의 결과만 확인했어요.' : '선택한 조건에 맞는 서울 행사가 없어요.');
     grid.innerHTML = eventCards(visible, categories, query);
   }
 
@@ -126,8 +148,11 @@ export function mountEvents(host, { api }) {
     data = null;
     grid.replaceChildren();
     tabs.replaceChildren();
-    history.replaceState(null, '', eventListHref(date.value, area));
-    const query = date.value ? '?date=' + date.value : '';
+    history.replaceState(null, '', selectionHref());
+    const query = date.value ? '?date=' + date.value : weekend ? '?weekend=1' : '';
+    weekendButton.setAttribute('aria-pressed', String(weekend));
+    endingButton.setAttribute('aria-pressed', String(sort));
+    rangeText.textContent = '';
     status.textContent = '서울 행사를 불러오는 중이에요…';
     try {
       const result = await api('/seoul-events' + query, { access: null });
@@ -145,6 +170,7 @@ export function mountEvents(host, { api }) {
     const tab = event.target.closest('[data-category]');
     if (!data || !tab) return;
     filter = tab.dataset.category;
+    if (filter !== 'exhibition') sort = false;
     show();
   });
   form.addEventListener('submit', event => {
@@ -155,8 +181,15 @@ export function mountEvents(host, { api }) {
   form.elements.area.addEventListener('input', event => {
     if (!event.target.value && area) { area = ''; show(); }
   });
-  date.addEventListener('change', load);
-  host.querySelector('[data-any-date]').addEventListener('click', () => { date.value = ''; void load(); });
+  date.addEventListener('change', () => { weekend = false; void load(); });
+  host.querySelector('[data-any-date]').addEventListener('click', () => { weekend = false; date.value = ''; void load(); });
+  weekendButton.addEventListener('click', () => { weekend = true; date.value = ''; void load(); });
+  endingButton.addEventListener('click', () => {
+    sort = !sort;
+    filter = 'exhibition';
+    endingButton.setAttribute('aria-pressed', String(sort));
+    show();
+  });
   void load();
 }
 
@@ -164,13 +197,17 @@ export function mountEvent(host, { api, access, login, source, id }) {
   const query = new URLSearchParams(location.search);
   const date = query.get('date');
   const eventPath = route(source, id);
-  const back = eventListHref(validDate(date) ? date : null, (query.get('area') || '').slice(0, 40));
+  const weekend = query.get('weekend') === '1';
+  const back = eventListHref({ date: validDate(date) && !weekend ? date : null, area: (query.get('area') || '').slice(0, 40),
+    weekend, sort: query.get('sort') === 'ending' });
   let refreshTargets;
   host.innerHTML = '<p class="editor-card" role="status">행사를 불러오는 중이에요…</p>';
   api(eventPath + (validDate(date) ? '?date=' + date : ''), { access: null }).then(event => {
     const today = seoulDate();
     const validVisit = validDate(date) && date >= event.startDate && date <= event.endDate;
-    const prefill = validVisit ? date : today < event.startDate ? event.startDate : today > event.endDate ? event.endDate : today;
+    const visitWindow = weekend ? weekendRange(today) : { from: today, to: today };
+    const suggested = today > visitWindow.from ? today : visitWindow.from;
+    const prefill = validVisit ? date : suggested < event.startDate ? event.startDate : suggested > event.endDate ? event.endDate : suggested;
     const safeTime = key => /^([01]\d|2[0-3]):[0-5]\d$/.test(query.get(key)) ? query.get(key) : '';
     host.innerHTML = `<section class="editor-card event-detail">
       <a class="text-button" href="${escape(back)}">${icon('left', 17)} 서울 행사 둘러보기</a>
@@ -184,11 +221,11 @@ export function mountEvent(host, { api, access, login, source, id }) {
       <button class="crayon" type="button" data-add-event aria-expanded="false" aria-controls="visit-event">${icon('follow', 19)} 내 원하루에 추가</button>
       </div></div>
       <div id="visit-event" data-visit hidden><form class="editor-form visit-form">
-      <h2>방문 일정 정하기</h2><p>방문 날짜와 시간을 정하면 같은 날의 원형 시간표에 일정 한 칸이 추가돼요. 관람 가능 시간과 휴관일은 공식 안내에서 확인해주세요.</p>
+      <h2>방문 일정 정하기</h2><p>방문 날짜와 시간을 정하면 같은 날의 원형 시간표에 일정 한 칸이 추가돼요.</p>
       <div class="visit-times"><label>방문 날짜<input name="date" type="date" value="${prefill}" min="${event.startDate}" max="${event.endDate}" required></label>
       <label>방문 시작<input name="start" type="time" value="${safeTime('start')}" required></label>
       <label>방문 종료<input name="end" type="time" value="${safeTime('end')}" required></label></div>
-      <label data-target hidden>추가할 일정표<select name="day" disabled></select></label>
+      <p class="visit-hours-note">운영 시간과 휴관일은 공식 안내에서 확인해 주세요.</p><label data-target hidden>추가할 일정표<select name="day" disabled></select></label>
       <p class="visit-notice" data-public-notice hidden>공개한 일정표에 추가한 행사는 다른 사람도 볼 수 있어요.</p>
       <button class="crayon" type="submit">추가하고 편집하기</button><p role="status"></p>
       </form></div></section>`;
@@ -254,7 +291,7 @@ export function mountEvent(host, { api, access, login, source, id }) {
       }
       const token = access();
       if (!token) {
-        location.assign(login(eventPath + '?' + new URLSearchParams({ date: chosen, start, end, visit: '1' })));
+        location.assign(login(eventPath + '?' + new URLSearchParams({ ...Object.fromEntries(query), date: chosen, start, end, visit: '1' })));
         return;
       }
       const dayId = !options.disabled && options.value && options.value !== 'new' ? options.value : null;

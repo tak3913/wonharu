@@ -169,7 +169,7 @@ export function dial(stops, { selected, interactive = false, compact = false, ca
     if (!full) {
       const [x1, y1] = polar(0, 138), [x2, y2] = polar(0, 158);
       ticks += `<path class="range-seam" d="M ${x1} ${y1} L ${x2} ${y2}"/>
-        <text class="range-mark end" x="${center - 7}" y="18">${time(range.end)} 끝</text>
+        <text class="range-mark end" x="${center - 7}" y="18">${time(range.end)} ${!editing && stops.at(-1)?.end !== range.end ? '눈금 끝' : '끝'}</text>
         <text class="range-mark start" x="${center + 7}" y="18">${time(range.start)} 시작</text>`;
     }
   }

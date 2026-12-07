@@ -43,8 +43,12 @@ export function mountCalendar(host, { api, access, login }) {
       <section class="calendar-selection"><h3>${dateLabel(selected)}</h3>
       ${list.length ? `<ul>${list.map(day => {
         const kind = kindOf(day);
-        return `<li><a href="/day/${encodeURIComponent(day.id)}"><strong>${escape(day.title)}</strong><small>${kinds[kind] || ''} · ${day.visibility === 'public' ? '공개' : '비공개'}</small></a>
-          <a class="pill" href="/draw?edit=${encodeURIComponent(day.id)}">편집</a></li>`;
+        const id = encodeURIComponent(day.id);
+        return `<li><a href="/day/${id}"><strong>${escape(day.title)}</strong><small>${kinds[kind] || ''} · ${day.visibility === 'public' ? '공개' : '비공개'}</small></a>
+          <div class="calendar-entry-actions">
+          ${kind === 'plan' ? `<a class="crayon" href="/draw?edit=${id}&amp;record=1">오늘 기록하기</a>`
+            : `<a class="crayon" href="/day/${id}?play=1">하루 재생</a>`}
+          <a class="pill" href="/draw?edit=${id}">편집</a></div></li>`;
       }).join('')}</ul>` : '<p>이 날짜에 표시할 일정이 없어요.</p>'}
       <a class="crayon" href="${draw}">${icon('pencil', 19)} 하루 그리기</a></section>`;
   }
