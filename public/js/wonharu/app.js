@@ -1,7 +1,7 @@
 import { request } from '../daylog/api.js';
 import { dial, escape, icon } from './art.js';
 import { mountCalendar } from './calendar.js';
-import { mountEvent, mountEvents } from './events.js';
+import { mountEvent, mountEvents, mountWeeklyEvents } from './events.js';
 import { mountEditor } from './editor.js';
 import { dateLabel, samples, themeFor, themes, validDate } from './model.js';
 import { mountPlayer } from './player.js';
@@ -84,7 +84,7 @@ function card(day, editable = false) {
     : dial(day.stops, { compact: true, category: day.category, range: day.range });
   const link = `<a class="day-card${day.cover ? ' with-cover' : ''}" href="${href}">${thumbnail}
     <div><h3>${escape(day.title)}</h3>${day.introduction ? `<p class="card-introduction">${escape(day.introduction)}</p>` : ''}
-    <small>${escape(label)}</small></div>${icon('right', 19)}</a>`;
+    <small>${escape(label)}</small>${day.interestCount ? `<small class="card-interest">${icon('heart', 14)} ${day.interestCount}명이 관심을 보였어요</small>` : ''}</div>${icon('right', 19)}</a>`;
   return editable
     ? `<article class="own-card">${link}<a class="edit-day" href="/draw?edit=${encodeURIComponent(day.id)}">${icon('pencil', 16)} 일정 편집</a></article>`
     : link;
@@ -95,13 +95,22 @@ function home() {
   root.innerHTML = `<section class="workspace"><div class="feed-tools"><div class="filters" aria-label="하루 분류"></div>
   <form class="day-search" role="search"><label class="sr-only" for="day-query">하루 제목 검색</label>
   <input type="search" name="q" id="day-query" maxlength="72" placeholder="하루 제목 검색"><button type="submit" class="pill">검색</button></form></div><div data-feature></div><p class="feed-note" role="status" hidden></p></section>
-  <section class="more"><h2>사람들의 추천 원하루</h2><div class="day-grid"></div></section>`;
+  <section class="more" aria-labelledby="popular-title"><h2 id="popular-title">인기 많은 하루</h2><div class="day-grid" data-popular aria-busy="true"></div><p class="feed-note" data-popular-status role="status">인기 있는 하루를 불러오는 중이에요…</p></section>
+  <div data-weekly></div>
+  <section class="more" data-more><h2>사람들의 추천 원하루</h2><div class="day-grid"></div></section>`;
   const filterList = root.querySelector('.filters');
   const feature = root.querySelector('[data-feature]');
-  const more = root.querySelector('.more');
-  const eventsShelf = document.createElement('div');
-  more.before(eventsShelf);
-  mountEvents(eventsShelf, { api }, true);
+  const more = root.querySelector('[data-more]');
+  const popular = root.querySelector('[data-popular]');
+  const popularStatus = root.querySelector('[data-popular-status]');
+  api('/popular', { access: null }).then(days => {
+    popular.innerHTML = days.map(day => card(day)).join('');
+    popularStatus.hidden = days.length > 0;
+    if (!days.length) popularStatus.textContent = '아직 좋아요나 저장을 받은 공개 하루가 없어요.';
+  }).catch(() => {
+    popularStatus.textContent = '인기 있는 하루를 불러오지 못했어요.';
+  }).finally(() => popular.removeAttribute('aria-busy'));
+  mountWeeklyEvents(root.querySelector('[data-weekly]'), { api });
   const notice = root.querySelector('.feed-note');
   const filters = { all: '추천', ...Object.fromEntries(Object.entries(themes).map(([key, theme]) => [key, theme.filter])) };
   const feeds = new Map();

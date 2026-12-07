@@ -453,3 +453,18 @@ main{max-width:1540px;margin:0 auto;padding:16px clamp(16px,3.1vw,46px) 28px;min
 .story.diary .scene.empty .media-empty strong{font:700 30px/1.05 var(--hand);color:var(--ink)}
 .story.diary .scene.empty .media-empty span{font-size:13px;color:var(--soft)}
 @media(max-width:670px){.story.diary .scene.empty{flex:none;min-height:0;aspect-ratio:1.9}}
+
+.card-interest{display:flex;align-items:center;gap:4px;margin-top:3px;color:var(--pink)}
+.weekly-events{max-width:none}
+.event-area-search{display:grid;gap:4px;width:min(100%,390px);margin:10px 0}
+.event-area-search label{font-size:.9rem;color:var(--soft)}
+.event-area-search div{display:flex;gap:8px}
+.event-area-search input{border:1px solid #9c8466;border-radius:10px;background:#fffdfa;padding:8px 10px;min-width:0;flex:1}
+@media(max-width:740px){
+  .top-inner{grid-template-columns:1fr auto;gap:0 8px}
+  .main-nav{grid-column:1/-1;grid-row:2;justify-content:space-between;gap:4px}
+  .main-nav a{min-height:40px;padding:7px 3px;font-size:clamp(17px,5vw,22px)}
+  .main-nav a span{position:static;width:auto;height:auto;overflow:visible;clip-path:none}
+  .main-nav svg{display:none!important}
+  .draw-link{grid-column:2;grid-row:1}
+}

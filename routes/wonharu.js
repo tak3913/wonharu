@@ -92,6 +92,13 @@ wonharuApi.get('/feed', route(async (req, res, db, storage) => {
   res.json(await Promise.all(rows.map(row => present(row, storage))));
 }));
 
+wonharuApi.get('/popular', route(async (_req, res, db, storage) => {
+  const rows = await daylogResult(db.rpc('wonharu_popular_days'));
+  res.json(await Promise.all(rows.map(async ({ day, interest_count }) => ({
+    ...await present(day, storage), interestCount: interest_count,
+  }))));
+}));
+
 wonharuApi.get('/days/:id/media/:stop', route(async (req, res, db, storage) => {
   const row = await lookup(db, req.params.id);
   const slot = row && mediaSlots(row).find(slot => slot.id === req.params.stop);

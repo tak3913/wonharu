@@ -39,7 +39,7 @@ ${auth ? '' : '<script type="module" src="/js/wonharu/app.js"></script>'}</head>
 <body data-brand="wonharu">
 <header class="top"><div class="top-inner">
 <a class="wordmark" href="/" aria-label="원하루 홈"><img src="/assets/wonharu/mark.svg" width="49" height="49" alt=""><span>원하루</span><i class="rays" aria-hidden="true"></i></a>
-<nav class="main-nav" aria-label="주 메뉴">${nav('/', path, '홈', 'home')}${nav('/library', path, '보관함', 'box')}${nav('/my-calendar', path, '내 달력', 'calendar')}</nav>
+<nav class="main-nav" aria-label="주 메뉴">${nav('/', path, '홈', 'home')}${nav('/seoul-events', screen === 'event' ? '/seoul-events' : path, '행사 둘러보기', 'pin')}${nav('/library', path, '보관함', 'box')}${nav('/my-calendar', path, '내 달력', 'calendar')}</nav>
 ${nav('/draw', path, '하루 그리기', 'pencil', 'crayon draw-link')}
 </div></header>
 ${content || `<main><div id="wonharu" data-screen="${screen}" data-id="${escapeHtml(id)}" data-source="${escapeHtml(source)}">
@@ -61,7 +61,7 @@ ${auth ? '' : `<script type="application/json" id="wonharu-courses">${JSON.strin
 wonharuPages.get('/', (req, res, next) => {
   res.type('html').send(render('/', 'home'));
 });
-for (const [path, screen, title] of [['/draw', 'draw', '하루 그리기'], ['/library', 'library', '보관함'], ['/my-calendar', 'calendar', '내 달력'], ['/seoul-events', 'events', '서울 행사 둘러보기']]) {
+for (const [path, screen, title] of [['/draw', 'draw', '하루 그리기'], ['/library', 'library', '보관함'], ['/my-calendar', 'calendar', '내 달력'], ['/seoul-events', 'events', '행사 둘러보기']]) {
   wonharuPages.get(path, (_req, res) => res.type('html').send(render(path, screen, title)));
 }
 wonharuPages.get('/day/:id', (req, res, next) => {
