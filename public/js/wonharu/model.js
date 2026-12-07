@@ -71,6 +71,11 @@ export const minuteAt = value => /^([01]\d|2[0-3]):[0-5]\d$|^24:00$/.test(value)
   ? Number(value.slice(0, 2)) * 60 + Number(value.slice(3)) : NaN;
 export const ordered = stops => [...stops].sort((a, b) => a.start - b.start);
 export const durationOf = stops => stops.length ? stops.at(-1).end - stops[0].start : 0;
+export function durationLabel(minutes) {
+  const hours = Math.floor(minutes / 60), remainder = minutes % 60;
+  return [hours ? hours + '시간' : '', remainder ? remainder + '분' : ''].filter(Boolean).join(' ');
+}
+
 
 export function movementAdvice(previous, next) {
   if (!Number.isInteger(next.transit?.minutes)) return '이동 시간 미확인';

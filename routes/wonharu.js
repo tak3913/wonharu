@@ -2,6 +2,7 @@ import express, { Router } from 'express';
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { daylogResult, requireUser, serviceClient } from '../lib/supabase.js';
+import { eventDayStatus } from '../public/js/wonharu/event-days.js';
 import { monthRange } from '../lib/date-range.js';
 import { seoulEvent, seoulEvents, validEvent } from '../lib/wonharu-events.js';
 import { validWebp } from '../lib/daylog-image.js';
@@ -115,7 +116,8 @@ wonharuApi.get('/days/:id/media/:stop', route(async (req, res, db, storage) => {
 const getDay = owner => route(async (req, res, db, storage) => {
   const row = await lookup(db, req.params.id, owner ? req.user.id : undefined);
   if (!row) return fail(res, 404);
-  res.json(await present(row, storage));
+  const day = await present(row, storage);
+  res.json(owner ? { ...day, viewerOwns: row.owner === req.user.id } : day);
 });
 // 샘플과 운영자 추천 코스는 DB 없이 바로 돌려준다.
 wonharuApi.get('/days/:id', (req, res, next) => {
@@ -193,7 +195,7 @@ wonharuApi.get('/seoul-events/:source/:id', eventsRoute(async (req, res) => {
   const { date } = req.query;
   if (date !== undefined && !validDate(date)) return fail(res, 400);
   const event = await seoulEvent(req.params.source, req.params.id, date);
-  return event || fail(res, 404);
+  return event || res.status(404).json({ error: '서울에서 열리는 행사로 확인되지 않았어요.' });
 }));
 
 wonharuApi.put('/calendar/:date/events/:source/:id', requireUser, json, route(async (req, res, db) => {
@@ -219,6 +221,9 @@ wonharuApi.put('/calendar/:date/events/:source/:id', requireUser, json, route(as
   if (!event) return fail(res, 404);
   if (date < event.startDate || date > event.endDate) {
     return res.status(400).json({ error: '행사 개최 기간 안에서 방문 날짜를 선택해주세요.' });
+  }
+  if (eventDayStatus(event, date) === 'closed') {
+    return res.status(400).json({ error: '확인된 휴관일이에요. 다른 날짜를 선택해주세요.' });
   }
 
   const title = event.title.slice(0, 48);

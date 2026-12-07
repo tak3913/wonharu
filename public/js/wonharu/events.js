@@ -1,6 +1,8 @@
+import { mapLink } from '../daylog/map.js';
+import { eventDayStatus } from './event-days.js';
 import { seoulDate, weekendRange } from '../calendar-grid.js';
 import { escape, icon } from './art.js';
-import { dateLabel, validDate } from './model.js';
+import { dateLabel, hasLocation, validDate } from './model.js';
 
 const route = (source, id) => '/seoul-events/' + encodeURIComponent(source) + '/' + encodeURIComponent(id);
 const period = event => event.startDate === event.endDate ? dateLabel(event.startDate) : dateLabel(event.startDate) + ' – ' + dateLabel(event.endDate);
@@ -13,12 +15,13 @@ const minutes = value => {
 };
 
 const areaKey = value => (value || '').normalize('NFC').toLocaleLowerCase('ko').replace(/\s/g, '');
-const eventListHref = ({ date, area, weekend, sort } = {}) => {
+const eventListHref = ({ date, area, weekend, sort, category } = {}) => {
   const query = new URLSearchParams();
   if (date) query.set('date', date);
   if (area) query.set('area', area);
   if (weekend) query.set('weekend', '1');
   if (sort) query.set('sort', 'ending');
+  if (category && category !== 'all') query.set('category', category);
   return '/seoul-events' + (query.size ? '?' + query : '');
 };
 
@@ -37,10 +40,30 @@ const areaForm = (id, area = '') => `<form class="event-area-search" role="searc
   <input type="search" id="${id}" name="area" value="${escape(area)}" maxlength="40" placeholder="성수, 연남, 종로구">
   <button type="submit" class="pill">검색</button></div></form>`;
 
+const previewKey = 'wonharu:event-preview:v1';
+function rememberEvent(grid, getEvents) {
+  grid.addEventListener('click', click => {
+    const card = click.target.closest('[data-event-reference]');
+    if (!card) return;
+    const event = getEvents()?.find(item => item.source + ':' + item.id === card.dataset.eventReference);
+    if (!event) return;
+    try { sessionStorage.setItem(previewKey, JSON.stringify({ event, expires: Date.now() + 300000 })); } catch {}
+  });
+}
+
+function eventPreview(source, id) {
+  try {
+    const cached = JSON.parse(sessionStorage.getItem(previewKey));
+    const event = cached?.event;
+    if (cached?.expires > Date.now() && event?.source === source && event?.id === id) return event;
+  } catch {}
+  return null;
+}
+
 function eventCards(events, categories, query = '') {
-  return events.map(event => `<a class="seoul-event" href="${route(event.source, event.id) + escape(query)}">
+  return events.map(event => `<a class="seoul-event" data-event-reference="${escape(event.source + ':' + event.id)}" href="${route(event.source, event.id) + escape(query)}">
     ${poster(event)}<div><small>${escape(categories.get(event.category))}${event.credit ? ' · ' + escape(event.credit) : ''}</small>
-    <h3>${escape(event.title)}</h3><p>${escape(event.place || '장소 확인 중')}</p><p>${period(event)}</p></div></a>`).join('');
+    <h3>${escape(event.title)}</h3><p>${escape(event.place || '장소 확인 중')}</p><p>${period(event)}</p>${event.operatingStatus === 'unknown' ? '<p class="event-unconfirmed">운영일 확인 필요</p>' : ''}</div></a>`).join('');
 }
 
 export function mountWeeklyEvents(host, { api }) {
@@ -55,6 +78,7 @@ export function mountWeeklyEvents(host, { api }) {
   const input = form.elements.area;
   const chips = host.querySelector('[data-areas]');
   const grid = host.querySelector('.seoul-events-grid');
+  rememberEvent(grid, () => data?.events);
   const status = host.querySelector('[data-status]');
   const more = host.querySelector('[data-see-all]');
   function render() {
@@ -103,7 +127,7 @@ export function mountEvents(host, { api }) {
   const initial = params.get('date');
   let weekend = !validDate(initial) && params.get('weekend') === '1';
   let sort = params.get('sort') === 'ending';
-  let filter = sort ? 'exhibition' : 'all';
+  let filter = sort ? 'exhibition' : (params.get('category') || 'all');
   let area = (params.get('area') || '').trim().slice(0, 40);
   host.innerHTML = `<section class="editor-card seoul-events" id="seoul-events"><header class="editor-head">
     <h1>행사 둘러보기</h1></header><div class="events-tools">
@@ -118,12 +142,13 @@ export function mountEvents(host, { api }) {
   const date = host.querySelector('[name="event-date"]');
   const form = host.querySelector('form');
   const grid = host.querySelector('.seoul-events-grid');
+  rememberEvent(grid, () => data?.events);
   const status = host.querySelector('[data-status]');
   const tabs = host.querySelector('[data-categories]');
   const weekendButton = host.querySelector('[data-weekend]');
   const endingButton = host.querySelector('[data-ending]');
   const rangeText = host.querySelector('[data-event-range]');
-  const selectionHref = () => eventListHref({ date: date.value, area, weekend, sort });
+  const selectionHref = () => eventListHref({ date: date.value, area, weekend, sort, category: filter });
   let data;
 
   function show() {
@@ -158,6 +183,7 @@ export function mountEvents(host, { api }) {
       const result = await api('/seoul-events' + query, { access: null });
       if (attempt !== request) return;
       data = result;
+      if (filter !== 'all' && !data.categories.some(([key]) => key === filter)) filter = 'all';
       tabs.innerHTML = [['all', '전체'], ...data.categories].map(([key, title]) =>
         `<button class="pill" type="button" data-category="${escape(key)}">${escape(title)}</button>`).join('');
       show();
@@ -199,26 +225,47 @@ export function mountEvent(host, { api, access, login, source, id }) {
   const eventPath = route(source, id);
   const weekend = query.get('weekend') === '1';
   const back = eventListHref({ date: validDate(date) && !weekend ? date : null, area: (query.get('area') || '').slice(0, 40),
-    weekend, sort: query.get('sort') === 'ending' });
+    weekend, sort: query.get('sort') === 'ending', category: query.get('category') });
   let refreshTargets;
-  host.innerHTML = '<p class="editor-card" role="status">행사를 불러오는 중이에요…</p>';
+  const preview = eventPreview(source, id);
+  host.innerHTML = preview
+    ? `<section class="editor-card event-detail">
+      <a class="text-button" href="${escape(back)}">${icon('left', 17)} 서울 행사 둘러보기</a>
+      <div class="event-overview">${poster(preview, true)}<div><h1>${escape(preview.title)}</h1>
+      <dl><dt>개최 기간</dt><dd>${period(preview)}</dd><dt>장소</dt><dd>${escape([preview.place, preview.address].filter(Boolean).join(' · '))}</dd></dl>
+      <p role="status">운영 시간과 공식 안내를 불러오는 중이에요…</p></div></div></section>`
+    : '<p class="editor-card" role="status">행사를 불러오는 중이에요…</p>';
   api(eventPath + (validDate(date) ? '?date=' + date : ''), { access: null }).then(event => {
     const today = seoulDate();
     const validVisit = validDate(date) && date >= event.startDate && date <= event.endDate;
     const visitWindow = weekend ? weekendRange(today) : { from: today, to: today };
     const suggested = today > visitWindow.from ? today : visitWindow.from;
-    const prefill = validVisit ? date : suggested < event.startDate ? event.startDate : suggested > event.endDate ? event.endDate : suggested;
+    let prefill = validVisit ? date : suggested < event.startDate ? event.startDate : suggested > event.endDate ? event.endDate : suggested;
+    while (!validVisit && prefill < event.endDate && eventDayStatus(event, prefill) === 'closed') {
+      prefill = new Date(Date.parse(prefill) + 86400000).toISOString().slice(0, 10);
+    }
+    const official = event.links[0]?.url || event.venueSource;
+    const sourceInfo = official
+      ? `<a href="${escape(official)}" target="_blank" rel="noopener noreferrer">공식 안내에서 확인 ↗</a>`
+      : '제공처에서 확인 필요';
+    const address = [event.place, event.address].filter(Boolean).join(' · ');
+    const map = hasLocation(event) ? mapLink(event.latitude, event.longitude, event.place)
+      : event.address ? 'https://map.kakao.com/link/search/' + encodeURIComponent(event.address) : null;
     const safeTime = key => /^([01]\d|2[0-3]):[0-5]\d$/.test(query.get(key)) ? query.get(key) : '';
     host.innerHTML = `<section class="editor-card event-detail">
       <a class="text-button" href="${escape(back)}">${icon('left', 17)} 서울 행사 둘러보기</a>
       <div class="event-overview">${poster(event, true)}<div>
       ${event.credit ? `<p class="event-credit">${escape(event.credit)}</p>` : ''}
       <h1>${escape(event.title)}</h1>
-      <dl><dt>개최 기간</dt><dd>${period(event)}</dd><dt>장소</dt><dd>${escape([event.place, event.address].filter(Boolean).join(' · ') || '공식 안내에서 확인')}</dd>
-      ${event.schedule ? `<dt>운영 안내</dt><dd>${escape(event.schedule)}</dd>` : ''}${event.price ? `<dt>요금</dt><dd>${escape(event.price)}</dd>` : ''}</dl>
+      <dl><dt>개최 기간</dt><dd>${period(event)}</dd>
+      <dt>행사장</dt><dd>${escape(address) || sourceInfo}${map ? ` <a href="${escape(map)}" target="_blank" rel="noopener noreferrer">지도에서 보기 ↗</a>` : ''}</dd>
+      ${event.organizer && event.organizer !== event.place ? `<dt>주최</dt><dd>${escape(event.organizer)}</dd>` : ''}
+      <dt>운영 시간</dt><dd>${escape(event.schedule) || sourceInfo}</dd>
+      <dt>휴관일</dt><dd>${escape(event.closure) || sourceInfo}</dd>
+      <dt>요금</dt><dd>${escape(event.price) || sourceInfo}</dd>
+      <dt>예매·안내</dt><dd>${event.links.length ? event.links.map(link => `<a href="${escape(link.url)}" target="_blank" rel="noopener noreferrer">${escape(link.name)} ↗</a>`).join(' · ') : sourceInfo}</dd></dl>
       ${event.synopsis ? `<p class="event-synopsis">${escape(event.synopsis)}</p>` : ''}
-      ${event.links.length ? `<div class="file-tools">${event.links.map(link => `<a class="pill" href="${escape(link.url)}" target="_blank" rel="noopener noreferrer">${escape(link.name)} ↗</a>`).join('')}</div>` : ''}
-      <button class="crayon" type="button" data-add-event aria-expanded="false" aria-controls="visit-event">${icon('follow', 19)} 내 원하루에 추가</button>
+      <button class="crayon" type="button" data-add-event aria-expanded="false" aria-controls="visit-event">${icon('follow', 19)} 내 원하루에 추가</button><p class="event-add-note">선택한 날짜의 시간표에 행사 한 칸이 추가돼요.</p>
       </div></div>
       <div id="visit-event" data-visit hidden><form class="editor-form visit-form">
       <h2>방문 일정 정하기</h2><p>방문 날짜와 시간을 정하면 같은 날의 원형 시간표에 일정 한 칸이 추가돼요.</p>
@@ -285,6 +332,10 @@ export function mountEvent(host, { api, access, login, source, id }) {
       if (submit.disabled) return;
       const chosen = form.elements.date.value;
       const start = form.elements.start.value, end = form.elements.end.value;
+      if (eventDayStatus(event, chosen) === 'closed') {
+        status.textContent = '확인된 휴관일이에요. 다른 날짜를 선택해주세요.';
+        return;
+      }
       if (minutes(start) >= minutes(end)) {
         status.textContent = '종료 시각을 시작 시각보다 늦게 선택해주세요.';
         return;

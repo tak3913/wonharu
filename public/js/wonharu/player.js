@@ -1,5 +1,6 @@
+import { mountDayImage } from './day-image.js';
 import { mapLink, renderMap } from '../daylog/map.js';
-import { attachmentsFor, dateLabel, hasLocation, stopColor, themeFor, time, transitLabel } from './model.js';
+import { attachmentsFor, dateLabel, durationLabel, durationOf, hasLocation, stopColor, themeFor, time, transitLabel } from './model.js';
 import { dial, doodle, escape, icon } from './art.js';
 import { videoThumbnail } from './thumbnail.js';
 
@@ -29,6 +30,10 @@ function diaryLines(stop, index) {
 
 export function mountPlayer(host, day, actions, { detailed = false } = {}) {
   const { stops } = day;
+  const titleTag = detailed ? 'h1' : 'h3';
+  const places = new Set(stops.map(stop => stop.place?.trim()).filter(Boolean));
+  const outline = [day.location, durationLabel(durationOf(stops)), places.size ? places.size + '곳' : stops.length + '개 일정']
+    .filter(Boolean).join(' · ');
   const canReact = day.visibility !== 'private';
   const theme = themeFor(day.category);
   const videoFrames = new Map();
@@ -42,6 +47,7 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
   const followUrl = '/draw?follow=' + encodeURIComponent(day.id);
   const primaryFollow = canReact
     ? `<a class="crayon follow-link primary-follow" href="${followUrl}">${icon('follow', 20)} 내 원하루에 추가</a>` : '';
+  const likeButton = canReact ? `<button type="button" class="plain icon-button" data-reaction="like" aria-label="좋아요" aria-pressed="false">${icon('heart', 29)}</button>` : '';
   const coverPhoto = day.cover ? `<button type="button" class="day-cover" data-action="cover" aria-label="대표 사진 크게 보기">
     <img src="${escape(day.cover.url)}" alt="${escape(day.title)} 대표 사진"></button>` : '';
   // 일정 사이의 이동은 목록에서도 한 줄로 보여준다(첫 장소는 '출발').
@@ -60,25 +66,37 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
       ${icon(mediaIcon, 19)}</button>`;
   };
   host.innerHTML = `<article class="feature circle-feature">
-  <header class="circle-intro"><h1 class="sheet-title${day.id === 'seongsu-saturday' ? ' seongsu-title' : ''}">${detailed ? heading(day) : `<a href="${detailUrl}">${heading(day)}</a>`}</h1>
-  <p class="sheet-sub">${day.date ? dateLabel(day.date) + ' · ' : ''}${day.location ? escape(day.location) + ' · ' : ''}${range(day)}
-  <span class="sample-tag">${escape(theme.label)}</span>${day.official ? ' <span class="sample-tag official">원하루 추천</span>' : day.sample ? ' <span class="sample-tag">샘플</span>' : ''}</p>
-  ${day.introduction ? `<p class="day-introduction">${escape(day.introduction)}</p>` : ''}
-  ${primaryFollow}${coverPhoto}</header>
+  <header class="circle-intro"><${titleTag} class="sheet-title${day.id === 'seongsu-saturday' ? ' seongsu-title' : ''}">${detailed ? heading(day) : `<a href="${detailUrl}">${heading(day)}</a>`}</${titleTag}>
+  <p class="sheet-sub">${detailed ? `${day.date ? dateLabel(day.date) + ' · ' : ''}${day.location ? escape(day.location) + ' · ' : ''}${range(day)}` : escape(outline)}
+  <span class="sample-tag">${escape(theme.label)}</span>${day.official ? ' <span class="sample-tag official">원하루가 고른 서울 코스</span>' : day.sample ? ' <span class="sample-tag">체험용 예시</span>' : day.visibility === 'public' ? ' <span class="sample-tag">사람들이 공유한 하루</span>' : ''}</p>
+  ${detailed && day.introduction ? `<p class="day-introduction">${escape(day.introduction)}</p>` : ''}
+  ${!detailed ? `<p class="home-visit-order">${escape(stops.map(stop => stop.title).join(' → '))}</p>` : ''}
+  ${detailed && day.guide ? `<dl class="course-guide">
+    <dt>예상 비용</dt><dd>1인 약 ${day.guide.budgetPerPerson.toLocaleString('ko-KR')}원</dd>
+    <dt>예약</dt><dd>${escape(day.guide.reservation)}</dd>
+    <dt>공간</dt><dd>${escape(day.guide.setting)}</dd></dl>` : ''}
+  ${detailed ? primaryFollow : ''}
+  ${located.length ? `<a class="pill full-route-link" href="#day-route">${icon('pin', 18)} 전체 동선 보기</a>` : ''}
+  ${detailed && day.viewerOwns ? '<button type="button" class="pill day-image-action" data-action="save-image">원형표 이미지 저장</button>' : ''}
+  ${detailed ? coverPhoto : ''}</header>
   <div class="dial-column">
   <div class="dial-wrap"></div>
-  <div class="dial-actions">${canReact ? `<button type="button" class="plain icon-button" data-reaction="like" aria-label="좋아요" aria-pressed="false">${icon('heart', 29)}</button>` : ''}
-  <button type="button" class="crayon" data-action="play"></button></div></div>
+  ${!detailed ? '<p class="home-dial-hint">시간 칸을 누르면 장소와 사진을 볼 수 있어요</p>' : ''}
+  <div class="dial-actions">${detailed ? likeButton : ''}
+  <button type="button" class="crayon" data-action="play"></button>${detailed ? '' : primaryFollow}</div></div>
   <section class="circle-itinerary" aria-label="하루의 일정">
+  ${!detailed && day.introduction ? `<p class="day-introduction">${escape(day.introduction)}</p>` : ''}
+  ${!detailed ? coverPhoto : ''}
   <div class="schedule-list">${stops.map(row).join('')}</div>
-  ${canReact ? `<div class="secondary-actions">
+  ${canReact ? `<div class="secondary-actions">${detailed ? '' : likeButton}
   <button type="button" class="pill" data-reaction="bookmark" aria-pressed="false">${icon('save', 19)}<span>보관함에 저장</span></button>
   <button type="button" class="plain icon-button" data-action="share" aria-label="공유하기">${icon('share')}</button></div>` : ''}${originLink}
   </section>
-  ${located.length ? `<section class="day-route" aria-labelledby="day-route-title">
-    <h2 id="day-route-title">방문 순서</h2><div data-route-map></div>
-    <ol>${located.map((stop, i) => `<li><button type="button" class="plain" data-stop="${escape(stop.id)}">
-      <span>${i + 1}</span><time>${time(stop.start)}</time>${escape(stop.place || stop.title)}</button></li>`).join('')}</ol>
+  ${located.length ? `<section class="day-route" id="day-route" aria-labelledby="day-route-title" tabindex="-1">
+    <h2 id="day-route-title">전체 동선 보기</h2><p>점선은 방문 순서를 표시해요. 이동 경로와 장소별 운영·대기 안내는 아래 링크에서 확인할 수 있어요.</p><div data-route-map></div>
+    <ol>${stops.map((stop, i) => `<li><button type="button" class="plain" data-stop="${escape(stop.id)}">
+      <span>${i + 1}</span><time>${time(stop.start)}</time>${escape(stop.place || stop.title)}</button>
+      ${stop.infoUrl || stop.link || hasLocation(stop) ? `<a href="${escape(stop.infoUrl || stop.link || mapLink(stop.latitude, stop.longitude, stop.place || stop.title))}" target="_blank" rel="noopener noreferrer">${stop.infoUrl ? '공식 안내' : '장소 안내'} ↗</a>` : ''}</li>`).join('')}</ol>
   </section>` : ''}</article>
   <dialog class="story diary" aria-label="${escape(day.title)} 그림일기">
     <div class="story-shell"><div class="story-head"><p class="diary-date">${day.date ? escape(dateLabel(day.date)) + ' · ' : ''}<strong>${escape(day.title)}</strong></p>
@@ -96,6 +114,7 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
   const dialWrap = host.querySelector('.dial-wrap');
   const routeMap = host.querySelector('[data-route-map]');
   const markers = located.map(stop => ({ name: stop.place || stop.title, latitude: stop.latitude, longitude: stop.longitude }));
+  const dayImage = day.viewerOwns ? mountDayImage(host, day) : null;
   const scene = dialog.querySelector('[data-scene]');
   const pager = dialog.querySelector('[data-pager]');
   const buttons = host.querySelectorAll('[data-action="play"]');
@@ -258,6 +277,7 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
         break;
       case 'close': closeStory(); break;
       case 'share': actions.share(day); break;
+      case 'save-image': dayImage?.open(); break;
       case 'play':
         togglePlayback(control);
         break;
@@ -294,6 +314,7 @@ export function mountPlayer(host, day, actions, { detailed = false } = {}) {
     play: () => togglePlayback(buttons[0]),
     destroy() {
       thumbnails.abort();
+      dayImage?.destroy();
       running = false;
       clearTimeout(timer);
       video?.pause();

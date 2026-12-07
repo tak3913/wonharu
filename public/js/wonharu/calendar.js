@@ -10,7 +10,7 @@ export function mountCalendar(host, { api, access, login }) {
   const query = new URLSearchParams(location.search);
   const initial = query.get('date');
   let selected = validDate(initial) ? initial : current;
-  let month = selected.slice(0, 7), filter = 'all', days = [], epoch = 0;
+  let month = selected.slice(0, 7), filter = 'all', days = [], epoch = 0, guest = false;
   host.innerHTML = `<section class="editor-card calendar-page"><header class="editor-head"><h1>내 달력</h1></header>
   <div data-calendar-body></div></section>`;
   const body = host.querySelector('[data-calendar-body]');
@@ -25,7 +25,8 @@ export function mountCalendar(host, { api, access, login }) {
     }
     const list = byDate.get(selected) || [];
     const draw = '/draw?date=' + selected;
-    body.innerHTML = `<div class="calendar-head">
+    body.innerHTML = `${guest ? `<p class="calendar-preview-note">예시 달력 · 로그인하면 내 일정과 기록을 볼 수 있어요. <a href="${escape(login())}">로그인</a></p>` : ''}
+    <div class="calendar-head">
       <button class="pill" type="button" data-month="-1" aria-label="이전 달">${icon('left', 17)}</button>
       <h2>${year}년 ${number}월</h2>
       <button class="pill" type="button" data-month="1" aria-label="다음 달">${icon('right', 17)}</button>
@@ -44,6 +45,8 @@ export function mountCalendar(host, { api, access, login }) {
       ${list.length ? `<ul>${list.map(day => {
         const kind = kindOf(day);
         const id = encodeURIComponent(day.id);
+        if (guest) return `<li><a href="/day/${id}"><strong>${escape(day.title)}</strong><small>예시 기록 · 원형표와 사진 보기</small></a>
+          <a class="crayon" href="/day/${id}?play=1">하루 재생</a></li>`;
         return `<li><a href="/day/${id}"><strong>${escape(day.title)}</strong><small>${kinds[kind] || ''} · ${day.visibility === 'public' ? '공개' : '비공개'}</small></a>
           <div class="calendar-entry-actions">
           ${kind === 'plan' ? `<a class="crayon" href="/draw?edit=${id}&amp;record=1">오늘 기록하기</a>`
@@ -57,9 +60,14 @@ export function mountCalendar(host, { api, access, login }) {
     const attempt = ++epoch;
     days = [];
     const token = access();
-    body.innerHTML = token ? '<p role="status">내 일정을 불러오는 중이에요…</p>'
-      : `<p>내가 만든 하루와 가져온 일정을 날짜별로 볼 수 있어요.</p><a class="crayon" href="${escape(login())}">로그인</a>`;
-    if (!token) return;
+    guest = !token;
+    if (guest) {
+      days = [{ id: 'seongsu-saturday', title: '성수에서 보낸 토요일', date: current, kind: 'record' }];
+      render();
+      if (focus) body.querySelector(focus)?.focus();
+      return;
+    }
+    body.innerHTML = '<p role="status">내 일정을 불러오는 중이에요…</p>';
     try {
       const loaded = await api('/calendar?' + new URLSearchParams({ month }), { access: token });
       if (attempt !== epoch) return;

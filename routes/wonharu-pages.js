@@ -12,12 +12,26 @@ const description = '다른 사람의 하루를 원형 시간표로 구경하고
 const nav = (path, active, name, glyph, style = '') =>
   `<a href="${path}" class="${style}"${path === active ? ' aria-current="page"' : ''}>${icon(glyph)}<span>${name}</span></a>`;
 
+const homeDescription = '서울 데이트 코스와 전시를 찾아 내 일정에 담고, 다녀온 하루는 사진과 영상으로 남겨보세요.';
+const homeIntro = `<section class="workspace home-hero" aria-labelledby="home-title">
+  <div class="home-hero-copy">
+    <h1 id="home-title">다른 사람의 하루를 보고,<br class="home-title-break"> 내 하루를 만들어보세요.</h1>
+    <p>${homeDescription}</p>
+    <div class="home-start">
+      <a class="crayon" href="#recommended-days">추천 하루 둘러보기 ${icon('right', 17)}</a>
+      <a class="pill" href="/draw">${icon('pencil', 18)} 내 하루 만들기</a>
+    </div>
+  </div>
+  <img class="home-hero-mark" src="/assets/wonharu/mark.svg" width="132" height="132" alt="">
+</section>
+<div data-home-content></div>`;
+
 // auth: { page, body } — 회원·정책·안내처럼 서버에서 완성한 본문. options: { robots, description, status }
 function render(path, screen, title, id = '', source = '', auth = null, options = {}) {
   const fullTitle = title ? title + ' · 원하루' : '원하루 — 동그라미로 보는 하루';
   const canonical = siteUrl() + path;
   const robots = options.robots || (screen === 'home' ? 'index, follow' : 'noindex, follow');
-  const summary = options.description || description;
+  const summary = options.description || (screen === 'home' ? homeDescription : description);
   const content = auth
     ? `<main${auth.page ? ` data-page="${auth.page}"` : ''} class="auth-main">${auth.heading === false ? '' : `<h1 class="sr-only">${escapeHtml(title)}</h1>`}${auth.body}</main>`
     : null;
@@ -43,7 +57,7 @@ ${auth ? '' : '<script type="module" src="/js/wonharu/app.js"></script>'}</head>
 ${nav('/draw', path, '하루 그리기', 'pencil', 'crayon draw-link')}
 </div></header>
 ${content || `<main><div id="wonharu" data-screen="${screen}" data-id="${escapeHtml(id)}" data-source="${escapeHtml(source)}">
-<h1 class="sr-only">${escapeHtml(title || '원하루')}</h1>
+${screen === 'home' ? homeIntro : `<h1 class="sr-only">${escapeHtml(title || '원하루')}</h1>`}
 <noscript>원하루의 원형 시간표를 보려면 JavaScript를 켜주세요.</noscript>
 </div>
 </main>`}

@@ -24,18 +24,38 @@ async function upload(day, slot, blob, access) {
   return result;
 }
 
+const recoveryKey = 'wonharu:draw-draft:v1';
+const dayInputs = ['title', 'introduction', 'location', 'date', 'kind', 'category'];
+const stopInputs = ['activity', 'start', 'end', 'place', 'latitude', 'longitude', 'review',
+  'transit-mode', 'transit-minutes', 'transit-note', 'color', 'doodle'];
+
+function recoverDraft() {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(recoveryKey));
+    return value && /^[a-f0-9-]{36}$/.test(value.id) && Array.isArray(value.stops) && value.stops.length <= MAX_STOPS
+      && value.stops.every(stop => /^[a-f0-9-]{36}$/.test(stop?.id)) ? value : null;
+  } catch { return null; }
+}
+
 export function mountEditor(host, { login, share, existing, date, selectedStop, recording = false }) {
-  const id = existing?.id || crypto.randomUUID();
+  const recovery = !existing && recoverDraft();
+  const id = existing?.id || recovery?.id || crypto.randomUUID();
   const revision = existing?.revision || 0;
   const origin = existing?.source || null;
   const initialStops = existing?.stops || [];
   const placeSearches = new WeakMap();
   const media = new Map();
-  let selected, draft, saved = false, preparingMedia = false;
+  let selected, draft, saved = false, preparingMedia = false, draftReady = false;
   // 원의 시작·끝. 새 하루는 10:00~22:00, 예전에 저장한 하루는 0시~24시.
-  let range = existing ? rangeOf(existing) : { ...DEFAULT_RANGE };
+  let range = existing ? rangeOf(existing) : validRange(recovery?.range) ? recovery.range : { ...DEFAULT_RANGE };
   host.innerHTML = `<section class="editor-card"><header class="editor-head"><h1>${recording ? '오늘 기록하기' : existing ? '하루 일정표 편집' : '하루 그리기'}</h1>
-  ${origin ? `<p><a class="original-link" href="/day/${encodeURIComponent(origin)}">원본 하루 보기</a></p>` : ''}</header>
+  ${origin ? `<p><a class="original-link" href="/day/${encodeURIComponent(origin)}">원본 하루 보기</a></p>` : ''}
+  <aside class="draft-notice" data-draft-notice hidden>
+    <p>시간과 활동, 장소 등 입력 내용은 이 브라우저의 현재 탭에 임시로 남아요. 로그인하고 돌아오면 이어서 작성할 수 있어요.</p>
+    <p>내 달력에 저장하거나 공개하려면 로그인해야 해요. 사진과 영상은 페이지를 떠나면 남지 않으니 로그인한 뒤 붙여 주세요.</p>
+    <p data-draft-error role="status" hidden>이 브라우저에서 임시저장이 되지 않아요. 로그인부터 해주세요.</p>
+  </aside>
+  ${recovery ? '<p class="draft-resumed">작성하던 시간표를 불러왔어요.</p>' : ''}</header>
   <form class="editor-form" novalidate>
   <fieldset class="form-fields">
   <div class="editor-layout">
@@ -92,6 +112,18 @@ export function mountEditor(host, { login, share, existing, date, selectedStop, 
   const loginLink = host.querySelector('[data-editor-login]');
   const clipDialog = host.querySelector('.clip-editor');
   const viewer = host.querySelector('.attachment-viewer');
+  const notice = host.querySelector('[data-draft-notice]');
+  function rememberDraft() {
+    if (!draftReady || existing || saved || (!recovery && window.daylogAuth?.token())) return;
+    const record = {
+      id, range, selected, isPublic: form.elements.public.checked,
+      day: Object.fromEntries(dayInputs.map(name => [name, form.elements[name].value])),
+      stops: rows().map(row => ({ id: row.dataset.id, fields: Object.fromEntries(stopInputs.map(name => [name, input(row, name).value])) })),
+    };
+    try { sessionStorage.setItem(recoveryKey, JSON.stringify(record)); }
+    catch { notice.querySelector('[data-draft-error]').hidden = false; }
+  }
+  loginLink.addEventListener('click', rememberDraft);
   viewer.querySelector('button').addEventListener('click', () => viewer.close());
 
   const entries = row => media.get(row.dataset.id) || [];
@@ -165,6 +197,7 @@ export function mountEditor(host, { login, share, existing, date, selectedStop, 
       return `<li class="${insufficient ? 'movement-short' : ''}"><span>${escape(previous.title || '새 일정')} → ${escape(stop.title || '새 일정')}</span><strong>${advice}</strong></li>`;
     }).join('');
     renderDial();
+    rememberDraft();
   }
 
   function choose(id, focus = false) {
@@ -213,8 +246,9 @@ export function mountEditor(host, { login, share, existing, date, selectedStop, 
     row.dataset.id = stop?.id || crypto.randomUUID();
     row.innerHTML = `<legend>선택한 일정</legend><div class="stop-editor">
       <label class="activity-field">활동 이름<input name="activity" maxlength="48" required placeholder="예: 전시 보기" value="${escape(stop?.title)}"></label>
-      <label>시작 시각<input type="time" name="start" required></label>
-      <label>종료 시각<input type="time" name="end" required></label>
+      <label>시작 시각<input type="time" name="start" step="900" required></label>
+      <label>종료 시각<input type="time" name="end" step="900" required></label>
+      <details class="stop-options"><summary>장소·이동·한줄평·꾸미기</summary><div class="stop-extra">
       <fieldset class="diary-fields"><legend>그림일기</legend>
         <label class="review-field">한줄평<input name="review" maxlength="${REVIEW_LIMIT}" placeholder="예: 창가 자리가 금방 차요" value="${escape(stop?.review)}"></label>
         <div class="transit-line"><label>이전 장소에서<select name="transit-mode"><option value="">이동 방법</option>
@@ -230,11 +264,12 @@ export function mountEditor(host, { login, share, existing, date, selectedStop, 
       ${stop?.event ? `<a class="pill event-reference" href="${escape(stop.event.url || '/seoul-events/' + encodeURIComponent(stop.event.source) + '/' + encodeURIComponent(stop.event.id) + '?date=' + encodeURIComponent(existing.date || ''))}" target="_blank" rel="noopener noreferrer">원본 행사 보기 ↗</a>` : ''}
       <label>색연필<select name="color"></select></label>
       <label>스티커<select name="doodle"></select></label>
-      <div class="slot-media"><h3>이 칸에 순간 붙이기</h3><div class="file-tools">
+      </div></details>
+      <details class="slot-media"><summary>사진·영상 붙이기</summary><div class="file-tools">
         ${pick('사진·영상 선택', 'image', 'file', 'image/jpeg,image/png,image/webp,video/*', 'multiple')}
         ${pick('사진 촬영', 'camera', 'camera-photo', 'image/*', 'capture="environment"')}
         ${pick('영상 촬영', 'video', 'camera-video', 'video/*', 'capture="environment"')}
-      </div><div class="file-preview"></div></div>
+      </div><div class="file-preview"></div></details>
       <button type="button" class="text-button" data-remove>일정 삭제</button>
     </div>`;
     list.append(row);
@@ -242,6 +277,7 @@ export function mountEditor(host, { login, share, existing, date, selectedStop, 
     paintOptions(row, stop?.color ?? '', stop?.doodle || '');
     const previous = stop ? attachmentsFor(stop) : [];
     if (previous.length) {
+      row.querySelector('.slot-media').open = true;
       media.set(row.dataset.id, previous.map(({ id, url, type, key }) => ({ id, url, uploaded: { type, key } })));
       renderAttachments(row);
     }
@@ -461,13 +497,16 @@ export function mountEditor(host, { login, share, existing, date, selectedStop, 
     }
     if (event.target.name === 'category') for (const item of rows()) paintOptions(item);
     if ((row && row.dataset.id !== 'cover' && event.target.type !== 'file') || event.target.name === 'category') refresh();
+    else if (event.target.type !== 'file') rememberDraft();
   });
+  form.addEventListener('change', event => { if (event.target.type !== 'file') rememberDraft(); });
 
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (saved || fields.disabled || preparingMedia) return;
     const access = window.daylogAuth?.token();
     if (!access) {
+      rememberDraft();
       status.textContent = '하루를 저장하려면 로그인해주세요.';
       loginLink.focus();
       return;
@@ -503,6 +542,7 @@ export function mountEditor(host, { login, share, existing, date, selectedStop, 
     if (badLocation) {
       choose(badLocation.id);
       const row = getRow(badLocation.id);
+      row.querySelector('.stop-options').open = true;
       row.querySelector('.coordinate-fields').open = true;
       input(row, 'latitude').focus();
       status.textContent = '위도와 경도를 모두 올바르게 입력해주세요.';
@@ -538,6 +578,9 @@ export function mountEditor(host, { login, share, existing, date, selectedStop, 
       status.textContent = '하루를 저장하고 있어요…';
       await request('/wonharu/days/' + id, { method: 'PUT', access, body: record });
       saved = true;
+      if (!existing) {
+        try { if (recoverDraft()?.id === id) sessionStorage.removeItem(recoveryKey); } catch {}
+      }
       for (const items of media.values()) for (const attachment of items) {
         if (attachment.file) URL.revokeObjectURL(attachment.url);
       }
@@ -562,8 +605,23 @@ export function mountEditor(host, { login, share, existing, date, selectedStop, 
     renderAttachments(cover);
   }
   initialStops.forEach(append);
+  if (recovery) {
+    for (const name of dayInputs) if (typeof recovery.day?.[name] === 'string') form.elements[name].value = recovery.day[name];
+    form.elements.public.checked = recovery.isPublic === true;
+    for (const stop of recovery.stops) {
+      const row = append();
+      row.dataset.id = stop.id;
+      for (const name of stopInputs) if (typeof stop.fields?.[name] === 'string') input(row, name).value = stop.fields[name];
+      paintOptions(row);
+    }
+  }
   showRange();
-  selected = initialStops.find(stop => stop.id === selectedStop)?.id || initialStops[0]?.id;
+  selected = getRow(selectedStop || recovery?.selected)?.dataset.id || list.firstElementChild?.dataset.id;
   refresh();
-  return function syncAuth() { loginLink.hidden = Boolean(window.daylogAuth?.token()); };
+  draftReady = true;
+  return function syncAuth() {
+    const loggedIn = Boolean(window.daylogAuth?.token());
+    loginLink.hidden = loggedIn;
+    notice.hidden = loggedIn || Boolean(existing);
+  };
 }

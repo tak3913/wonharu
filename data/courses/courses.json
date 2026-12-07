@@ -249,6 +249,7 @@
     },
     {
       "slug": "seongsu-winter-indoor",
+      "indoor": true,
       "published": false,
       "featured": 4,
       "title": "추운 날 성수 실내 데이트",
